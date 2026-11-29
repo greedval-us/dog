@@ -88,7 +88,7 @@ final class RegulatedEventSettlement
             $entry->prize = ! $entry->is_npc && $owner !== null && $entry->rank !== null
                 ? ($event->rules['prizes'][$entry->rank - 1] ?? 0) : 0;
             $entry->save();
-            if (EventRegulationData::isGroupRing($event)) {
+            if (! $entry->is_npc && EventRegulationData::isGroupRing($event)) {
                 foreach (EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id) as $id) {
                     $member = $pets->get($id);
                     if ($member !== null && $member->activity_token === $entry->operation_token) {
@@ -145,6 +145,7 @@ final class RegulatedEventSettlement
     private function rankGroups(Collection $entries, array $protocol, string $format): array
     {
         $placements = $this->groups->placements($protocol, $format);
+        $awardsByEntry = collect($placements['awards'])->groupBy('entry_id');
         foreach ($entries as $entry) {
             $ranking = $placements['rankings'][$entry->id] ?? null;
             $entry->rank = $ranking['final'] ?? null;
@@ -153,6 +154,10 @@ final class RegulatedEventSettlement
                 'key' => $key, 'rank' => $ranking[$key] ?? null, 'qualified' => $key === 'breed' ? $ranking !== null : ($ranking['breed'] ?? 0) === 1,
                 'score' => $result['score'], 'time' => 0, 'penalties' => $result['penalties'],
             ], ['breed', 'final'])];
+            if ($entry->is_npc && $awardsByEntry->has($entry->id)) {
+                $entry->result = [...$entry->result, 'ring_awards' => $awardsByEntry[$entry->id]
+                    ->map(static fn (array $award): array => ['code' => $award['code'], 'kind' => $award['kind'], 'details' => $award['details']])->all()];
+            }
         }
 
         return $placements['awards'];

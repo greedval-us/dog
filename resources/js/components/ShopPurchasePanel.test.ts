@@ -19,6 +19,7 @@ async function renderPurchase(
         description: '',
         category: 'Food',
         categoryCode: 'food',
+        imageUrl: null,
         quality: 3,
         usageLimit: 5,
         bonuses: {},

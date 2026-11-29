@@ -1,52 +1,141 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import {
-    ArrowRight,
-    CalendarDays,
-    Clock,
-    Coins,
-    LoaderCircle,
-    Trophy,
-    Users,
-} from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { CalendarDays, ChevronDown, LoaderCircle } from '@lucide/vue';
+import { useDocumentVisibility } from '@vueuse/core';
+import { computed, ref, watch } from 'vue';
+import CursorPagination from '@/components/CursorPagination.vue';
+import EventCalendarEntry from '@/components/EventCalendarEntry.vue';
 import FormField from '@/components/FormField.vue';
-import EventRegulationSummary from '@/components/EventRegulationSummary.vue';
 import Heading from '@/components/Heading.vue';
 import HelpHint from '@/components/HelpHint.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
-import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
-import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
-import { index, show } from '@/routes/game-events';
-import type { GameEventFilters, GameEventSummary } from '@/types/game-event';
+import { useServerClock } from '@/composables/useServerClock';
+import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
+import { index } from '@/routes/game-events';
+import type {
+    EventDiscipline,
+    GameEventFilters,
+    GameEventSummary,
+} from '@/types/game-event';
 
 const props = defineProps<{
     events: GameEventSummary[];
+    openEventPreviews?: GameEventSummary[];
     filters?: GameEventFilters;
+    serverNow?: string;
     nextCursor?: string | null;
+    previousCursor?: string | null;
 }>();
 const { t, number } = useI18n();
-const { date, calendarDay } = useGameEventPresentation();
 const loading = ref(false);
 const frequency = ref(props.filters?.frequency ?? '');
 const kind = ref(props.filters?.kind ?? '');
-const groupedEvents = computed(() => {
-    const groups = new Map<string, GameEventSummary[]>();
-    for (const event of props.events) {
-        const key = calendarDay(event.startsAt);
-        groups.set(key, [...(groups.get(key) ?? []), event]);
+const mine = computed(() => props.filters?.mine ?? false);
+
+function hasPendingFinals(event: GameEventSummary) {
+    return event.finals?.some(
+        (final) => final.status === 'scheduled' || final.status === 'locked',
+    );
+}
+
+function priority(event: GameEventSummary) {
+    if (
+        mine.value &&
+        (event.status === 'completed' || event.status === 'locked') &&
+        event.finals?.some(
+            (final) =>
+                final.hasOwnEntry &&
+                (final.status === 'scheduled' || final.status === 'locked'),
+        )
+    )
+        return -2;
+    if (
+        hasPendingFinals(event) &&
+        event.status !== 'cancelled' &&
+        (event.status === 'completed' ||
+            Date.parse(event.startsAt) <= now.value)
+    )
+        return -1;
+    if (event.canRegister) return 0;
+    if (
+        event.status === 'scheduled' ||
+        event.status === 'locked' ||
+        hasPendingFinals(event)
+    )
+        return 1;
+    return 2;
+}
+
+const calendarEvents = computed(() => {
+    const calendar = new Map(props.events.map((event) => [event.id, event]));
+    for (const preview of props.openEventPreviews ?? []) {
+        calendar.set(preview.id, preview);
     }
-    return [...groups.entries()];
+    return [...calendar.values()];
 });
+const groups = computed(() => {
+    const byDiscipline = new Map<EventDiscipline, GameEventSummary[]>();
+    const ordered = [...calendarEvents.value].sort(
+        (first, second) => priority(first) - priority(second),
+    );
+    for (const event of ordered) {
+        const entries = byDiscipline.get(event.discipline);
+        if (entries) entries.push(event);
+        else byDiscipline.set(event.discipline, [event]);
+    }
+    return [...byDiscipline].map(([discipline, [next, ...rest]]) => ({
+        discipline,
+        next,
+        rest,
+    }));
+});
+
+const showsWithPendingFinals = computed(() =>
+    calendarEvents.value.filter(hasPendingFinals),
+);
+const { now } = useServerClock(
+    () => (showsWithPendingFinals.value.length ? props.serverNow : undefined),
+    30_000,
+);
+const visibility = useDocumentVisibility();
+const shouldPoll = computed(
+    () =>
+        visibility.value === 'visible' &&
+        !loading.value &&
+        showsWithPendingFinals.value.some(
+            (event) => Date.parse(event.startsAt) <= now.value,
+        ),
+);
+const poll = usePoll(
+    30_000,
+    {
+        only: [
+            'events',
+            'openEventPreviews',
+            'nextCursor',
+            'previousCursor',
+            'serverNow',
+        ],
+        headers: backgroundRequestHeaders,
+    },
+    { mode: 'rest', autoStart: shouldPoll.value },
+);
+watch(shouldPoll, (active) => (active ? poll.start() : poll.stop()));
+
+function calendarUrl(onlyMine: boolean, cursor?: string) {
+    return index.url({
+        query: {
+            frequency: frequency.value || null,
+            kind: kind.value || null,
+            mine: onlyMine ? 1 : null,
+            cursor: cursor ?? null,
+        },
+    });
+}
 function filter() {
     router.get(
-        index({
-            query: {
-                frequency: frequency.value || null,
-                kind: kind.value || null,
-            },
-        }),
+        calendarUrl(mine.value),
         {},
         {
             preserveScroll: true,
@@ -69,31 +158,79 @@ function filter() {
             <HelpHint
                 :text="
                     t(
-                        'Prepare your dog, choose your tactics and compete with other players.',
+                        'Register before the deadline and save your plan. Your dog performs at the scheduled time, even when you are offline.',
                     )
                 "
             />
         </div>
-        <div class="catalogue-shortcut">
-            <div class="page-heading-with-help">
-                <Trophy :size="19" aria-hidden="true" />
-                <h2>{{ t('Your next start') }}</h2>
-                <HelpHint
-                    :text="
-                        [
-                            t(
-                                'Register before the deadline and save your plan. Your dog performs at the scheduled time, even when you are offline.',
-                            ),
-                            t(
-                                'Frequency controls the calendar. The event rank and regulation determine which certificates and titles can be earned.',
-                            ),
-                            t(
-                                'Club dogs fill empty places and are clearly marked in the results.',
-                            ),
-                        ].join(' ')
-                    "
-                />
-            </div>
+
+        <div class="event-calendar-tools">
+            <nav
+                class="calendar-views"
+                :aria-label="t('Event calendar')"
+                :inert="loading"
+            >
+                <Link
+                    v-for="onlyMine in [false, true]"
+                    :key="String(onlyMine)"
+                    :href="calendarUrl(onlyMine)"
+                    :aria-current="mine === onlyMine ? 'page' : undefined"
+                    preserve-scroll
+                    @start="loading = true"
+                    @finish="loading = false"
+                >
+                    {{ onlyMine ? t('My entries') : t('Event calendar') }}
+                </Link>
+            </nav>
+            <form class="events-filters" @submit.prevent="filter">
+                <FormField
+                    id="event-kind"
+                    :label="t('Event type')"
+                    v-slot="{ field }"
+                >
+                    <select
+                        v-bind="field"
+                        v-model="kind"
+                        class="events-select"
+                        :disabled="loading"
+                        @change="filter"
+                    >
+                        <option value="">{{ t('All events') }}</option>
+                        <option value="competition">
+                            {{ t('Competitions') }}
+                        </option>
+                        <option value="exhibition">{{ t('Dog shows') }}</option>
+                    </select>
+                </FormField>
+                <FormField
+                    id="event-frequency"
+                    :label="t('Event frequency')"
+                    v-slot="{ field }"
+                >
+                    <select
+                        v-bind="field"
+                        v-model="frequency"
+                        class="events-select"
+                        :disabled="loading"
+                        @change="filter"
+                    >
+                        <option value="">{{ t('All frequencies') }}</option>
+                        <option
+                            v-for="interval in ['daily', 'weekly', 'monthly']"
+                            :key="interval"
+                            :value="interval"
+                        >
+                            {{ t(`events.frequency.${interval}`) }}
+                        </option>
+                    </select>
+                </FormField>
+            </form>
+        </div>
+        <section
+            class="events-calendar"
+            :aria-busy="loading"
+            :aria-label="mine ? t('My entries') : t('Event calendar')"
+        >
             <p class="catalogue-status event-note" role="status">
                 <LoaderCircle
                     v-if="loading"
@@ -101,232 +238,69 @@ function filter() {
                     :size="16"
                     aria-hidden="true"
                 />
-                <Clock v-else :size="16" aria-hidden="true" />
-                <span v-if="loading" class="sr-only">{{ t('Loading…') }}</span>
-                {{ t('All event times are shown in Moscow time.') }}
+                {{
+                    loading
+                        ? t('Loading…')
+                        : t('All event times are shown in Moscow time.')
+                }}
             </p>
-        </div>
-        <form class="events-filters" @submit.prevent="filter">
-            <FormField
-                id="event-kind"
-                :label="t('Event type')"
-                v-slot="{ field }"
+            <section
+                v-for="group in groups"
+                :key="group.discipline"
+                class="calendar-discipline"
             >
-                <select
-                    v-bind="field"
-                    v-model="kind"
-                    class="events-select"
-                    :disabled="loading"
-                    @change="filter"
+                <h2>{{ t(`events.discipline.${group.discipline}`) }}</h2>
+                <EventCalendarEntry
+                    :event="group.next"
+                    :server-now="serverNow"
+                />
+                <details
+                    v-if="group.rest.length"
+                    :key="group.next.id"
+                    class="calendar-other-dates"
                 >
-                    <option value="">{{ t('All events') }}</option>
-                    <option value="competition">{{ t('Competitions') }}</option>
-                    <option value="exhibition">{{ t('Dog shows') }}</option>
-                </select>
-            </FormField>
-            <FormField
-                id="event-frequency"
-                :label="t('Event frequency')"
-                v-slot="{ field }"
-            >
-                <select
-                    v-bind="field"
-                    v-model="frequency"
-                    class="events-select"
-                    :disabled="loading"
-                    @change="filter"
-                >
-                    <option value="">{{ t('All frequencies') }}</option>
-                    <option value="daily">
-                        {{ t('events.frequency.daily') }}
-                    </option>
-                    <option value="weekly">
-                        {{ t('events.frequency.weekly') }}
-                    </option>
-                    <option value="monthly">
-                        {{ t('events.frequency.monthly') }}
-                    </option>
-                </select>
-            </FormField>
-        </form>
-        <section
-            class="events-calendar"
-            :class="{ 'is-loading': loading }"
-            :aria-busy="loading"
-            :aria-label="t('Event calendar')"
-        >
-            <div
-                v-for="[day, dayEvents] in groupedEvents"
-                :key="day"
-                class="events-calendar-day"
-            >
-                <h2 class="events-day-heading">
-                    <CalendarDays :size="20" aria-hidden="true" />{{ day }}
-                </h2>
-                <TransitionGroup
-                    name="catalogue-card"
-                    tag="div"
-                    class="events-grid"
-                    appear
-                >
-                    <SurfaceCard
-                        v-for="event in dayEvents"
+                    <summary>
+                        {{
+                            t('Other dates ({count})', {
+                                count: number(group.rest.length),
+                            })
+                        }}
+                        <ChevronDown :size="17" aria-hidden="true" />
+                    </summary>
+                    <EventCalendarEntry
+                        v-for="event in group.rest"
                         :key="event.id"
-                        class="event-card"
-                    >
-                        <div class="event-card-heading">
-                            <span class="event-badge">{{
-                                t(`events.frequency.${event.frequency}`)
-                            }}</span
-                            ><span class="event-status">{{
-                                t(`events.status.${event.status}`)
-                            }}</span>
-                        </div>
-                        <h3>
-                            {{ t(`events.discipline.${event.discipline}`) }}
-                        </h3>
-                        <EventRegulationSummary
-                            :regulation="event.regulation"
-                            compact
-                        />
-                        <dl class="event-facts">
-                            <div>
-                                <dt>
-                                    <Clock :size="16" aria-hidden="true" />{{
-                                        t('Start')
-                                    }}
-                                </dt>
-                                <dd>
-                                    <time :datetime="event.startsAt">{{
-                                        date(event.startsAt)
-                                    }}</time>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>{{ t('Registration closes') }}</dt>
-                                <dd>
-                                    <time :datetime="event.closesAt">{{
-                                        date(event.closesAt)
-                                    }}</time>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>
-                                    <Coins :size="16" aria-hidden="true" />{{
-                                        t('Entry fee')
-                                    }}
-                                </dt>
-                                <dd>
-                                    {{
-                                        t('{amount} coins', {
-                                            amount: number(event.fee),
-                                        })
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>
-                                    <Trophy :size="16" aria-hidden="true" />{{
-                                        t(
-                                            event.regulation?.format ===
-                                                'odor_test'
-                                                ? 'Result'
-                                                : 'First prize',
-                                        )
-                                    }}
-                                </dt>
-                                <dd>
-                                    {{
-                                        event.regulation?.format === 'odor_test'
-                                            ? t('Qualification')
-                                            : t('{amount} coins', {
-                                                  amount: number(
-                                                      event.prizes[0] ?? 0,
-                                                  ),
-                                              })
-                                    }}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>
-                                    <Users :size="16" aria-hidden="true" />{{
-                                        t('Entries')
-                                    }}
-                                </dt>
-                                <dd>
-                                    {{ number(event.entryCount)
-                                    }}<HelpHint
-                                        :text="
-                                            t(
-                                                '{humans} players · {clubs} club dogs',
-                                                {
-                                                    humans: number(
-                                                        event.humanCount,
-                                                    ),
-                                                    clubs: number(
-                                                        event.clubCount,
-                                                    ),
-                                                },
-                                            )
-                                        "
-                                    />
-                                </dd>
-                            </div>
-                        </dl>
-                        <p
-                            v-if="event.regulation?.format !== 'odor_test'"
-                            class="event-note"
-                        >
-                            {{
-                                event.regulation
-                                    ? t(
-                                          'One shared standing per class and category.',
-                                      )
-                                    : t('Up to {count} dogs per division', {
-                                          count: number(event.fieldSize),
-                                      })
-                            }}
-                        </p>
-                        <Button
-                            as-child
-                            :variant="
-                                event.canRegister ? 'default' : 'secondary'
-                            "
-                            ><Link :href="show(event.id)"
-                                >{{
-                                    event.status === 'completed'
-                                        ? t('View results')
-                                        : event.canRegister
-                                          ? t('Prepare for this event')
-                                          : t('View event')
-                                }}<ArrowRight
-                                    :size="17"
-                                    aria-hidden="true" /></Link
-                        ></Button>
-                    </SurfaceCard>
-                </TransitionGroup>
-            </div>
-            <SurfaceCard v-if="!events.length" class="events-empty"
-                ><CalendarDays :size="36" aria-hidden="true" />
-                <h2>{{ t('No events match these filters') }}</h2>
-                <p>
-                    {{ t('Try another frequency or event type.') }}
-                </p></SurfaceCard
-            >
-            <Button v-if="nextCursor" as-child variant="outline"
-                ><Link
-                    :href="
-                        index({
-                            query: {
-                                frequency: frequency || null,
-                                kind: kind || null,
-                                cursor: nextCursor,
-                            },
-                        })
-                    "
-                    >{{ t('More events') }}</Link
-                ></Button
-            >
+                        :event="event"
+                        :server-now="serverNow"
+                    />
+                </details>
+            </section>
+            <SurfaceCard v-if="!events.length" class="events-empty">
+                <CalendarDays :size="36" aria-hidden="true" />
+                <h2>
+                    {{
+                        mine
+                            ? t('No entries match these filters')
+                            : t('No events match these filters')
+                    }}
+                </h2>
+                <Link
+                    v-if="mine"
+                    :href="calendarUrl(false)"
+                    class="text-link"
+                    >{{ t('View event calendar') }}</Link
+                >
+                <p v-else>{{ t('Try another frequency or event type.') }}</p>
+            </SurfaceCard>
+            <CursorPagination
+                :previous-cursor="previousCursor ?? null"
+                :next-cursor="nextCursor ?? null"
+                :page-link="(cursor) => calendarUrl(mine, cursor)"
+                :label="t('Event calendar')"
+                :disabled="loading"
+                @start="loading = true"
+                @finish="loading = false"
+            />
         </section>
     </div>
 </template>

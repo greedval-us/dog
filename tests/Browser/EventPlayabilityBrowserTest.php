@@ -101,7 +101,7 @@ test('a career recommendation registers the second dog in its overlapping open c
     expect($entry->division)->toBe('open:breed-'.$breed->id.':male');
     expect($owner->fresh()->coins)->toBe(475);
     $this->assertDatabaseCount('currency_transactions', 1);
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect($event->entries()->where('is_npc', true)->where('status', 'registered')->count())->toBe(3);
 })->with([
     'English desktop light' => ['en', 1440, 'light'],
     'Russian mobile dark' => ['ru', 390, 'dark'],

@@ -55,7 +55,7 @@ test('preparation and title recommendations explain the same rest conflict as re
     expect(fn () => app(RegisterGameEvent::class)->handle($owner, $target->id, $pet->id,
         ['exhibition_class' => 'open', 'stages' => ['balanced', 'balanced', 'balanced']], [], 25, (string) Str::uuid()))
         ->toThrow(GameEventUnavailable::class, 'events.errors.rest_period');
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(1);
     $this->assertDatabaseCount('currency_transactions', 0);
 });
 

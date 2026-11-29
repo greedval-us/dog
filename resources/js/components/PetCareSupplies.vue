@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { Package, ShoppingBag } from '@lucide/vue';
 import { useId } from 'vue';
+import CareItemPicker from '@/components/CareItemPicker.vue';
 import ItemBonuses from '@/components/ItemBonuses.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
@@ -69,37 +70,15 @@ const id = useId();
                     })
                 }}</span>
             </div>
-            <select
+            <CareItemPicker
                 v-if="itemsFor(category).length"
                 :id="id + '-' + category"
                 v-model="selection[category]"
+                :category="category"
+                :items="itemsFor(category)"
+                :optional="option.optional.includes(category)"
                 :disabled="processing"
-            >
-                <option
-                    v-if="option.optional.includes(category)"
-                    :value="undefined"
-                >
-                    {{ t('Do not use (optional)') }}
-                </option>
-                <option
-                    v-for="item in itemsFor(category)"
-                    :key="item.id"
-                    :value="item.id"
-                >
-                    {{ item.name }} ·
-                    {{
-                        t('{count} uses left', {
-                            count: item.remainingUses,
-                        })
-                    }}
-                    ·
-                    {{
-                        t('Quality {value}', {
-                            value: item.quality,
-                        })
-                    }}
-                </option>
-            </select>
+            />
             <p v-else-if="!loading && !failed" class="pet-care-missing">
                 {{ t('No suitable item in your inventory.') }}
             </p>

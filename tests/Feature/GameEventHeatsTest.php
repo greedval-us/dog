@@ -26,6 +26,7 @@ test('new heats admit more players reuse cancelled places and settle independent
     foreach (range(1, 9) as $index) {
         $pet = Pet::factory()->for(User::factory()->state(['coins' => 500]))->create(['size' => 'small']);
         $entries->push(registerDogInHeat($pet, $event));
+        expect($event->entries()->where('is_npc', true)->where('status', 'registered')->count())->toBe(max(0, 4 - $index));
         $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 475]);
     }
     expect($entries->take(8)->pluck('division')->unique()->all())->toBe(['novice:small']);
@@ -43,8 +44,8 @@ test('new heats admit more players reuse cancelled places and settle independent
     expect($groups->keys()->sort()->values()->all())->toBe(['novice:small', 'novice:small:heat-2']);
     expect($groups['novice:small'])->toHaveCount(8);
     expect($groups['novice:small']->where('is_npc', true))->toHaveCount(0);
-    expect($groups['novice:small:heat-2'])->toHaveCount(8);
-    expect($groups['novice:small:heat-2']->where('is_npc', true))->toHaveCount(7);
+    expect($groups['novice:small:heat-2'])->toHaveCount(1);
+    expect($groups['novice:small:heat-2']->where('is_npc', true))->toHaveCount(0);
     expect($cancelled->fresh()->status)->toBe('cancelled');
     $this->travelTo($event->ends_at);
 
@@ -52,7 +53,7 @@ test('new heats admit more players reuse cancelled places and settle independent
 
     $completed = $event->entries()->where('status', 'completed')->get();
     foreach ($completed->groupBy('division') as $heat) {
-        expect($heat->pluck('rank')->sort()->values()->all())->toBe(range(1, 8));
+        expect($heat->pluck('rank')->sort()->values()->all())->toBe(range(1, $heat->count()));
         foreach ($heat->where('is_npc', false) as $entry) {
             $expectedPrize = $entry->result['eliminated'] ? 0 : ($event->rules['prizes'][$entry->rank - 1] ?? 0);
             expect($entry->prize)->toBe($expectedPrize);

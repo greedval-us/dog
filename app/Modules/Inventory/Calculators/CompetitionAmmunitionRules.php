@@ -11,6 +11,22 @@ final class CompetitionAmmunitionRules
 
     public const METRICS = ['precision', 'stamina', 'pace', 'focus'];
 
+    /**
+     * @param  list<array{modifiers:array{precision?:float|int, stamina?:float|int, pace?:float|int, focus?:float|int}, ...}>  $gear
+     * @return array{precision:float, stamina:float, pace:float, focus:float}
+     */
+    public static function combinedModifiers(array $gear): array
+    {
+        $modifiers = array_fill_keys(self::METRICS, 0.0);
+        foreach ($gear as $item) {
+            foreach ($item['modifiers'] as $key => $value) {
+                $modifiers[$key] += $value;
+            }
+        }
+
+        return array_map(static fn (float $value): float => max(-0.2, min(0.2, $value)), $modifiers);
+    }
+
     /** @param array<string, mixed> $characteristics
      * @return Ammunition|null
      */

@@ -3,7 +3,6 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
-    ChevronDown,
     LoaderCircle,
     Package,
     ShoppingBag,
@@ -13,8 +12,7 @@ import CategoryTabs from '@/components/CategoryTabs.vue';
 import CursorPagination from '@/components/CursorPagination.vue';
 import Heading from '@/components/Heading.vue';
 import HelpHint from '@/components/HelpHint.vue';
-import ItemCharacteristics from '@/components/ItemCharacteristics.vue';
-import ItemArtwork from '@/components/ItemArtwork.vue';
+import InventoryItemCard from '@/components/InventoryItemCard.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
@@ -33,13 +31,9 @@ const props = defineProps<{
     nextCursor: string | null;
     previousCursor: string | null;
 }>();
-const { t, locale, number } = useI18n();
+const { t, number } = useI18n();
 const page = usePage();
 const loading = ref(false);
-const date = (value: string) =>
-    new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(
-        new Date(`${value}T12:00:00`),
-    );
 const categoryName = computed(
     () =>
         props.categories.find(
@@ -141,79 +135,11 @@ const pageLink = (cursor: string) =>
                 class="inventory-grid"
                 appear
             >
-                <article
+                <InventoryItemCard
                     v-for="item in items"
                     :key="item.id"
-                    class="inventory-item"
-                >
-                    <div class="shop-item-image">
-                        <ItemArtwork :category="item.categoryCode" /><span
-                            v-if="!item.competition"
-                            class="shop-quality"
-                            >{{ t('Quality') }}
-                            {{ number(item.quality) }}/10</span
-                        >
-                    </div>
-                    <div class="inventory-item-body">
-                        <span class="shop-item-category">{{
-                            item.category
-                        }}</span>
-                        <h3 class="shop-item-name">{{ item.name }}</h3>
-                        <div class="inventory-durability">
-                            <div>
-                                <label :for="`item-uses-${item.id}`">{{
-                                    t('Uses remaining')
-                                }}</label
-                                ><strong
-                                    >{{ number(item.remainingUses) }} /
-                                    {{ number(item.usageLimit) }}</strong
-                                >
-                            </div>
-                            <progress
-                                :id="`item-uses-${item.id}`"
-                                :value="item.remainingUses"
-                                :max="item.usageLimit"
-                            />
-                        </div>
-                        <details class="inventory-characteristics">
-                            <summary>
-                                {{ t('Details')
-                                }}<ChevronDown :size="16" aria-hidden="true" />
-                            </summary>
-                            <div class="inventory-item-meta">
-                                <span class="inventory-instance">{{
-                                    t('Item #{number}', {
-                                        number: number(item.id),
-                                    })
-                                }}</span>
-                                <span
-                                    v-if="item.acquiredAt"
-                                    class="inventory-acquired"
-                                >
-                                    {{
-                                        t('Acquired on {date}', {
-                                            date: date(item.acquiredAt),
-                                        })
-                                    }}
-                                </span>
-                            </div>
-                            <ItemCharacteristics
-                                v-if="
-                                    Object.keys(item.characteristics).length ||
-                                    Object.keys(item.bonuses).length ||
-                                    item.grantedEffects.length ||
-                                    item.risks.length ||
-                                    item.competition
-                                "
-                                :characteristics="item.characteristics"
-                                :bonuses="item.bonuses"
-                                :granted-effects="item.grantedEffects"
-                                :risks="item.risks"
-                                :competition="item.competition"
-                            />
-                        </details>
-                    </div>
-                </article>
+                    :item="item"
+                />
             </TransitionGroup>
             <EmptyState
                 v-else

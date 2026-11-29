@@ -64,12 +64,15 @@ test('preparation exposes health energy and conflicting activity before a player
         ->assertInertia(fn (Assert $page) => $page->where('dogs.0.preparation.blockingReasons', [
             __('events.errors.health'), __('events.errors.energy'), __('events.errors.busy'),
         ]));
+    $initialRoster = $event->entries()->orderBy('id')->pluck('id')->all();
+    expect($initialRoster)->toHaveCount(4);
 
     expect(fn () => app(RegisterGameEvent::class)->handle($owner, $event->id, $pet->id,
         ['stages' => ['balanced', 'balanced', 'balanced']], [], 25, (string) Str::uuid()))
         ->toThrow(GameEventUnavailable::class, 'events.errors.health');
 
-    $this->assertDatabaseCount('game_event_entries', 0);
+    expect($event->entries()->orderBy('id')->pluck('id')->all())->toBe($initialRoster);
+    $this->assertDatabaseMissing('game_event_entries', ['game_event_id' => $event->id, 'user_id' => $owner->id]);
     $this->assertDatabaseCount('currency_transactions', 0);
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 500]);
 });
@@ -135,6 +138,7 @@ test('documentary progeny judging does not tell the player to restore the parent
 test('participants default to the players heat and other heats can be inspected without exposing private plans', function () {
     $owner = User::factory()->create();
     $event = GameEvent::factory()->create();
+    $event->update(['rules' => [...$event->rules, 'field_size' => 6]]);
     $own = GameEventEntry::factory()->for($event, 'event')->for($owner)->create(['division' => 'novice:small:heat-2']);
     $opponent = GameEventEntry::factory()->for($event, 'event')->create(['division' => 'novice:small']);
     GameEventEntry::factory()->for($event, 'event')->create(['division' => 'novice:small:heat-10']);
@@ -142,7 +146,7 @@ test('participants default to the players heat and other heats can be inspected 
 
     $this->actingAs($owner)->get(route('game-events.show', $event))
         ->assertInertia(fn (Assert $page) => $page->where('event.activeDivision', 'novice:small:heat-2')
-            ->where('event.humanCount', 3)->where('event.clubCount', 0)->where('event.entryCount', 3)
+            ->where('event.hasOwnEntry', true)->where('event.entryCount', 3)
             ->has('event.divisions', 3)->where('event.divisions.1.key', 'novice:small:heat-2')
             ->has('event.entries', 1)->where('event.entries.0.id', $own->id));
     $this->get(route('game-events.show', ['gameEvent' => $event, 'division' => 'novice:small']))

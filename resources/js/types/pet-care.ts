@@ -72,6 +72,7 @@ export type CareItem = {
     id: number;
     category: CareCategory;
     name: string;
+    imageUrl: string | null;
     quality: number;
     bonuses: Partial<Record<DogState, number>>;
     grantedEffects: StatusEffect[];

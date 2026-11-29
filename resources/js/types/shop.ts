@@ -9,6 +9,7 @@ export type ShopCategory = {
 export type ShopOffer = {
     id: number;
     itemId: number;
+    imageUrl: string | null;
     name: string;
     description: string;
     category: string;

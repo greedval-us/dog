@@ -24,6 +24,7 @@ it('blocks checkout for the previous offer when a category visit starts', async 
         description: '',
         category: 'Food',
         categoryCode: 'food',
+        imageUrl: null,
         quality: 3,
         usageLimit: 5,
         bonuses: {},

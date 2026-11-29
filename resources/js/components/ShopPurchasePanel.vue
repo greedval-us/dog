@@ -9,7 +9,7 @@ import ItemArtwork from '@/components/ItemArtwork.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
 import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
-import { purchaseShortfall } from '@/lib/purchaseAvailability';
+import { shopPurchaseRestriction } from '@/lib/purchaseAvailability';
 import { show as player } from '@/routes/players';
 import type { ShopOffer } from '@/types/shop';
 
@@ -28,22 +28,23 @@ const { t, number } = useI18n();
 const { date } = useGameEventPresentation();
 const page = usePage();
 const id = useId();
-const balance = computed(() => Number(page.props.auth.user.coins));
-const shortfall = computed(() =>
-    purchaseShortfall(props.offer.price, balance.value),
+const restriction = computed(() =>
+    shopPurchaseRestriction(props.offer, Number(page.props.auth.user.coins)),
 );
-const actionReason = computed(() =>
-    props.offer.soldOut || (props.offer.stock !== null && props.offer.stock < 1)
-        ? t('This item is out of stock. Choose another item.')
-        : props.offer.purchaseLimit != null &&
-            (props.offer.purchasedThisPeriod ?? 0) >= props.offer.purchaseLimit
-          ? t('You have reached the purchase limit for this delivery.')
-          : shortfall.value > 0
-            ? t('You need {amount} more coins.', {
-                  amount: number(shortfall.value),
-              })
-            : null,
-);
+const actionReason = computed(() => {
+    switch (restriction.value?.reason) {
+        case 'stock':
+            return t('This item is out of stock. Choose another item.');
+        case 'limit':
+            return t('You have reached the purchase limit for this delivery.');
+        case 'funds':
+            return t('You need {amount} more coins.', {
+                amount: number(restriction.value.shortfall),
+            });
+        default:
+            return null;
+    }
+});
 const restockDate = computed(() =>
     props.offer.nextRestockAt ? date(props.offer.nextRestockAt) : null,
 );
@@ -65,11 +66,76 @@ watch(
         :aria-busy="processing || loading"
         @submit.prevent="!loading && emit('buy')"
     >
-        <ItemArtwork :category="offer.categoryCode" />
+        <ItemArtwork :src="offer.imageUrl" :category="offer.categoryCode" />
         <div class="shop-product-heading">
             <span class="section-kicker">{{ offer.category }}</span>
             <h3>{{ offer.name }}</h3>
             <p>{{ offer.description }}</p>
+        </div>
+        <p class="shop-owned">
+            <Package :size="17" aria-hidden="true" />{{
+                t('In your inventory: {count}', { count: number(offer.owned) })
+            }}
+        </p>
+        <div class="shop-checkout">
+            <div class="shop-price-row">
+                <span>{{ t('Price per item') }}</span>
+                <strong
+                    ><Coins class="coin-icon" :size="23" aria-hidden="true" />{{
+                        t('{amount} coins', { amount: number(offer.price) })
+                    }}</strong
+                >
+            </div>
+            <Button
+                type="submit"
+                class="shop-buy-button"
+                :disabled="processing || loading || Boolean(actionReason)"
+                :aria-busy="processing"
+                :aria-describedby="
+                    actionReason ? id + '-purchase-reason' : undefined
+                "
+            >
+                <ShoppingBag :size="18" aria-hidden="true" />{{
+                    processing ? t('Purchasing…') : t('Buy item')
+                }}
+            </Button>
+            <ActionHint :id="id + '-purchase-reason'" :message="actionReason">
+                <Link
+                    v-if="restriction?.reason === 'funds'"
+                    :href="player(page.props.auth.user.username)"
+                    class="text-link"
+                    >{{ t('Earn coins at daily work') }}</Link
+                >
+            </ActionHint>
+            <p v-if="purchased" class="shop-success" role="status">
+                <Check :size="17" aria-hidden="true" />{{
+                    t('Added to your inventory')
+                }}
+            </p>
+            <div
+                v-if="error"
+                ref="errorSummary"
+                tabindex="-1"
+                class="shop-errors"
+            >
+                <InputError :message="error" />
+                <Button
+                    type="button"
+                    variant="outline"
+                    :disabled="processing || loading"
+                    @click="emit('refresh')"
+                    >{{ t('Refresh shop') }}</Button
+                >
+            </div>
+            <p class="shop-purchase-note">
+                {{
+                    t(
+                        offer.competition
+                            ? 'Select competition equipment when preparing your event entry.'
+                            : 'Care items can be used in Quick actions on your dog’s page.',
+                    )
+                }}
+            </p>
         </div>
         <ItemCharacteristics
             :characteristics="offer.characteristics"
@@ -106,73 +172,5 @@ watch(
                 </dd>
             </div>
         </ItemCharacteristics>
-        <p class="shop-owned">
-            <Package :size="17" aria-hidden="true" />{{
-                t('In your inventory: {count}', { count: number(offer.owned) })
-            }}
-        </p>
-        <div class="shop-checkout">
-            <div class="shop-price-row">
-                <span>{{ t('Price per item') }}</span>
-                <strong
-                    ><Coins class="coin-icon" :size="23" aria-hidden="true" />{{
-                        t('{amount} coins', { amount: number(offer.price) })
-                    }}</strong
-                >
-            </div>
-            <Button
-                type="submit"
-                class="shop-buy-button"
-                :disabled="processing || loading || Boolean(actionReason)"
-                :aria-busy="processing"
-                :aria-describedby="
-                    actionReason ? id + '-purchase-reason' : undefined
-                "
-            >
-                <ShoppingBag :size="18" aria-hidden="true" />{{
-                    processing ? t('Purchasing…') : t('Buy item')
-                }}
-            </Button>
-            <ActionHint :id="id + '-purchase-reason'" :message="actionReason">
-                <Link
-                    v-if="
-                        shortfall > 0 &&
-                        (offer.stock === null || offer.stock > 0)
-                    "
-                    :href="player(page.props.auth.user.username)"
-                    class="text-link"
-                    >{{ t('Earn coins at daily work') }}</Link
-                >
-            </ActionHint>
-            <p v-if="purchased" class="shop-success" role="status">
-                <Check :size="17" aria-hidden="true" />{{
-                    t('Added to your inventory')
-                }}
-            </p>
-            <div
-                v-if="error"
-                ref="errorSummary"
-                tabindex="-1"
-                class="shop-errors"
-            >
-                <InputError :message="error" />
-                <Button
-                    type="button"
-                    variant="outline"
-                    :disabled="processing || loading"
-                    @click="emit('refresh')"
-                    >{{ t('Refresh shop') }}</Button
-                >
-            </div>
-            <p class="shop-purchase-note">
-                {{
-                    t(
-                        offer.competition
-                            ? 'Select competition equipment when preparing your event entry.'
-                            : 'Care items can be used in Quick actions on your dog’s page.',
-                    )
-                }}
-            </p>
-        </div>
     </form>
 </template>

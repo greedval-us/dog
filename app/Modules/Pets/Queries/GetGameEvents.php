@@ -5,11 +5,9 @@ namespace App\Modules\Pets\Queries;
 use App\Models\Dog;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
-use App\Models\InventoryItem;
 use App\Models\Pet;
 use App\Models\PetTitle;
 use App\Models\User;
-use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\Calculators\GameEventParticipationRules;
 use App\Modules\Pets\Calculators\GameEventPerformance;
@@ -23,6 +21,7 @@ use App\Modules\Pets\DTO\PetCompetitionSnapshot;
 use App\Modules\Pets\DTO\PetTitleData;
 use App\Modules\Pets\Enums\ExhibitionClass;
 use App\Modules\Pets\Enums\GameEventDiscipline;
+use App\Modules\Pets\Generators\EventEntrantNames;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -41,7 +40,7 @@ final class GetGameEvents
 
     public function __construct(
         private PetDecayCalculator $decay,
-        private CompetitionAmmunitionRules $ammunition,
+        private GetEventEquipment $equipment,
         private SkillRules $skills,
         private GameEventPerformance $performance,
         private GameEventAdmissionRules $admissionRules,
@@ -51,35 +50,67 @@ final class GetGameEvents
         private GetProgenyRing $progeny,
         private GetShowGroup $groups,
         private GetPetBreedingOrigin $origins,
+        private GetCalendarEvents $calendar,
+        private GetCalendarShowFinals $showFinals,
     ) {}
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{events:list<array<string,mixed>>, filters:array{frequency:mixed,kind:mixed}, nextCursor:string|null, previousCursor:string|null}
+     * @return array{events:list<array<string,mixed>>, openEventPreviews:list<array<string,mixed>>, filters:array{frequency:mixed,kind:mixed,mine:bool}, nextCursor:string|null, previousCursor:string|null}
      */
     public function index(User $user, array $filters = [], ?Cursor $cursor = null): array
     {
-        $query = GameEvent::query()->where(function (Builder $query) use ($user): void {
-            $query->where('ends_at', '>', now())->orWhere(function (Builder $history) use ($user): void {
-                $history->where('starts_at', '>=', now()->subDays(7))->whereHas('entries', fn (Builder $entries) => $entries->where('user_id', $user->id));
-            });
-        })->where(fn (Builder $query) => $query->where('status', '!=', 'cancelled')->orWhereHas('entries', fn (Builder $entries) => $entries->where('user_id', $user->id)))
-            ->withCount($this->entryCounts())->with(['entries' => fn (Relation $entries) => $entries->where('user_id', $user->id)]);
-        if (isset($filters['frequency'])) {
-            $query->where('frequency', $filters['frequency']);
+        $query = $this->calendar->forPlayer($user, $filters);
+        $mine = (bool) ($filters['mine'] ?? false);
+        $page = (clone $query)->orderBy('starts_at')->orderBy('id')->cursorPaginate(self::PAGE_SIZE, ['*'], 'cursor', $cursor);
+        $events = $page->getCollection();
+        $previews = new Collection;
+        if (! $mine && $page->previousCursor() === null && $page->nextCursor() !== null) {
+            $represented = $events->filter(fn (GameEvent $event): bool => $this->canRegister($event, $user))->pluck('discipline')->all();
+            $previews = $this->openEventPreviews($query, $user, $represented);
         }
-        if (isset($filters['kind'])) {
-            $disciplines = GameEventDiscipline::exhibitions();
-            $filters['kind'] === 'exhibition' ? $query->whereIn('discipline', $disciplines) : $query->whereNotIn('discipline', $disciplines);
-        }
-        $page = $query->orderBy('starts_at')->orderBy('id')->cursorPaginate(self::PAGE_SIZE, ['*'], 'cursor', $cursor);
+        $finals = $this->showFinals->forShows($events->concat($previews)->values(), $user);
+        $card = fn (GameEvent $event): array => [
+            ...$this->summary($event, $user),
+            ...($event->discipline === 'conformation' ? ['finals' => $finals[$event->id] ?? []] : []),
+        ];
 
         return [
-            'events' => array_values($page->getCollection()->map(fn (GameEvent $event): array => $this->summary($event, $user))->all()),
-            'filters' => ['frequency' => $filters['frequency'] ?? null, 'kind' => $filters['kind'] ?? null],
+            'events' => array_values($events->map($card)->all()),
+            'openEventPreviews' => array_values($previews->map($card)->all()),
+            'filters' => ['frequency' => $filters['frequency'] ?? null, 'kind' => $filters['kind'] ?? null, 'mine' => $mine],
             'nextCursor' => $page->nextCursor()?->encode(),
             'previousCursor' => $page->previousCursor()?->encode(),
         ];
+    }
+
+    /**
+     * @param  Builder<GameEvent>  $calendar
+     * @param  array<int, string>  $represented
+     * @return Collection<int,GameEvent>
+     */
+    private function openEventPreviews(Builder $calendar, User $user, array $represented): Collection
+    {
+        $at = now();
+        $ranked = (clone $calendar)->select('id')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY discipline ORDER BY starts_at, id) AS position')
+            ->whereNotIn('discipline', $represented)
+            ->where('status', 'registration')->where('registration_opens_at', '<=', $at)->where('closes_at', '>', $at)
+            ->where(function (Builder $allowed) use ($user): void {
+                $allowed->whereDoesntHave('entries', fn (Builder $entries) => $entries->where('user_id', $user->id))
+                    ->orWhere(function (Builder $multiple): void {
+                        $multiple->where('rules->version', 3)->where(function (Builder $formats): void {
+                            $formats->where('discipline', 'conformation');
+                            foreach (['progeny', 'couple', 'breeders'] as $discipline) {
+                                $formats->orWhere(fn (Builder $ring) => $ring->where('discipline', $discipline)
+                                    ->where('rules->regulation->format', $discipline.'_ring'));
+                            }
+                        });
+                    });
+            });
+        $ids = GameEvent::query()->fromSub($ranked->toBase(), 'open_events')->where('position', 1)->select('id');
+
+        return $calendar->whereIn('id', $ids)->orderBy('starts_at')->orderBy('id')->get();
     }
 
     /** @return array<string, mixed> */
@@ -95,14 +126,15 @@ final class GetGameEvents
     /** @return array{event:array<string, mixed>, entry:array<string, mixed>|null, ownEntries:list<array<string, mixed>>} */
     public function showState(User $user, GameEvent $event, string $locale, ?string $division = null, ?int $selectedPetId = null): array
     {
-        $event->load(['entries' => fn (Relation $entries) => $entries->where('user_id', $user->id)->with(['pet.dog', 'user:id,username', 'titles'])->orderBy('id')])->loadCount($this->entryCounts());
+        $event->load(['entries' => fn (Relation $entries) => $entries->where('user_id', $user->id)->with(['pet.dog', 'user:id,username', 'titles'])->orderBy('id')]);
         $own = $event->entries->firstWhere('user_id', $user->id);
         if ($selectedPetId !== null && $event->entries->count() > 1) {
             $own = $event->entries->firstWhere('pet_id', $selectedPetId);
         }
         $groups = $event->entries()->whereIn('status', ['registered', 'frozen', 'completed'])
-            ->select('division')->selectRaw('SUM(CASE WHEN is_npc THEN 0 ELSE 1 END) AS human_count, SUM(CASE WHEN is_npc THEN 1 ELSE 0 END) AS club_count')
+            ->select('division')->selectRaw('COUNT(*) AS entry_count')
             ->groupBy('division')->orderBy('division')->get()->sortBy('division', SORT_NATURAL)->values();
+        $event->setAttribute('entries_count', $groups->sum('entry_count'));
         $divisionKeys = $groups->pluck('division');
         $activeDivision = $division !== null && $divisionKeys->contains($division) ? $division
             : ($own !== null && $divisionKeys->contains($own->division) ? $own->division : $divisionKeys->first());
@@ -116,42 +148,30 @@ final class GetGameEvents
         return [
             'event' => [
                 ...$this->summary($event, $user, withLinks: true),
-                'entries' => array_values($entries->map(fn (GameEventEntry $entry): array => $this->entry($entry, $user, $locale, $event->discipline, $breedFor($entry->division)))->all()),
+                'entries' => array_values($entries->map(fn (GameEventEntry $entry): array => $this->entry($entry, $user, $locale, $event, $breedFor($entry->division)))->all()),
                 'activeDivision' => $activeDivision,
                 'divisions' => $groups->map(fn (GameEventEntry $group): array => [
                     'key' => $group->division, 'label' => GameEventDivisionData::label($group->division, $locale, $breedFor($group->division)),
-                    'humanCount' => (int) $group->getAttribute('human_count'), 'clubCount' => (int) $group->getAttribute('club_count'),
+                    'entryCount' => (int) $group->getAttribute('entry_count'),
                 ])->all(),
             ],
-            'entry' => $own === null ? null : $this->entry($own, $user, $locale, $event->discipline, $own->pet->dog ?? $breedFor($own->division)),
-            'ownEntries' => array_values($event->entries->map(fn (GameEventEntry $entry): array => $this->entry($entry, $user, $locale, $event->discipline, $entry->pet->dog ?? $breedFor($entry->division)))->all()),
-        ];
-    }
-
-    /** @return array<string, \Closure> */
-    private function entryCounts(): array
-    {
-        return [
-            'entries' => fn (Builder $entries) => $entries->whereIn('status', ['registered', 'frozen', 'completed']),
-            'entries as human_count' => fn (Builder $entries) => $entries->where('is_npc', false)->whereIn('status', ['registered', 'frozen', 'completed']),
-            'entries as club_count' => fn (Builder $entries) => $entries->where('is_npc', true)->whereIn('status', ['frozen', 'completed']),
+            'entry' => $own === null ? null : $this->entry($own, $user, $locale, $event, $own->pet->dog ?? $breedFor($own->division)),
+            'ownEntries' => array_values($event->entries->map(fn (GameEventEntry $entry): array => $this->entry($entry, $user, $locale, $event, $entry->pet->dog ?? $breedFor($entry->division)))->all()),
         ];
     }
 
     /** @return array<string, mixed> */
     private function summary(GameEvent $event, User $user, bool $withLinks = false): array
     {
-        $at = now();
-        $own = $event->entries->firstWhere('user_id', $user->id);
         $related = null;
         /** @var Collection<int,GameEvent> $contests */
         $contests = new Collection;
         if ($withLinks && EventRegulationData::isGroupRing($event)) {
             $related = $this->groups->source($event);
         } elseif ($withLinks && $event->discipline === 'conformation') {
-            $contests = GameEvent::query()->whereIn('discipline', ['progeny', 'couple', 'breeders'])->where('rules->linked_show_id', $event->id)
-                ->where('rules->version', 3)->whereIn('rules->regulation->format', ['progeny_ring', 'couple_ring', 'breeders_ring'])
-                ->where('status', '!=', 'cancelled')->orderBy('starts_at')->orderBy('id')->get();
+            $contests = GameEvent::query()->linkedShowFinals()->where('calendar_shows.id', $event->id)
+                ->orderBy('game_events.starts_at')->orderBy('game_events.id')
+                ->get(['game_events.id', 'game_events.discipline', 'game_events.starts_at', 'game_events.status']);
             $related = $contests->firstWhere('discipline', 'progeny');
         }
 
@@ -159,17 +179,14 @@ final class GetGameEvents
             'id' => $event->id,
             'discipline' => $event->discipline,
             'frequency' => $event->frequency,
-            'status' => match ($event->status) {
-                'registration' => 'scheduled', 'frozen' => 'locked', 'settled' => 'completed', default => 'cancelled'
-            },
+            'status' => $event->calendarStatus(),
             'startsAt' => $event->starts_at->toIso8601String(),
             'closesAt' => $event->closes_at->toIso8601String(),
             'opensAt' => $event->registration_opens_at->toIso8601String(),
             'fee' => $event->rules['fee'],
             'prizes' => $event->rules['prizes'],
             'entryCount' => (int) $event->getAttribute('entries_count'),
-            'humanCount' => (int) $event->getAttribute('human_count'),
-            'clubCount' => (int) $event->getAttribute('club_count'),
+            'hasOwnEntry' => $event->entries->whereIn('status', ['registered', 'frozen', 'completed'])->isNotEmpty(),
             'fieldSize' => (int) ($event->rules['field_size'] ?? 8),
             'calculationVersion' => (int) $event->rules['version'],
             'regulation' => EventRegulationData::fromEvent($event, app()->getLocale()),
@@ -186,14 +203,22 @@ final class GetGameEvents
                 'petDailyLimit' => (int) config('game-events.pet_daily_limit', 2),
                 'petRestHours' => (int) config('game-events.pet_rest_hours', 2),
             ],
-            'canRegister' => $event->status === 'registration' && $at->greaterThanOrEqualTo($event->registration_opens_at) && $at->lessThan($event->closes_at)
-                && ($own === null || ($event->discipline === 'conformation' && EventRegulationData::isRegulated($event)) || EventRegulationData::isGroupRing($event)),
+            'canRegister' => $this->canRegister($event, $user),
             'stages' => array_map(fn (string $key): array => ['key' => $key, 'label' => EventRegulationData::isRegulated($event) ? __('events.stages.'.$key) : $key, 'options' => ['careful', 'balanced', 'bold']], $event->rules['stages']),
         ];
     }
 
+    private function canRegister(GameEvent $event, User $user): bool
+    {
+        $at = now();
+
+        return $event->status === 'registration' && $at->greaterThanOrEqualTo($event->registration_opens_at) && $at->lessThan($event->closes_at)
+            && (! $event->entries->contains('user_id', $user->id) || ($event->discipline === 'conformation' && EventRegulationData::isRegulated($event))
+                || EventRegulationData::isGroupRing($event));
+    }
+
     /** @return array<string, mixed> */
-    private function entry(GameEventEntry $entry, User $user, string $locale, string $discipline, ?Dog $breed = null): array
+    private function entry(GameEventEntry $entry, User $user, string $locale, GameEvent $event, ?Dog $breed = null): array
     {
         $result = $entry->result;
         if ($result !== null && isset($result['stages'])) {
@@ -204,7 +229,7 @@ final class GetGameEvents
             if (($result['version'] ?? null) === 3) {
                 $grade = (string) ($result['grade'] ?? (($result['qualified'] ?? false) ? 'qualified' : 'not_qualified'));
                 $qualified = (bool) ($result['qualified'] ?? false);
-                if ($discipline === 'canicross' && ! ($result['eliminated'] ?? false)) {
+                if ($event->discipline === 'canicross' && ! ($result['eliminated'] ?? false)) {
                     $raceQualified = $result['race_qualified'] ?? null;
                     if ($raceQualified === null && $entry->titles->contains(static fn (PetTitle $title): bool => $title->code === 'RACE_QUALIFICATION'
                         && $title->kind === 'qualification' && $title->discipline === 'canicross')) {
@@ -222,16 +247,32 @@ final class GetGameEvents
             $result = ['version' => GameEventSimulator::VERSION, 'score' => 0, 'time' => 0, 'penalties' => 0, 'eliminated' => true, 'stages' => [], 'reason' => __($result['reason'] ?? 'events.errors.unavailable', [], $locale)];
         }
 
+        if ($entry->is_npc) {
+            $identity = isset($entry->snapshot['name'], $entry->snapshot['owner_name'])
+                ? $entry->snapshot
+                : EventEntrantNames::fromSeed('event:'.$entry->game_event_id, $entry->id);
+            $name = $identity['name'];
+            $owner = $identity['owner_name'];
+            $awards = array_map(static fn (array $award): array => [
+                ...$award, 'name' => __('events.regulated_awards.'.$award['code'], [], $locale),
+                'discipline' => $event->discipline, 'frequency' => $event->frequency, 'awardedAt' => $event->ends_at->toIso8601String(),
+            ], $result['ring_awards'] ?? []);
+            unset($result['ring_awards']);
+        } else {
+            $name = $entry->snapshot['name'] ?? $entry->pet->name ?? __('events.unnamed_dog', [], $locale);
+            $owner = $entry->user?->username;
+            $awards = $entry->relationLoaded('titles') ? $entry->titles->map(fn ($title): array => PetTitleData::fromTitle($title, $locale))->values()->all() : [];
+        }
+
         return [
-            'id' => $entry->id, 'petId' => $entry->pet_id,
-            'name' => $entry->snapshot['name'] ?? $entry->pet->name ?? __('events.club_dog', [], $locale),
-            'ownerName' => $entry->is_npc ? null : $entry->user?->username,
-            'isNpc' => $entry->is_npc, 'division' => $entry->division, 'status' => $entry->status,
+            'id' => $entry->id, 'petId' => $entry->is_npc ? null : $entry->pet_id,
+            'name' => $name, 'ownerName' => $owner,
+            'division' => $entry->division, 'status' => $entry->status,
             'divisionLabel' => GameEventDivisionData::label($entry->division, $locale, $breed),
             'plan' => $entry->user_id === $user->id || $entry->status !== 'registered' ? $entry->plan : ['stages' => [], 'offspring_ids' => [], 'member_ids' => []],
             'gearIds' => $entry->user_id === $user->id ? $entry->gear_ids : [],
             'rank' => $entry->rank, 'prize' => $entry->prize, 'result' => $result,
-            'awards' => $entry->relationLoaded('titles') ? $entry->titles->map(fn ($title): array => PetTitleData::fromTitle($title, $locale))->values()->all() : [],
+            'awards' => $awards,
             'ageMonths' => $entry->snapshot['age_months'] ?? null,
         ];
     }
@@ -425,20 +466,6 @@ final class GetGameEvents
     /** @return list<array<string, mixed>> */
     public function registrationEquipment(User $user, string $locale): array
     {
-        $items = InventoryItem::query()->where('user_id', $user->id)->where('remaining_uses', '>', 0)
-            ->whereNotNull('characteristics->competition')->orderBy('id')->get();
-        $equipment = [];
-        foreach ($items as $item) {
-            $metadata = $this->ammunition->metadata($item->characteristics);
-            if ($metadata === null) {
-                continue;
-            }
-            $equipment[] = [
-                'id' => $item->id, 'name' => $item->name[$locale] ?? $item->name['en'] ?? '',
-                'remainingUses' => $item->remaining_uses, ...$metadata,
-            ];
-        }
-
-        return $equipment;
+        return $this->equipment->handle($user, $locale);
     }
 }

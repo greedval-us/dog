@@ -4,7 +4,7 @@ return [
     'registered' => 'Your dog is registered. You can change the preparation until registration closes.',
     'updated' => 'Your performance plan has been saved.',
     'cancelled' => 'Your entry has been cancelled and the fee refunded.',
-    'club_dog' => 'Club dog',
+    'unnamed_dog' => 'Dog',
     'category_place' => 'Search category place :rank',
     'heat' => 'Heat :number',
     'disciplines' => ['agility' => 'Agility', 'nosework' => 'Nosework', 'canicross' => 'Canicross', 'conformation' => 'Conformation show', 'progeny' => 'Progeny competition', 'couple' => 'Couple competition', 'breeders' => 'Breeders group competition'],

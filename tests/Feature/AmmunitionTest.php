@@ -12,6 +12,7 @@ use App\Modules\Inventory\DTO\PurchaseItemData;
 use App\Modules\Inventory\Exceptions\ItemUnavailable;
 use App\Modules\Inventory\Queries\GetInventoryCatalogue;
 use App\Modules\Inventory\Queries\GetShopCatalogue;
+use App\Modules\Pets\Queries\GetGameEvents;
 use App\Modules\Players\Exceptions\InsufficientFunds;
 use Carbon\CarbonImmutable;
 use Database\Seeders\AmmunitionSeeder;
@@ -109,6 +110,9 @@ test('equipment snapshots and purchase retries survive catalogue changes and des
 
     expect($purchase->inventoryItem->characteristics['competition']['modifiers']['pace'])->toBe(0.04);
     expect(app(GetInventoryCatalogue::class)->handle($player, 'ru', $item->item_category_id)['items'][0]['competition']['modifiers']['pace'])->toBe(0.04);
+    $equipment = app(GetGameEvents::class)->registrationEquipment($player, 'ru');
+    expect($equipment[0]['imageUrl'])->toBe(asset('images/items/agility_light_collar.webp'));
+    expect($equipment[0]['modifiers']['pace'])->toBe(0.04);
     expect(app(GetShopCatalogue::class)->handle($player, 'ru', $item->item_category_id)['offers'][0]['competition']['modifiers']['pace'])->toBe(0.09);
     app(UseInventoryItem::class)->handle($player, $purchase->inventoryItem->id, (string) Str::uuid(), 40);
     $repeat = app(PurchaseItem::class)->handle($player, $data);

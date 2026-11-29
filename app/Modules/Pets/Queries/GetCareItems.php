@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Queries;
 
 use App\Models\InventoryItem;
 use App\Models\User;
+use App\Modules\Inventory\ItemArtwork;
 use App\Modules\Pets\Calculators\ItemEffectRules;
 use App\Modules\Pets\Calculators\PetCareRules;
 
@@ -29,6 +30,7 @@ final class GetCareItems
                     'id' => $item->id,
                     'category' => $item->item->category->code,
                     'name' => $item->name[$locale] ?? $item->name['en'] ?? $item->item->code,
+                    'imageUrl' => ItemArtwork::url($item->item->code),
                     'quality' => $item->quality,
                     'bonus' => $this->rules->qualityBonus($item->item->category->code, $item->quality),
                     'bonuses' => $item->bonuses ?? [],

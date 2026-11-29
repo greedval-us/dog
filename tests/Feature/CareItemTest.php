@@ -7,7 +7,7 @@ use App\Models\User;
 
 test('care supplies are paginated and filtered by owner category and required uses', function () {
     $owner = User::factory()->create(['locale' => 'ru']);
-    $item = Item::factory()->for(ItemCategory::factory()->state(['code' => 'toys']), 'category')->create();
+    $item = Item::factory()->for(ItemCategory::factory()->state(['code' => 'toys']), 'category')->create(['code' => 'rubber_ball']);
     $instances = InventoryItem::factory()->count(14)->for($owner)->for($item)->create([
         'remaining_uses' => 3, 'name' => ['ru' => 'Мяч', 'en' => 'Ball'],
     ]);
@@ -16,7 +16,8 @@ test('care supplies are paginated and filtered by owner category and required us
     InventoryItem::factory()->for($owner)->create();
 
     $first = $this->actingAs($owner)->getJson(route('care-items', ['category' => 'toys', 'uses' => 2]))
-        ->assertOk()->assertJsonCount(12, 'items')->assertJsonPath('items.0.name', 'Мяч');
+        ->assertOk()->assertJsonCount(12, 'items')->assertJsonPath('items.0.name', 'Мяч')
+        ->assertJsonPath('items.0.imageUrl', asset('images/items/rubber_ball.webp'));
     expect(array_column($first->json('items'), 'id'))->toBe($instances->take(12)->modelKeys());
     $second = $this->getJson(route('care-items', ['category' => 'toys', 'uses' => 2, 'cursor' => $first->json('nextCursor')]))
         ->assertOk()->assertJsonCount(2, 'items')->assertJsonPath('nextCursor', null);

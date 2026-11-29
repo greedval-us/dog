@@ -20,7 +20,7 @@ test('inventory displays only the players localized snapshots including disconti
     $player = User::factory()->create(['locale' => $locale]);
     $other = User::factory()->create();
     $category = ItemCategory::factory()->create(['is_active' => false]);
-    $item = Item::factory()->for($category, 'category')->create(['name' => ['en' => 'Changed'], 'is_active' => false]);
+    $item = Item::factory()->for($category, 'category')->create(['code' => 'rubber_ball', 'name' => ['en' => 'Changed'], 'is_active' => false]);
     $instance = InventoryItem::factory()->for($player, 'user')->for($item)->create([
         'quality' => 7, 'usage_limit' => 10, 'remaining_uses' => 2,
         'characteristics' => ['mood' => 15], 'created_at' => '2026-09-20 12:00:00',
@@ -34,6 +34,7 @@ test('inventory displays only the players localized snapshots including disconti
             ->has('categories', 1)->where('categories.0.id', $category->id)
             ->has('items', 1)
             ->where('items.0.id', $instance->id)->where('items.0.name', $name)
+            ->where('items.0.imageUrl', asset('images/items/rubber_ball.webp'))
             ->where('items.0.quality', 7)->where('items.0.usageLimit', 10)
             ->where('items.0.remainingUses', 2)->where('items.0.characteristics', ['mood' => 15])
             ->where('items.0.acquiredAt', '2026-09-20')

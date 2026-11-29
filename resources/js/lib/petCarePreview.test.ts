@@ -47,6 +47,7 @@ function item(attributes: Partial<CareItem> = {}): CareItem {
         id: 1,
         category: 'food',
         name: 'Food',
+        imageUrl: null,
         quality: 5,
         bonuses: {},
         grantedEffects: [],

@@ -13,6 +13,7 @@ export type EventFrequency = 'daily' | 'weekly' | 'monthly';
 export type GameEventFilters = {
     frequency: EventFrequency | null;
     kind: 'competition' | 'exhibition' | null;
+    mine?: boolean;
 };
 export type EventDecision = 'careful' | 'balanced' | 'bold';
 export type ExhibitionClass =
@@ -162,14 +163,26 @@ export type EventGroupMember = EventGroupEligibility & {
 export type EventEquipment = CompetitionGear & {
     id: number;
     name: string;
+    imageUrl: string | null;
     remainingUses: number;
+};
+
+type GameEventStatus = 'scheduled' | 'locked' | 'completed' | 'cancelled';
+
+export type GameEventFinal = {
+    id: number;
+    discipline: 'couple' | 'breeders' | 'progeny';
+    startsAt: string;
+    status: GameEventStatus;
+    hasOwnEntry: boolean;
+    teams: { id: number; ownerName: string | null; members: string[] }[];
 };
 
 export type GameEventSummary = {
     id: number;
     discipline: EventDiscipline;
     frequency: EventFrequency;
-    status: 'scheduled' | 'locked' | 'completed' | 'cancelled';
+    status: GameEventStatus;
     startsAt: string;
     closesAt: string;
     opensAt: string;
@@ -197,9 +210,9 @@ export type GameEventSummary = {
         startsAt: string;
         status: string;
     }[];
+    finals?: GameEventFinal[];
     fieldSize: number;
-    humanCount: number;
-    clubCount: number;
+    hasOwnEntry: boolean;
     participationRules: {
         playerDailyLimit: number;
         petDailyLimit: number;
@@ -259,7 +272,6 @@ export type GameEventEntry = {
     petId: number | null;
     name: string;
     ownerName: string | null;
-    isNpc: boolean;
     division: string;
     divisionLabel?: string;
     status: string;
@@ -320,8 +332,7 @@ export type GameEventDetail = GameEventSummary & {
     divisions: {
         key: string;
         label: string;
-        humanCount: number;
-        clubCount: number;
+        entryCount: number;
     }[];
     activeDivision: string | null;
 };

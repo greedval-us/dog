@@ -12,6 +12,7 @@ use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
 use App\Modules\Pets\Services\GameEventAdmission;
+use App\Modules\Pets\Services\GameEventRoster;
 use App\Modules\Pets\Services\PetEventReservation;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -23,7 +24,7 @@ use Illuminate\Support\Str;
 
 final class RegisterGameEvent
 {
-    public function __construct(private GameEventAdmission $admission, private PetLifecycle $lifecycle, private PlayerWallet $wallet, private PetEventReservation $reservations, private GetGameEventParticipation $participation) {}
+    public function __construct(private GameEventAdmission $admission, private PetLifecycle $lifecycle, private PlayerWallet $wallet, private PetEventReservation $reservations, private GetGameEventParticipation $participation, private GameEventRoster $roster) {}
 
     /**
      * @param  array<string, mixed>  $plan
@@ -96,18 +97,21 @@ final class RegisterGameEvent
                 throw new GameEventUnavailable('events.errors.funds');
             }
 
-            return GameEventEntry::query()->create([
+            $entry = GameEventEntry::query()->create([
                 'game_event_id' => $event->id, 'user_id' => $owner->id, 'pet_id' => $pet->id,
                 'operation_token' => $token, 'registration_hash' => $hash, 'division' => $division,
                 'status' => 'registered', 'fee' => $expectedFee, 'plan' => $preparation->plan, 'gear_ids' => $gearIds,
             ]);
+            $this->roster->synchronize($event);
+
+            return $entry;
         }, attempts: 3);
     }
 
     private function availableDivision(GameEvent $event, string $baseDivision): string
     {
         $fieldSize = $event->rules['field_size'] ?? 8;
-        $counts = $event->entries()->whereIn('status', ['registered', 'frozen'])
+        $counts = $event->entries()->where('is_npc', false)->whereIn('status', ['registered', 'frozen'])
             ->where(fn (Builder $query): Builder => $query->where('division', $baseDivision)->orWhere('division', 'like', $baseDivision.':heat-%'))
             ->toBase()->select('division')->selectRaw('COUNT(*) AS entries_count')
             ->groupBy('division')->pluck('entries_count', 'division');

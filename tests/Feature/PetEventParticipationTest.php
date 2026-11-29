@@ -46,7 +46,7 @@ test('one dog can enter two physical events across disciplines and frequencies w
 
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 450]);
     $this->assertDatabaseCount('currency_transactions', 2);
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $separate = participationEvent('2026-10-04 17:00:00', 'conformation');
     expect(enterParticipation($other, $separate)->status)->toBe('registered');
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 425]);
@@ -67,7 +67,7 @@ test('registration requires two full hours between an event ending and the next 
 
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => $accepted ? 450 : 475]);
     $this->assertDatabaseCount('currency_transactions', $accepted ? 2 : 1);
-    $this->assertDatabaseCount('game_event_entries', $accepted ? 2 : 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe($accepted ? 2 : 1);
 })->with([
     'exact two hours, chronological booking' => [false, 7200, true],
     'one second short, chronological booking' => [false, 7199, false],
@@ -100,7 +100,7 @@ test('the dog daily count follows the Moscow start date when starts fall on diff
 
     expect(fn () => enterParticipation($pet, $third))->toThrow(GameEventUnavailable::class, 'events.errors.pet_daily_limit');
 
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 450]);
 });
 
@@ -112,7 +112,7 @@ test('a new Moscow day permits another start even on the same UTC date after suf
 
     expect(enterParticipation($pet, $next)->status)->toBe('registered');
 
-    $this->assertDatabaseCount('game_event_entries', 3);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(3);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 425]);
 });
 
@@ -150,7 +150,7 @@ test('completed and frozen participations use the dog daily limit', function (st
     expect(fn () => enterParticipation($pet, $candidate))->toThrow(GameEventUnavailable::class, 'events.errors.pet_daily_limit');
 
     $this->assertDatabaseCount('currency_transactions', 0);
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 500]);
 })->with(['completed' => ['completed', 'settled'], 'frozen' => ['frozen', 'frozen']]);
 
@@ -187,7 +187,7 @@ test('original token replay returns its existing entry after the daily dog limit
     $this->assertDatabaseHas('game_events', ['id' => $first->id, 'status' => 'registration']);
     $this->assertDatabaseHas('game_event_entries', ['id' => $entry->id, 'status' => 'registered', 'snapshot' => null]);
     $this->assertDatabaseCount('pet_history_entries', 0);
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $this->assertDatabaseCount('currency_transactions', 2);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 450]);
 });
@@ -202,7 +202,7 @@ test('registration replay rejects changed contents while its original registrati
     expect(fn () => enterParticipation($pet, $event, $token, ['stages' => ['careful', 'careful', 'careful']]))
         ->toThrow(GameEventUnavailable::class, 'events.errors.token');
 
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(1);
     $this->assertDatabaseCount('currency_transactions', 1);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 475]);
 });
@@ -219,7 +219,7 @@ test('registration replay checks the fresh owner status while its registration i
     expect(fn () => enterParticipation($pet, $event, $token))
         ->toThrow(GameEventUnavailable::class, 'events.errors.blocked');
 
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(1);
     $this->assertDatabaseCount('currency_transactions', 1);
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 475]);
 });
@@ -237,7 +237,7 @@ test('registration replay cannot return another owners receipt while awaiting pr
         ['stages' => ['balanced', 'balanced', 'balanced']], [], 25, $token))
         ->toThrow(GameEventUnavailable::class, 'events.errors.token');
 
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $this->assertDatabaseCount('currency_transactions', 1);
     $this->assertDatabaseHas('users', ['id' => $other->id, 'coins' => 500]);
 });
@@ -254,7 +254,7 @@ test('a new registration stays blocked until the owners overdue registration is 
         ->toThrow(PendingGameEventRegistration::class, 'events.errors.processing');
 
     expect($pet->fresh()->getAttributes())->toBe($petBefore);
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(1);
     $this->assertDatabaseCount('currency_transactions', 1);
     $this->assertDatabaseCount('pet_history_entries', 0);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 475]);
@@ -295,7 +295,7 @@ test('documentary judging bypasses dog participation and rest limits while still
     $fourth = participationEvent('2026-10-04 16:00:00', 'progeny');
     expect(fn () => enterParticipation($pet, $fourth, plan: $plan))->toThrow(GameEventUnavailable::class, 'events.errors.daily_limit');
 
-    $this->assertDatabaseCount('game_event_entries', 3);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(3);
     $this->assertDatabaseCount('currency_transactions', 3);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 425]);
 });
@@ -355,7 +355,7 @@ test('HTTP registration shows localized participation errors without charging or
     ])]);
 
     $count = $error === 'pet_daily_limit' ? 2 : 1;
-    $this->assertDatabaseCount('game_event_entries', $count);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe($count);
     $this->assertDatabaseCount('currency_transactions', $count);
     $this->assertDatabaseMissing('game_event_entries', ['operation_token' => $token]);
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 500 - 25 * $count]);

@@ -56,6 +56,7 @@ async function renderShop() {
         description: '',
         category: 'Food',
         categoryCode: 'food',
+        imageUrl: null,
         quality: 3,
         usageLimit: 5,
         bonuses: {},

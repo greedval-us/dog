@@ -4,6 +4,7 @@ import { Check, ChevronDown, Trophy } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import DogCompetitionCredentials from '@/components/DogCompetitionCredentials.vue';
 import EventEntryClassification from '@/components/EventEntryClassification.vue';
+import EventEquipmentCard from '@/components/EventEquipmentCard.vue';
 import GameEventPreparation from '@/components/GameEventPreparation.vue';
 import GameEventProgenyGroup from '@/components/GameEventProgenyGroup.vue';
 import GameEventShowGroup from '@/components/GameEventShowGroup.vue';
@@ -21,8 +22,7 @@ import { formatAgeMonths } from '@/lib/petAge';
 
 const props = defineProps<GameEventEntryProps>();
 const { t, number, locale } = useI18n();
-const { stageLabel, optionLabel, phaseLabel, gearDescription, modifierEffect } =
-    useGameEventPresentation();
+const { stageLabel, optionLabel, modifierEffect } = useGameEventPresentation();
 const {
     ownEntry,
     multipleOwnedShow,
@@ -659,57 +659,15 @@ function stageWeights(key: string): string {
                         v-if="validEquipment.length && selectedDog"
                         class="event-gear-list"
                     >
-                        <button
+                        <EventEquipmentCard
                             v-for="gear in validEquipment"
                             :key="gear.id"
-                            type="button"
-                            class="event-gear"
-                            :class="{
-                                'is-selected': form.gear_ids.includes(gear.id),
-                            }"
-                            :aria-pressed="form.gear_ids.includes(gear.id)"
+                            :gear="gear"
+                            :selected="form.gear_ids.includes(gear.id)"
+                            :movement-presentation="showPresentationEffects"
                             :disabled="!editable || pending"
-                            @click="toggleGear(gear)"
-                        >
-                            <span class="event-gear-title"
-                                ><strong>{{ gear.name }}</strong
-                                ><Check
-                                    v-if="form.gear_ids.includes(gear.id)"
-                                    :size="17"
-                                    aria-hidden="true"
-                            /></span>
-                            <span class="event-gear-meta"
-                                >{{ t(`events.slot.${gear.slot}`) }} ·
-                                {{ phaseLabel(gear.phase) }} ·
-                                {{
-                                    t('Uses: {count}', {
-                                        count: number(gear.remainingUses),
-                                    })
-                                }}</span
-                            >
-                            <span
-                                v-if="gearDescription(gear)"
-                                :class="
-                                    form.gear_ids.includes(gear.id)
-                                        ? 'event-note'
-                                        : 'sr-only'
-                                "
-                                >{{ gearDescription(gear) }}</span
-                            >
-                            <span class="event-gear-modifiers"
-                                ><span
-                                    v-for="(value, key) in gear.modifiers"
-                                    :key="key"
-                                    >{{
-                                        modifierEffect(
-                                            key,
-                                            value,
-                                            showPresentationEffects,
-                                        )
-                                    }}</span
-                                ></span
-                            >
-                        </button>
+                            @toggle="toggleGear(gear)"
+                        />
                     </div>
                     <p v-else class="event-note">
                         {{
@@ -955,18 +913,6 @@ function stageWeights(key: string): string {
                             }}
                         </p>
                     </template>
-                    <p
-                        v-if="
-                            event.regulation?.format !== 'odor_test' &&
-                            !groupRing
-                        "
-                    >
-                        {{
-                            t(
-                                'Compete within your division. Club dogs fill empty places and follow the same rules.',
-                            )
-                        }}
-                    </p>
                     <p v-if="event.discipline !== 'progeny' && !groupRing">
                         {{
                             t(

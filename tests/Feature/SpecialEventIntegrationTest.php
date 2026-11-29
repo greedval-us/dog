@@ -101,7 +101,7 @@ test('special editions follow game months with two separate judges and safe upgr
 
     expect(GameEvent::query()->count())->toBe($count);
     expect($empty->fresh()->rules['regulation']['version'])->toBe(2);
-    expect($registered->fresh()->rules)->toBe($original);
+    expect($registered->fresh()->rules)->toBe([...$original, 'starting_npc_count' => 0]);
     expect($eurasia)->toHaveCount(16);
     expect($eurasia[0]->rules['regulation']['showEdition'])->toBe('2050-05');
     expect($eurasia[15]->rules['regulation']['showEdition'])->toBe('2050-12');
@@ -185,6 +185,11 @@ test('national agility registration freezes and settles two real courses before 
     PetSportRecord::factory()->for($pet)->create(['discipline' => 'agility', 'regulatory_progress' => ['agility_level' => 3, 'agility_available_levels' => [3]]]);
     $plan = ['sport_class' => 'agility_3', 'stages' => array_fill(0, 6, 'careful')];
     $entry = app(RegisterGameEvent::class)->handle($pet->user, $event->id, $pet->id, $plan, [], 25, (string) Str::uuid());
+    foreach (range(1, 7) as $number) {
+        $opponent = specialIntegrationDog();
+        PetSportRecord::factory()->for($opponent)->create(['discipline' => 'agility', 'regulatory_progress' => ['agility_level' => 3, 'agility_available_levels' => [3]]]);
+        app(RegisterGameEvent::class)->handle($opponent->user, $event->id, $opponent->id, $plan, [], 25, (string) Str::uuid());
+    }
     $this->travelTo($event->ends_at);
 
     app(GameEventProcessor::class)->processDue();

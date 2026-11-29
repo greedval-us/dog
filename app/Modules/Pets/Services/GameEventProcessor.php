@@ -86,7 +86,8 @@ final class GameEventProcessor
             }
             $memberIds = $entries->pluck('pet_id')->filter();
             if (EventRegulationData::isGroupRing($event)) {
-                $memberIds = $entries->flatMap(static fn ($entry): array => EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id))->unique();
+                $memberIds = $entries->where('is_npc', false)
+                    ->flatMap(static fn ($entry): array => EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id))->unique();
             }
             $ownerIds = $entries->pluck('user_id')->filter();
             if (EventRegulationData::isGroupRing($event)) {

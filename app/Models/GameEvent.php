@@ -5,9 +5,12 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\GameEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\JoinClause;
 
 /**
  * @property int $id
@@ -32,6 +35,29 @@ class GameEvent extends Model
     public function entries(): HasMany
     {
         return $this->hasMany(GameEventEntry::class);
+    }
+
+    /** @return 'scheduled'|'locked'|'completed'|'cancelled' */
+    public function calendarStatus(): string
+    {
+        return match ($this->status) {
+            'registration' => 'scheduled', 'frozen' => 'locked', 'settled' => 'completed', default => 'cancelled',
+        };
+    }
+
+    /** @param Builder<GameEvent> $query */
+    #[Scope]
+    protected function linkedShowFinals(Builder $query): void
+    {
+        $query->join('game_events as calendar_shows', function (JoinClause $join): void {
+            $join->on('calendar_shows.closes_at', '=', 'game_events.closes_at')
+                ->on('calendar_shows.ends_at', '<=', 'game_events.starts_at')
+                ->whereRaw("(game_events.rules->'linked_show_id')::text = calendar_shows.id::text");
+        })->where('calendar_shows.discipline', 'conformation')->where('calendar_shows.id', '>', 0)
+            ->whereRaw("(calendar_shows.rules->'version')::text = '3'")
+            ->whereRaw("(game_events.rules->'version')::text = '3'")
+            ->whereIn('game_events.discipline', ['couple', 'breeders', 'progeny'])
+            ->whereRaw("(game_events.rules->'regulation'->>'format') = (game_events.discipline || '_ring')");
     }
 
     /** @return array<string, string> */

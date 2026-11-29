@@ -26,8 +26,7 @@ function eventFixture(): GameEventDetail {
         entryCount: 0,
         calculationVersion: 2,
         fieldSize: 8,
-        humanCount: 0,
-        clubCount: 0,
+        hasOwnEntry: false,
         participationRules: {
             playerDailyLimit: 3,
             petDailyLimit: 2,
@@ -98,7 +97,6 @@ function entryFixture(): GameEventEntry {
         petId: 1,
         name: 'Rey',
         ownerName: 'rey-owner',
-        isNpc: false,
         division: 'novice:large',
         status: 'registered',
         plan: { stages: ['careful', 'balanced', 'bold'] },
@@ -127,6 +125,7 @@ function showEffectsFixture() {
         {
             id: 10,
             name: 'Fine show lead',
+            imageUrl: '/images/items/show_fine_lead.webp',
             slot: 'line',
             disciplines: ['conformation'],
             phase: 'performance',
@@ -277,6 +276,7 @@ it.each(['en', 'ru'])(
             equipment,
         );
 
+        expect(html).toContain('src="/images/items/show_fine_lead.webp"');
         expect(html).toContain(
             locale === 'ru'
                 ? 'Показ движений: +7%'
@@ -463,6 +463,7 @@ it('marks stamina as inactive in a single-stage odor test while keeping the item
         {
             id: 10,
             name: 'Resting mat',
+            imageUrl: null,
             slot: 'preparation',
             phase: 'preparation',
             sizes: ['large'],
@@ -793,6 +794,47 @@ it('links every same-show group contest from the individual exhibition', async (
     expect(html).toContain('Enter every member here first');
 });
 
+it.each([
+    {
+        status: 'registration',
+        time: '2026-10-04T18:00:00Z',
+        expected: 'Registration closed',
+    },
+    {
+        status: 'frozen',
+        time: '2026-10-04T12:30:00Z',
+        expected: 'Preparing the start',
+    },
+    { status: 'settled', time: '2026-10-04T12:30:00Z', expected: 'Completed' },
+    {
+        status: 'cancelled',
+        time: '2026-10-04T12:30:00Z',
+        expected: 'Final cancelled',
+    },
+])(
+    'keeps the link but stops inviting entrants to a $status final at $time',
+    async ({ status, time, expected }) => {
+        const { event, dog } = showEffectsFixture();
+        event.groupContests = [
+            {
+                id: 51,
+                discipline: 'couple',
+                name: 'Couple',
+                startsAt: event.startsAt,
+                status,
+            },
+        ];
+        const html = await renderEvent(event, null, 'en', dog, time);
+
+        expect(html).toMatch(
+            new RegExp(
+                'href="/game-events/51"[^>]*>[^<]+</a>\\s*·\\s*' + expected,
+            ),
+        );
+        expect(html).not.toContain('Enter every member here first');
+    },
+);
+
 it.each(['couple', 'breeders'] as const)(
     'shows the %s protocol with actual members and breed and final standings',
     async (discipline) => {
@@ -1063,7 +1105,7 @@ it.each(['en', 'ru'])(
 );
 
 it.each(['en', 'ru'])(
-    'retains shared standings and club participation for nosework searches in %s',
+    'shows shared standings and the empty entry list for nosework searches in %s',
     async (locale) => {
         const event = eventFixture();
         event.discipline = 'nosework';
@@ -1077,14 +1119,7 @@ it.each(['en', 'ru'])(
                 : 'Each class and category has one shared standing.',
         );
         expect(html).toContain(
-            locale === 'ru'
-                ? 'Собаки клуба занимают свободные места'
-                : 'Club dogs fill empty places',
-        );
-        expect(html).toContain(
-            locale === 'ru'
-                ? 'Перед стартом свободные места займут собаки клуба.'
-                : 'Club dogs will join before the start',
+            locale === 'ru' ? 'Заявок пока нет.' : 'No entries yet.',
         );
         expect(html).toContain('class="event-prizes"');
     },
@@ -1411,6 +1446,7 @@ it.each([
             {
                 id: 10,
                 name: 'Warm-up collar',
+                imageUrl: null,
                 slot: 'neck',
                 disciplines: ['agility'],
                 phase: 'preparation',
@@ -1421,6 +1457,7 @@ it.each([
             {
                 id: 11,
                 name: 'Performance collar',
+                imageUrl: null,
                 slot: 'neck',
                 disciplines: ['agility'],
                 phase: 'performance',
@@ -1635,14 +1672,12 @@ it('links division filters while retaining the own result outside the selected g
         {
             key: 'novice:large',
             label: 'Large · group 1',
-            humanCount: 5,
-            clubCount: 3,
+            entryCount: 7,
         },
         {
             key: 'novice:small:heat-2',
             label: 'Small · group 2',
-            humanCount: 6,
-            clubCount: 2,
+            entryCount: 8,
         },
     ];
     const entry = entryFixture();
@@ -1658,7 +1693,7 @@ it('links division filters while retaining the own result outside the selected g
     const html = await renderEvent(event, entry);
 
     expect(html).toContain('/game-events/7?division=novice%3Asmall%3Aheat-2');
-    expect(html).toContain('6 players · 2 club dogs');
+    expect(html).toContain('Entries: 8');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('Performance replay — Rey');
     expect(html).toMatch(
@@ -1676,6 +1711,7 @@ it('does not count preparation-only equipment toward the required canicross kit'
         (slot, index) => ({
             id: 10 + index,
             name: `Invalid ${slot}`,
+            imageUrl: null,
             slot,
             disciplines: ['canicross'],
             phase: 'preparation',
@@ -1753,7 +1789,7 @@ it('explains the mandatory canicross kit and disables entry when the kit is inco
     }
 });
 
-it('shows saved tactics and every result stage while marking club dogs as NPCs', async () => {
+it('shows saved tactics and every result stage with a consistent participant identity', async () => {
     const event = eventFixture();
     event.status = 'completed';
     event.canRegister = false;
@@ -1804,10 +1840,9 @@ it('shows saved tactics and every result stage while marking club dogs as NPCs',
         {
             ...entryFixture(),
             id: 9,
-            petId: 999,
-            name: 'Club Luna',
-            ownerName: null,
-            isNpc: true,
+            petId: null,
+            name: 'Luna',
+            ownerName: 'WillowRidge',
             rank: 2,
         },
     ];
@@ -1820,8 +1855,8 @@ it('shows saved tactics and every result stage while marking club dogs as NPCs',
     expect(html).toContain('Used the remaining reserve.');
     expect(html).toContain('Final acceleration');
     expect(html).toContain('33 s · 5 penalties');
-    expect(html).toContain('Club dog (NPC)');
-    expect(html).not.toContain('href="/pets/999"');
+    expect(html).toContain('WillowRidge');
+    expect(html).not.toContain('Club dog (NPC)');
 });
 
 it('evaluates a retired producer through the selected offspring without offering tactics or equipment effects', async () => {

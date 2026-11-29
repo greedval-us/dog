@@ -35,7 +35,7 @@ test('individual shows expose every linked collective contest and each group lin
     $progeny = GameEvent::factory()->create(['discipline' => 'progeny', 'starts_at' => $couple->starts_at->subMinutes(20),
         'ends_at' => $couple->starts_at->subMinutes(10),
         'rules' => [...$couple->rules, 'regulation' => [...$couple->rules['regulation'], 'format' => 'progeny_ring']]]);
-    $breeders = GameEvent::factory()->create(['discipline' => 'breeders', 'starts_at' => $couple->starts_at->addMinutes(20),
+    $breeders = GameEvent::factory()->create(['discipline' => 'breeders', 'status' => 'cancelled', 'starts_at' => $couple->starts_at->addMinutes(20),
         'ends_at' => $couple->starts_at->addMinutes(30),
         'rules' => [...$couple->rules, 'regulation' => [...$couple->rules['regulation'], 'format' => 'breeders_ring']]]);
     $query = app(GetGameEvents::class);
@@ -44,6 +44,7 @@ test('individual shows expose every linked collective contest and each group lin
     $group = $query->showState($owner, $couple, 'en');
 
     expect(array_column($data['event']['groupContests'] ?? [], 'id'))->toBe([$progeny->id, $couple->id, $breeders->id]);
+    expect($data['event']['groupContests'][2]['status'])->toBe('cancelled');
     expect($data['event']['progenyContest']['id'] ?? null)->toBe($progeny->id);
     expect($group['event']['linkedShow']['id'] ?? null)->toBe($show->id);
 });

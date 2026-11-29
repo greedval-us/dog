@@ -19,6 +19,7 @@ import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
 import { useI18n } from '@/composables/useI18n';
+import { useServerClock } from '@/composables/useServerClock';
 import { index, show as eventShow } from '@/routes/game-events';
 import { isGroupRing } from '@/lib/gameEventEntries';
 import type { GameEventEntryProps } from '@/types/game-event';
@@ -28,6 +29,39 @@ const { t, number } = useI18n();
 const { date } = useGameEventPresentation();
 const ownEntry = computed(() => props.entry ?? props.event.ownEntry ?? null);
 const groupRing = computed(() => isGroupRing(props.event.regulation?.format));
+const { now } = useServerClock(() =>
+    props.event.groupContests?.length || props.event.progenyContest
+        ? props.serverNow
+        : undefined,
+);
+function contestMessage(status: string, invitation: string) {
+    switch (status) {
+        case 'cancelled':
+            return t('Final cancelled');
+        case 'completed':
+        case 'settled':
+            return t('events.status.completed');
+        case 'locked':
+        case 'frozen':
+            return t('events.status.locked');
+        case 'registration':
+        case 'scheduled':
+            if (
+                props.event.status !== 'scheduled' ||
+                now.value >= Date.parse(props.event.closesAt)
+            ) {
+                return t('Registration closed');
+            }
+            if (now.value < Date.parse(props.event.opensAt)) {
+                return (
+                    t('Registration opens') + ' ' + date(props.event.opensAt)
+                );
+            }
+            return t(invitation);
+        default:
+            return t('View event');
+    }
+}
 const groupDescription = computed(() =>
     props.event.discipline === 'couple'
         ? 'One male + one female of the same breed and owner'
@@ -128,7 +162,8 @@ const groupDescription = computed(() =>
                     }}</Link>
                     ·
                     {{
-                        t(
+                        contestMessage(
+                            contest.status,
                             'Enter every member here first, then save the group before the common deadline.',
                         )
                     }}
@@ -142,7 +177,8 @@ const groupDescription = computed(() =>
                 >
                 ·
                 {{
-                    t(
+                    contestMessage(
+                        event.progenyContest.status,
                         'Enter the parent and offspring here first, then save their group.',
                     )
                 }}
@@ -198,24 +234,7 @@ const groupDescription = computed(() =>
                             t('Entries')
                         }}
                     </dt>
-                    <dd>
-                        {{ number(event.entryCount)
-                        }}<HelpHint
-                            :text="
-                                t(
-                                    groupRing
-                                        ? '{humans} entered groups'
-                                        : event.discipline === 'conformation'
-                                          ? '{humans} entered dogs · {clubs} club dogs'
-                                          : '{humans} players · {clubs} club dogs',
-                                    {
-                                        humans: number(event.humanCount),
-                                        clubs: number(event.clubCount),
-                                    },
-                                )
-                            "
-                        />
-                    </dd>
+                    <dd>{{ number(event.entryCount) }}</dd>
                 </div>
             </dl>
             <div

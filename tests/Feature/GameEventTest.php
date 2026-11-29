@@ -56,20 +56,26 @@ test('cancellation refunds once and closes exactly fifteen minutes before start'
     $pet->user->update(['coins' => 500]);
     $event = GameEvent::factory()->create();
     $entry = registerDogEvent($pet, $event);
+    $roster = fn () => $event->entries()->where('is_npc', true)->where('status', 'registered')
+        ->orderBy('id')->get()->pluck('snapshot.owner_name')->all();
+    $remaining = $roster();
+    expect($remaining)->toHaveCount(3);
 
     app(CancelGameEventEntry::class)->handle($pet->user, $entry->id);
     app(CancelGameEventEntry::class)->handle($pet->user, $entry->id);
+    expect($roster())->toHaveCount(4);
 
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 500]);
     $this->assertDatabaseCount('currency_transactions', 2);
     $otherPet = Pet::factory()->for(User::factory()->state(['coins' => 500]))->create();
     $second = registerDogEvent($otherPet, $event);
+    expect($roster())->toBe($remaining);
     $this->travelTo($event->closes_at);
     expect(fn () => app(CancelGameEventEntry::class)->handle($otherPet->user, $second->id))->toThrow(GameEventUnavailable::class);
     expect(fn () => app(UpdateGameEventEntry::class)->handle($otherPet->user, $second->id, gameEventPlan(), []))->toThrow(GameEventUnavailable::class);
 });
 
-test('freeze fills a human division with marked NPCs and settlement is durable across retries', function () {
+test('freeze retains the remaining entrants and settlement is durable across retries', function () {
     $this->freezeSecond();
     $pet = Pet::factory()->for(User::factory()->state(['coins' => 500]))->create(['bond' => 100, 'energy' => 100]);
     $pet->user->update(['coins' => 500]);
@@ -80,7 +86,7 @@ test('freeze fills a human division with marked NPCs and settlement is durable a
 
     $processor->processForOwner($pet->user);
 
-    $this->assertDatabaseCount('game_event_entries', 8);
+    $this->assertDatabaseCount('game_event_entries', 4);
     expect(GameEventEntry::query()->where('is_npc', true)->whereNotNull('user_id')->exists())->toBeFalse();
     expect($entry->fresh()->snapshot['name'])->toBe($pet->name);
     expect($pet->fresh()->isBusy())->toBeTrue();
@@ -109,7 +115,7 @@ test('freeze fills a human division with marked NPCs and settlement is durable a
     $this->assertDatabaseCount('notifications', 1);
 });
 
-test('illness or retirement before freeze withdraws and refunds without NPC only tournaments', function () {
+test('illness before freeze refunds the player and the remaining participants start', function () {
     $this->freezeSecond();
     $pet = Pet::factory()->for(User::factory()->state(['coins' => 500]))->create();
     $pet->user->update(['coins' => 500]);
@@ -121,9 +127,9 @@ test('illness or retirement before freeze withdraws and refunds without NPC only
     app(GameEventProcessor::class)->processForOwner($pet->user);
 
     $this->assertDatabaseHas('game_event_entries', ['id' => $entry->id, 'status' => 'withdrawn']);
-    $this->assertDatabaseHas('game_events', ['id' => $event->id, 'status' => 'cancelled']);
+    $this->assertDatabaseHas('game_events', ['id' => $event->id, 'status' => 'frozen']);
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 500]);
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect($event->entries()->where('is_npc', true)->where('status', 'frozen')->count())->toBe(3);
     $this->assertDatabaseCount('pet_sport_records', 0);
     expect($pet->user->notifications()->get()->whereIn('data.kind', ['competition_result', 'show_result'])->isNotEmpty())->toBeFalse();
 });
@@ -315,7 +321,7 @@ test('a wallet debit without its registration receipt cannot grant another entry
     expect(fn () => app(RegisterGameEvent::class)->handle($pet->user, $event->id, $pet->id, gameEventPlan(), [], 25, $token))->toThrow(GameEventUnavailable::class, 'events.errors.token');
 
     $this->assertDatabaseHas('users', ['id' => $pet->user_id, 'coins' => 475]);
-    $this->assertDatabaseCount('game_event_entries', 0);
+    $this->assertDatabaseMissing('game_event_entries', ['user_id' => $pet->user_id]);
     $this->assertDatabaseCount('currency_transactions', 1);
 });
 

@@ -78,6 +78,18 @@ test('shop labels preserve translation fallback and empty strings', function (ar
     'null translations' => [['ru' => null, 'en' => null], 'ball', ''],
 ]);
 
+test('the shop returns only published item illustrations', function (string $code, ?string $imagePath) {
+    $player = User::factory()->create();
+    ShopOffer::factory()->for(Item::factory()->state(['code' => $code]))->create();
+
+    $this->actingAs($player)->get(route('shop.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('offers.0.imageUrl', $imagePath === null ? null : asset($imagePath)));
+})->with([
+    'illustrated item' => ['daily_kibble', 'images/items/daily_kibble.webp'],
+    'custom item' => ['custom_food', null],
+    'path outside the item directory' => ['../doglive-rey', null],
+]);
+
 test('category filters and cursor pages keep catalogue results isolated', function () {
     $user = User::factory()->create();
     $category = ItemCategory::factory()->create();

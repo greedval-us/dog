@@ -8,6 +8,7 @@ use App\Models\ShopDelivery;
 use App\Models\ShopOffer;
 use App\Modules\Inventory\Calculators\AmmunitionSupplyRules;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
+use App\Modules\Inventory\CanicrossKit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -87,10 +88,7 @@ class AmmunitionSeeder extends Seeder
             ['nosework_long_line', 'Поисковая стропа 5 м', 'Five-metre search line', 'line', ['nosework'], 'performance', ['medium', 'large'], ['pace' => 0.08, 'focus' => -0.05], 180, true, 'Больше свободы охвата, но сложнее удерживать внимание.', 'Wider coverage makes maintaining focus more demanding.'],
             ['nosework_marker_pouch', 'Сумка для поискового поощрения', 'Scent reward pouch', 'handler', ['nosework'], 'preparation', $all, ['precision' => 0.08, 'stamina' => -0.04], 160, true, 'Предстартовые упражнения усиливают точность обозначения.', 'Pre-start exercises support a precise indication.'],
             ['nosework_waiting_mat', 'Коврик для ожидания поиска', 'Scent-search waiting mat', 'preparation', ['nosework'], 'preparation', $all, ['focus' => 0.09, 'pace' => -0.05], 185, true, 'Уменьшает предстартовое возбуждение и поспешные решения.', 'Reduces pre-start excitement and rushed decisions.'],
-            ['canicross_y_harness', 'Беговая Y-шлейка', 'Running Y-harness', 'body', ['canicross'], 'performance', ['medium', 'large'], ['stamina' => 0.05, 'pace' => -0.03], 120, false, 'Распределяет тягу для ровного экономного бега.', 'Distributes pull for steady economical running.'],
-            ['canicross_elastic_line', 'Беговая эластичная потяжка', 'Elastic running line', 'line', ['canicross'], 'performance', $all, ['precision' => 0.04, 'pace' => -0.02], 115, false, 'Смягчает рывки и помогает удерживать линию движения.', 'Softens sudden pulls and supports a steady running line.'],
-            ['canicross_running_belt', 'Беговой пояс', 'Running belt', 'handler', ['canicross'], 'performance', $all, ['stamina' => 0.04, 'precision' => -0.02], 120, false, 'Удобное распределение тяги на длинном отрезке.', 'Comfortably distributes pull on a long section.'],
-            ['canicross_compact_harness', 'Компактная беговая шлейка', 'Compact running harness', 'body', ['canicross'], 'performance', ['small', 'medium'], ['pace' => 0.08, 'stamina' => -0.05], 200, true, 'Для короткого быстрого отрезка; расход сил выше.', 'Supports a short fast section at greater energy cost.'],
+            ...CanicrossKit::CATALOGUE,
             ['canicross_distance_harness', 'Шлейка для длинной дистанции', 'Distance running harness', 'body', ['canicross'], 'performance', ['medium', 'large'], ['stamina' => 0.09, 'pace' => -0.05], 225, true, 'Сберегает силы при ровном темпе на длинной дистанции.', 'Conserves energy at an even long-distance pace.'],
             ['canicross_firm_line', 'Упругая короткая потяжка', 'Firm short running line', 'line', ['canicross'], 'performance', $all, ['precision' => 0.08, 'stamina' => -0.04], 195, true, 'Точный контроль поворотов требует больше работы.', 'Precise control through turns requires more effort.'],
             ['canicross_soft_line', 'Мягкая амортизирующая потяжка', 'Soft shock-absorbing line', 'line', ['canicross'], 'performance', $all, ['stamina' => 0.08, 'precision' => -0.05], 195, true, 'Сглаживает смену тяги ценой менее резкого управления.', 'Smooths changes in pull with less immediate steering.'],

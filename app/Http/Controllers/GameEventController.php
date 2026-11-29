@@ -30,6 +30,7 @@ class GameEventController extends Controller
         $filters = $request->validate([
             'frequency' => ['nullable', 'in:daily,weekly,monthly'],
             'kind' => ['nullable', 'in:competition,exhibition'],
+            'mine' => ['nullable', 'boolean'],
             'cursor' => ['nullable', 'string', 'max:1000'],
         ]);
         if ($request->header('X-Inertia-Partial-Component') !== 'GameEvents' || ! $request->hasHeader('X-Inertia-Partial-Data')) {
@@ -39,13 +40,16 @@ class GameEventController extends Controller
         return Inertia::render('GameEvents', [...$events->index($user, $filters), 'serverNow' => now()->toIso8601String()]);
     }
 
-    public function show(Request $request, GameEvent $gameEvent, GetGameEvents $events): Response
+    public function show(Request $request, GameEvent $gameEvent, GetGameEvents $events, GameEventSchedule $schedule): Response
     {
         $user = $this->player($request);
         $filters = $request->validate([
             'division' => ['nullable', 'string', 'max:120'],
             'pet' => ['nullable', 'integer', 'min:1'], 'entry_option' => ['nullable', 'string', 'max:120'],
         ]);
+        if ($request->header('X-Inertia-Partial-Component') !== 'GameEventShow' || ! $request->hasHeader('X-Inertia-Partial-Data')) {
+            $schedule->ensureRoster($gameEvent);
+        }
         $locale = app()->getLocale();
         $dogs = null;
         $registrationDogs = function () use ($events, $user, $locale, $gameEvent, &$dogs): array {

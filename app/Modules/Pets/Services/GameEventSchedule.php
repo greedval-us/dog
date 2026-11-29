@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 final class GameEventSchedule
 {
-    public function __construct(private RegulatedEventRules $rules, private GameEventCalendar $calendar) {}
+    public function __construct(private RegulatedEventRules $rules, private GameEventCalendar $calendar, private GameEventRoster $roster) {}
 
     public function ensureUpcoming(?CarbonImmutable $at = null): void
     {
@@ -45,6 +45,30 @@ final class GameEventSchedule
         }
         $this->specialExhibitions($at);
         $this->groupRings($at);
+        GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at->utc())
+            ->where(fn ($events) => $events->whereNull('rules->starting_npc_count')
+                ->orWhere(fn ($shows) => $shows->where('discipline', 'conformation')->where('rules->version', RegulatedEventSimulator::VERSION)
+                    ->where(fn ($versions) => $versions->whereNull('rules->show_family_roster->version')
+                        ->orWhere('rules->show_family_roster->version', '<', GameEventRoster::SHOW_FAMILY_VERSION))))
+            ->eachById(function (GameEvent $event) use ($at): void {
+                $this->ensureRoster($event, $at);
+            });
+    }
+
+    public function ensureRoster(GameEvent $event, ?CarbonImmutable $at = null): void
+    {
+        $at ??= CarbonImmutable::now();
+        if ($event->status !== 'registration' || ! $event->closes_at->isAfter($at) || ! $this->roster->needsInitialization($event)) {
+            return;
+        }
+
+        DB::transaction(function () use ($event, $at): void {
+            $locked = GameEvent::query()->whereKey($event->id)->where('status', 'registration')
+                ->where('closes_at', '>', $at->utc())->lockForUpdate()->first();
+            if ($locked !== null) {
+                $this->roster->initialize($locked);
+            }
+        }, attempts: 3);
     }
 
     private function groupRings(CarbonImmutable $at): void
@@ -59,7 +83,7 @@ final class GameEventSchedule
                 $startsAt = $freezeAt->addMinutes(config('game-events.progeny_ring.delay_minutes', 10));
                 $endsAt = $startsAt->addMinutes(config('game-events.duration_minutes', 10));
                 $rules = ['version' => RegulatedEventSimulator::VERSION, 'fee' => $show->rules['fee'], 'prizes' => $show->rules['prizes'],
-                    'energy_cost' => config('game-events.progeny_ring.energy_cost', 5), 'field_size' => $show->rules['field_size'], 'linked_show_id' => $show->id,
+                    'energy_cost' => config('game-events.progeny_ring.energy_cost', 5), 'field_size' => $show->rules['field_size'], 'starting_npc_count' => 0, 'linked_show_id' => $show->id,
                     'group_freezes_at' => $freezeAt->utc()->toIso8601String(), 'stages' => ['type', 'uniformity', 'movement'],
                     'regulation' => [...$show->rules['regulation'], 'rank' => $discipline, 'format' => $discipline.'_ring']];
                 GameEvent::query()->firstOrCreate(['discipline' => $discipline, 'frequency' => $show->frequency, 'starts_at' => $startsAt], [
@@ -97,21 +121,41 @@ final class GameEventSchedule
             'regulation' => $regulation,
         ];
         $identity = ['discipline' => $discipline, 'frequency' => $frequency, 'starts_at' => $startsAt->utc()];
-        $event = GameEvent::query()->firstOrCreate($identity, [
+        $attributes = [
             'status' => 'registration', 'registration_opens_at' => $opensAt->utc(), 'closes_at' => $closesAt->utc(),
             'ends_at' => $startsAt->addMinutes(config('game-events.duration_minutes', 10))->utc(),
             'seed' => bin2hex(random_bytes(16)),
             'rules' => $rules,
-        ]);
-        if (! $event->wasRecentlyCreated && (($event->rules['version'] ?? 0) !== RegulatedEventSimulator::VERSION
-            || ($event->rules['regulation']['version'] ?? 0) !== ($regulation['version'] ?? 0))) {
+        ];
+        $event = GameEvent::query()->where($identity)->first();
+        if ($event === null) {
+            DB::transaction(function () use ($identity, $attributes): void {
+                $created = GameEvent::query()->firstOrCreate($identity, $attributes);
+                if ($created->wasRecentlyCreated) {
+                    $this->roster->initialize($created);
+                }
+            }, attempts: 3);
+
+            return;
+        }
+        if ($this->needsUpgrade($event, $rules)) {
             DB::transaction(function () use ($event, $rules, $at): void {
                 $locked = GameEvent::query()->lockForUpdate()->findOrFail($event->id);
-                if ($locked->status === 'registration' && $locked->closes_at->isAfter($at) && ! $locked->entries()->exists()) {
+                if ($this->needsUpgrade($locked, $rules) && $locked->status === 'registration' && $locked->closes_at->isAfter($at)
+                    && ! $locked->entries()->where(fn ($entries) => $entries->where('is_npc', false)->orWhere('status', '!=', 'registered'))->exists()) {
+                    $locked->entries()->where('is_npc', true)->where('status', 'registered')->delete();
                     $locked->update(['rules' => $rules]);
+                    $this->roster->initialize($locked);
                 }
             });
         }
+    }
+
+    /** @param array<string, mixed> $rules */
+    private function needsUpgrade(GameEvent $event, array $rules): bool
+    {
+        return ($event->rules['version'] ?? 0) !== $rules['version']
+            || ($event->rules['regulation']['version'] ?? 0) !== ($rules['regulation']['version'] ?? 0);
     }
 
     /** @return array<string,mixed> */

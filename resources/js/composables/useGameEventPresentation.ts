@@ -21,23 +21,12 @@ export function useGameEventPresentation() {
                 timeZone: 'Europe/Moscow',
             }),
     );
-    const dayFormatter = computed(
-        () =>
-            new Intl.DateTimeFormat(locale.value, {
-                day: 'numeric',
-                month: 'long',
-                weekday: 'long',
-                timeZone: 'Europe/Moscow',
-            }),
-    );
     const decimalFormatter = computed(
         () => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }),
     );
 
     return {
         date: (value: string) => dateFormatter.value.format(new Date(value)),
-        calendarDay: (value: string) =>
-            dayFormatter.value.format(new Date(value)),
         decimal: (value: number) => decimalFormatter.value.format(value),
         stageLabel: (key: string) => t(`events.stage.${key}`),
         optionLabel: (

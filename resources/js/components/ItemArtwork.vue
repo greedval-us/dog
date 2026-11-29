@@ -9,9 +9,20 @@ import {
     Shirt,
     Sparkles,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
-const props = defineProps<{ category: string }>();
+const props = defineProps<{
+    src: string | null;
+    category: string;
+    lazy?: boolean;
+}>();
+const failed = ref(false);
+watch(
+    () => props.src,
+    () => {
+        failed.value = false;
+    },
+);
 const icons = {
     food: Bone,
     sports: Dumbbell,
@@ -34,13 +45,23 @@ const icon = computed(
         :class="'shop-artwork--' + category"
         aria-hidden="true"
     >
-        <span class="shop-artwork-circle"
+        <img
+            v-if="src && !failed"
+            :key="src"
+            :src="src"
+            alt=""
+            width="320"
+            height="320"
+            :loading="lazy ? 'lazy' : 'eager'"
+            decoding="async"
+            @error="failed = true"
+        />
+        <span v-else class="shop-artwork-circle"
             ><component
                 :is="icon"
                 :size="48"
                 :stroke-width="1.25"
                 aria-hidden="true"
         /></span>
-        <span class="shop-artwork-caption" aria-hidden="true">DogLive</span>
     </span>
 </template>

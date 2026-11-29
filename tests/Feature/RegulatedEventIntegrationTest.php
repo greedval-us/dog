@@ -16,7 +16,9 @@ use App\Modules\Pets\Queries\GetGameEvents;
 use App\Modules\Pets\Queries\GetPetCareer;
 use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventProcessor;
+use App\Modules\Pets\Services\GameEventRoster;
 use App\Modules\Pets\Services\GameEventSchedule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 function regulatedIntegrationEvent(string $discipline, array $regulation = [], int $fieldSize = 1): GameEvent
@@ -300,12 +302,36 @@ test('new schedules expose regulated ranks and beginner odor tests without chang
     app(GameEventSchedule::class)->ensureUpcoming();
 
     expect(GameEvent::query()->count())->toBe($count);
-    expect($legacy->fresh()->rules)->toBe($oldRules);
+    expect($legacy->fresh()->rules)->toBe([...$oldRules, 'starting_npc_count' => 4]);
+    expect($legacy->entries()->where('is_npc', true)->where('status', 'registered')->count())->toBe(3);
     expect(GameEvent::query()->where('rules->version', 3)->exists())->toBeTrue();
     expect(GameEvent::query()->where('discipline', 'nosework')->where('rules->regulation->format', 'odor_test')->exists())->toBeTrue();
     expect(GameEvent::query()->where('rules->regulation->system', 'fci')->where('rules->regulation->country', 'RU')->exists())->toBeFalse();
     expect(GameEvent::query()->where('frequency', 'weekly')->where('discipline', 'agility')->get()->pluck('rules.regulation.judgeId')->unique()->count())->toBeGreaterThan(1);
 });
+
+test('starting entrants satisfy the event registry and retain their actual breed', function (string $discipline) {
+    $breed = Dog::factory()->create(['breed' => 'german_shepherd']);
+    $regulation = ['version' => 2, 'breedId' => $breed->id, 'rank' => 'specialty'];
+    if ($discipline === 'conformation') {
+        $breed->update(['event_profile' => null]);
+    } else {
+        $breed->update(['event_profile' => ['recognized_fci' => true, 'recognized_rkf' => false]]);
+        $regulation = ['version' => 2, 'system' => 'fci', 'rank' => 'international'];
+    }
+    $event = regulatedIntegrationEvent($discipline, $regulation, 8);
+
+    DB::transaction(fn () => app(GameEventRoster::class)->initialize(GameEvent::query()->lockForUpdate()->findOrFail($event->id)));
+
+    $entries = $event->entries()->where('status', 'registered')->where('is_npc', true)->get();
+    expect($entries)->toHaveCount(4);
+    foreach ($entries as $entry) {
+        $snapshot = $entry->snapshot;
+        expect($snapshot['breed_id'])->toBe($breed->id);
+        expect(app(RegulatedEventRules::class)->validPlan($discipline, $event->rules['regulation'],
+            $snapshot['profile'], $snapshot['age_months'], $entry->plan))->toBeTrue();
+    }
+})->with(['specialty with legacy breed defaults' => 'conformation', 'international agility with FCI-only recognition' => 'agility']);
 
 test('three junior certificates under different judges award one cumulative title and survive processor retries', function () {
     $this->freezeSecond();

@@ -6,12 +6,13 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\User;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
+use App\Modules\Pets\Services\GameEventRoster;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 
 final class CancelGameEventEntry
 {
-    public function __construct(private PlayerWallet $wallet) {}
+    public function __construct(private PlayerWallet $wallet, private GameEventRoster $roster) {}
 
     public function handle(User $user, int $entryId): GameEventEntry
     {
@@ -29,6 +30,7 @@ final class CancelGameEventEntry
             }
             $this->wallet->change($owner, 'coins', $entry->fee, 'event-entry:'.$entry->id.':refund', 'event_refund');
             $entry->update(['status' => 'cancelled', 'refunded_at' => now()]);
+            $this->roster->synchronize($event);
 
             return $entry;
         }, attempts: 3);

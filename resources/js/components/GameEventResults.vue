@@ -199,28 +199,14 @@ watch(
                     }"
                     >{{ division.label
                     }}<small>{{
-                        t(
-                            groupRing
-                                ? '{humans} entered groups'
-                                : event.discipline === 'conformation'
-                                  ? '{humans} entered dogs · {clubs} club dogs'
-                                  : '{humans} players · {clubs} club dogs',
-                            {
-                                humans: number(division.humanCount),
-                                clubs: number(division.clubCount),
-                            },
-                        )
+                        t('Entries: {count}', {
+                            count: number(division.entryCount),
+                        })
                     }}</small></Link
                 >
             </nav>
             <p v-if="!event.entries.length" class="event-note">
-                {{
-                    t(
-                        groupRing || event.regulation?.format === 'odor_test'
-                            ? 'No entries yet.'
-                            : 'Be the first to enter. Club dogs will join before the start if places remain.',
-                    )
-                }}
+                {{ t('No entries yet.') }}
             </p>
             <section
                 v-for="[division, entries] in entriesByDivision"
@@ -261,10 +247,7 @@ watch(
                                 </td>
                                 <td>
                                     <Link
-                                        v-if="
-                                            participant.petId &&
-                                            !participant.isNpc
-                                        "
+                                        v-if="participant.petId"
                                         :href="dogProfile(participant.petId)"
                                         class="text-link"
                                         >{{ participant.name }}</Link
@@ -272,10 +255,7 @@ watch(
                                         participant.name
                                     }}</strong
                                     ><small
-                                        >{{
-                                            participant.isNpc
-                                                ? t('Club dog (NPC)')
-                                                : participant.ownerName
+                                        >{{ participant.ownerName
                                         }}{{
                                             participant.id === ownEntry?.id
                                                 ? ` · ${t('Your dog')}`

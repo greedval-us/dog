@@ -2,6 +2,7 @@ import type { StatusEffect, ItemRisk } from '@/types/pet-care';
 import type { CompetitionGear } from '@/types/competition-gear';
 export type InventoryItem = {
     id: number;
+    imageUrl: string | null;
     name: string;
     category: string;
     categoryCode: string;

@@ -9,6 +9,7 @@ use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\GameEventProcessor;
+use App\Modules\Pets\Services\GameEventRoster;
 use Carbon\CarbonImmutable;
 use Database\Seeders\AchievementSeeder;
 use Illuminate\Database\Events\QueryExecuted;
@@ -60,7 +61,7 @@ if ($mode === 'prepare-case') {
             $user = User::factory()->create([
                 'name' => $identity, 'username' => $identity, 'email' => $identity.'@example.test', 'coins' => 475,
             ]);
-            $states = ['born_at' => now()->subDays(10), 'bond' => 70];
+            $states = ['bond' => 70];
             foreach (PetStat::cases() as $stat) {
                 $states[$stat->value] = 20;
             }
@@ -71,6 +72,14 @@ if ($mode === 'prepare-case') {
             ]);
         }
     }
+    DB::transaction(function () use ($event, $groups, $humansPerGroup): void {
+        $event = GameEvent::query()->lockForUpdate()->findOrFail($event->id);
+        app(GameEventRoster::class)->initialize($event);
+        $expectedNpcs = max(0, $event->rules['starting_npc_count'] - $groups * $humansPerGroup);
+        if ($event->entries()->where('is_npc', true)->where('status', 'registered')->count() !== $expectedNpcs) {
+            throw new RuntimeException('The starting roster does not reflect the human registrations.');
+        }
+    });
     echo json_encode(['event' => $event->id], JSON_THROW_ON_ERROR);
     exit;
 }
@@ -81,9 +90,10 @@ if (! in_array($mode, ['freeze', 'settle', 'backlog'], true) || $eventId === fal
 }
 
 $event = GameEvent::query()->findOrFail($eventId);
+$initialStatus = $mode === 'settle' ? 'frozen' : 'registered';
+$expectedDivisions = $event->entries()->where('status', $initialStatus)->orderBy('id')->pluck('division', 'id')->all();
+$divisionSizes = array_count_values($expectedDivisions);
 $humanCount = $event->entries()->where('is_npc', false)->count();
-$groupCount = $event->entries()->distinct()->count('division');
-$expectedCount = $groupCount * $event->rules['field_size'];
 $at = $mode === 'freeze' ? $event->closes_at : $event->ends_at;
 Date::setTestNow($at);
 DB::statement("SET lock_timeout = '5s'");
@@ -126,18 +136,19 @@ $elapsedMilliseconds = (hrtime(true) - $started) / 1_000_000;
 $peakMemory = memory_get_peak_usage(true);
 $measuring = false;
 
-$entries = $event->entries()->with('user', 'pet')->get();
+$entries = $event->entries()->with('user', 'pet')->orderBy('id')->get();
 $expectedStatus = $mode === 'freeze' ? 'frozen' : 'completed';
 if ($processed !== 1 || count($transactions) !== 1 || $rolledBack !== 0
     || $event->fresh()->status !== ($mode === 'freeze' ? 'frozen' : 'settled')
-    || $entries->count() !== $expectedCount || $entries->where('status', $expectedStatus)->count() !== $expectedCount
+    || $entries->pluck('division', 'id')->all() !== $expectedDivisions
+    || $entries->where('status', $expectedStatus)->count() !== count($expectedDivisions)
     || $entries->where('is_npc', false)->count() !== $humanCount
     || $entries->contains(fn (GameEventEntry $entry): bool => $entry->snapshot === null)) {
     throw new RuntimeException('Event processing did not preserve the complete fixture.');
 }
 if ($mode !== 'freeze') {
-    foreach ($entries->groupBy('division') as $group) {
-        if ($group->pluck('rank')->sort()->values()->all() !== range(1, $event->rules['field_size'])) {
+    foreach ($entries->groupBy('division') as $division => $group) {
+        if ($group->pluck('rank')->sort()->values()->all() !== range(1, $divisionSizes[$division])) {
             throw new RuntimeException('Ranks are incomplete or overlap inside a group.');
         }
     }
@@ -157,7 +168,7 @@ if (app(GameEventProcessor::class)->processDue($at, limit: 1) !== 0 || CurrencyT
     throw new RuntimeException('Repeated processing changed a settled or running event.');
 }
 echo json_encode([
-    'phase' => $mode, 'groups' => $groupCount, 'humans' => $humanCount, 'entries' => $entries->count(),
+    'phase' => $mode, 'groups' => count($divisionSizes), 'humans' => $humanCount, 'entries' => $entries->count(),
     'npcs' => $entries->where('is_npc', true)->count(), 'elapsedMs' => round($elapsedMilliseconds, 3),
     'transactionMs' => round($transactions[0], 3), 'queries' => $queries, 'sqlMs' => round($sqlMilliseconds, 3),
     'baselineMemoryMiB' => $memoryBefore / 1048576, 'peakMemoryMiB' => $peakMemory / 1048576,

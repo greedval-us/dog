@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowRight, Check, Coins, LoaderCircle, Package } from '@lucide/vue';
+import { LoaderCircle, Package } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import CategoryTabs from '@/components/CategoryTabs.vue';
 import CursorPagination from '@/components/CursorPagination.vue';
 import Heading from '@/components/Heading.vue';
 import HelpHint from '@/components/HelpHint.vue';
-import ItemArtwork from '@/components/ItemArtwork.vue';
+import ShopOfferCard from '@/components/ShopOfferCard.vue';
+import { shopPurchaseRestriction } from '@/lib/purchaseAvailability';
 import ShopPurchasePanel from '@/components/ShopPurchasePanel.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
@@ -65,9 +66,9 @@ const categoryLink = (category: number | null) =>
 const pageLink = (cursor: string) =>
     index.url({ query: { category: props.selectedCategory, cursor } });
 
-function select(offer: ShopOffer, event: MouseEvent) {
+function select(offer: ShopOffer, button: HTMLButtonElement) {
     if (purchasing.value) return;
-    selectedButton.value = event.currentTarget as HTMLElement;
+    selectedButton.value = button;
     selectedId.value = offer.id;
     detailsOpen.value = true;
 }
@@ -99,11 +100,7 @@ function buy() {
         !offer ||
         purchasing.value ||
         loading.value ||
-        (offer.stock !== null && offer.stock < 1) ||
-        offer.soldOut ||
-        (offer.purchaseLimit != null &&
-            (offer.purchasedThisPeriod ?? 0) >= offer.purchaseLimit) ||
-        Number(page.props.auth.user.coins) < offer.price
+        shopPurchaseRestriction(offer, Number(page.props.auth.user.coins))
     )
         return;
     purchaseForm
@@ -190,86 +187,14 @@ function buy() {
                     class="shop-grid"
                     appear
                 >
-                    <button
+                    <ShopOfferCard
                         v-for="offer in offers"
                         :key="offer.id"
-                        type="button"
-                        class="shop-item"
-                        :class="{
-                            'is-selected': selectedOffer?.id === offer.id,
-                        }"
-                        :aria-pressed="selectedOffer?.id === offer.id"
-                        :aria-label="t('View {name}', { name: offer.name })"
+                        :offer="offer"
+                        :selected="selectedOffer?.id === offer.id"
                         :disabled="purchasing || loading"
-                        @click="select(offer, $event)"
-                    >
-                        <span class="shop-item-image">
-                            <ItemArtwork :category="offer.categoryCode" />
-                            <span v-if="!offer.competition" class="shop-quality"
-                                >{{ t('Quality') }}
-                                {{ number(offer.quality) }}/10</span
-                            >
-                            <span
-                                v-if="offer.soldOut || offer.stock === 0"
-                                class="shop-stock-badge"
-                                >{{ t('Sold out') }}</span
-                            >
-                            <span
-                                v-if="selectedOffer?.id === offer.id"
-                                class="shop-item-check"
-                                ><Check :size="17" aria-hidden="true"
-                            /></span>
-                        </span>
-                        <span class="shop-item-body">
-                            <span class="shop-item-category">{{
-                                offer.category
-                            }}</span>
-                            <strong class="shop-item-name">{{
-                                offer.name
-                            }}</strong>
-                            <span
-                                v-if="offer.stock !== null"
-                                class="shop-stock-count"
-                                >{{
-                                    t('In stock: {count}', {
-                                        count: number(offer.stock),
-                                    })
-                                }}</span
-                            >
-                            <span class="shop-item-uses"
-                                >{{
-                                    t('Uses: {count}', {
-                                        count: number(offer.usageLimit),
-                                    })
-                                }}<span
-                                    v-if="offer.owned > 0"
-                                    class="shop-item-owned"
-                                    >{{
-                                        t('Owned: {count}', {
-                                            count: number(offer.owned),
-                                        })
-                                    }}</span
-                                ></span
-                            >
-                            <span class="shop-item-bottom"
-                                ><strong class="shop-item-price"
-                                    ><Coins
-                                        class="coin-icon"
-                                        :size="20"
-                                        aria-hidden="true"
-                                    />{{
-                                        t('{amount} coins', {
-                                            amount: number(offer.price),
-                                        })
-                                    }}</strong
-                                ><span class="shop-view"
-                                    >{{ t('Details')
-                                    }}<ArrowRight
-                                        :size="16"
-                                        aria-hidden="true" /></span
-                            ></span>
-                        </span>
-                    </button>
+                        @select="select(offer, $event)"
+                    />
                 </TransitionGroup>
                 <SurfaceCard v-else class="shop-empty">
                     <Package

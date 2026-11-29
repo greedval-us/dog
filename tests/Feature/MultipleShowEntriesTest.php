@@ -45,7 +45,7 @@ test('one owner can enter four dogs in the same regulated show while each dog an
     expect(multipleOwnedShowEntry($pets[0], $event, token: strtoupper($token))->id)->toBe($first->id);
     expect(fn () => multipleOwnedShowEntry($pets[0], $event))->toThrow(GameEventUnavailable::class, 'events.errors.entered');
     expect($owner->fresh()->coins)->toBe(400);
-    $this->assertDatabaseCount('game_event_entries', 4);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(4);
     $this->assertDatabaseCount('currency_transactions', 4);
 });
 
@@ -61,7 +61,7 @@ test('rolling back multiple show entries refuses to discard a second owned dog o
 
     expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Cannot restore one entry per owner');
 
-    $this->assertDatabaseCount('game_event_entries', 2);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(2);
     $this->assertDatabaseCount('currency_transactions', 2);
     expect($owner->fresh()->coins)->toBe(450);
 });
@@ -183,7 +183,7 @@ test('other disciplines and historical shows retain one owner entry per event', 
     expect(fn () => app(RegisterGameEvent::class)->handle($owner, $event->id, $pets[1]->id, $plan, [], 25, (string) Str::uuid()))
         ->toThrow(GameEventUnavailable::class, 'events.errors.entered');
     expect($owner->fresh()->coins)->toBe(475);
-    $this->assertDatabaseCount('game_event_entries', 1);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(1);
 })->with(['agility', 'conformation']);
 
 test('another owned dogs show entry does not block a title recommendation for the selected dog', function () {

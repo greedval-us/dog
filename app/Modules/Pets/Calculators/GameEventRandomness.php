@@ -4,6 +4,16 @@ namespace App\Modules\Pets\Calculators;
 
 final class GameEventRandomness
 {
+    public function rosterTarget(string $seed, int $fieldSize): int
+    {
+        $size = max(0, $fieldSize);
+        $maximum = intdiv(3 * $size, 5);
+        $minimum = min($maximum, intdiv(2 * $size + 4, 5));
+        $draw = (int) hexdec(substr(hash('sha256', $seed.':roster-size'), 0, 8));
+
+        return $minimum + $draw % ($maximum - $minimum + 1);
+    }
+
     /** @return list<float> */
     public function draws(string $key, int $count): array
     {

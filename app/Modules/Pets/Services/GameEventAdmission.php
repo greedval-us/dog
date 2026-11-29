@@ -249,15 +249,6 @@ final class GameEventAdmission
     public function snapshot(GameEvent $event, Pet $pet, array $plan, array $gear): array
     {
         $pet->loadMissing(['dog', 'skills', 'sportRecords']);
-        $modifiers = array_fill_keys(['precision', 'stamina', 'pace', 'focus'], 0.0);
-        foreach ($gear as $item) {
-            foreach ($item['modifiers'] as $key => $value) {
-                $modifiers[$key] += $value;
-            }
-        }
-        foreach ($modifiers as $key => $value) {
-            $modifiers[$key] = max(-0.2, min(0.2, $value));
-        }
         $offspring = [];
         $members = [];
         if (EventRegulationData::isDocumentary($event)) {
@@ -291,7 +282,7 @@ final class GameEventAdmission
             ...PetCompetitionSnapshot::fromPet($pet, $this->skills, $event->discipline),
             'age_months' => $pet->ageMonthsAt($event->starts_at), 'sex' => $pet->sex->value,
             'exhibition_class' => $plan['exhibition_class'] ?? null,
-            'gear' => $gear, 'modifiers' => $modifiers, 'offspring' => $offspring,
+            'gear' => $gear, 'modifiers' => CompetitionAmmunitionRules::combinedModifiers($gear), 'offspring' => $offspring,
             ...($members !== [] ? ['members' => $members] : []),
             ...(EventRegulationData::isRegulated($event) ? [
                 'profile' => $this->profiles->forPet($pet), 'regulation' => EventRegulationData::rules($event),

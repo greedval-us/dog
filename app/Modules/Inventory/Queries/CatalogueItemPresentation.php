@@ -5,6 +5,7 @@ namespace App\Modules\Inventory\Queries;
 use App\Models\InventoryItem;
 use App\Models\Item;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
+use App\Modules\Inventory\ItemArtwork;
 use App\Modules\Pets\Calculators\ItemEffectRules;
 
 /**
@@ -12,7 +13,7 @@ use App\Modules\Pets\Calculators\ItemEffectRules;
  * @phpstan-import-type Rule from ItemEffectRules
  * @phpstan-import-type Ammunition from CompetitionAmmunitionRules
  *
- * @phpstan-type ItemPresentation array{name: string, category: string, categoryCode: string, quality: int, usageLimit: int, characteristics: array<string, mixed>, risks: list<Risk>, bonuses: array<string, int>, grantedEffects: list<array<string, mixed>>, competition: Ammunition|null, ...}
+ * @phpstan-type ItemPresentation array{name: string, imageUrl: string|null, category: string, categoryCode: string, quality: int, usageLimit: int, characteristics: array<string, mixed>, risks: list<Risk>, bonuses: array<string, int>, grantedEffects: list<array<string, mixed>>, competition: Ammunition|null, ...}
  * @phpstan-type ItemSnapshot array{name: array<string, string>, quality: int, usage_limit: int, characteristics: array<string, mixed>, bonuses: array<string, int>, effect_rules: list<Rule>}
  */
 final class CatalogueItemPresentation
@@ -52,6 +53,7 @@ final class CatalogueItemPresentation
 
         return [
             'name' => CatalogueLabels::text($snapshot['name'], $locale, $catalogueItem->code),
+            'imageUrl' => ItemArtwork::url($catalogueItem->code),
             'category' => CatalogueLabels::text($category->name, $locale, $category->code),
             'categoryCode' => $category->code,
             'quality' => $snapshot['quality'],

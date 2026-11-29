@@ -25,6 +25,7 @@ async function renderInventory(attributes: Partial<InventoryItem>) {
         name: 'Toy',
         category: 'Toys',
         categoryCode: 'toys',
+        imageUrl: null,
         quality: 3,
         usageLimit: 5,
         remainingUses: 5,

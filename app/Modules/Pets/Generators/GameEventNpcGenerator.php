@@ -15,8 +15,9 @@ final class GameEventNpcGenerator
      * @param  array<string, mixed>  $reference
      * @return array<string, mixed>
      */
-    public function generate(array $reference, string $division, string $key, int $index): array
+    public function generate(array $reference, string $division, string $key, int $index, ?string $name = null): array
     {
+        $name ??= 'NPC #'.($index + 1);
         $draws = $this->randomness->draws($key, 12);
         $tier = str_starts_with($division, 'champion') ? 2 : (str_starts_with($division, 'open') ? 1 : 0);
         $exhibitionClass = ExhibitionClass::tryFrom($reference['exhibition_class'] ?? '');
@@ -37,12 +38,12 @@ final class GameEventNpcGenerator
             ...(isset($reference['nosework_time_limit']) ? ['nosework_time_limit' => $reference['nosework_time_limit']] : []),
             ...(isset($reference['show_presentation_multipliers']) ? ['show_presentation_multipliers' => $reference['show_presentation_multipliers']] : []),
             ...(isset($reference['profile']) ? [
-                'profile' => [...$reference['profile'], 'id' => null, 'name' => 'NPC #'.($index + 1), 'championships' => match ($exhibitionClass) {
+                'profile' => [...$reference['profile'], 'id' => null, 'name' => $name, 'championships' => match ($exhibitionClass) {
                     ExhibitionClass::Champion => ['CH_RUS'], ExhibitionClass::ClubChampion => ['CH_CLUB'], default => [],
                 }],
                 'regulation' => $reference['regulation'] ?? [],
             ] : []),
-            'name' => 'NPC #'.($index + 1), 'breed' => $reference['breed'], 'breed_id' => $reference['breed_id'], 'size' => $reference['size'],
+            'name' => $name, 'breed' => $reference['breed'], 'breed_id' => $reference['breed_id'], 'size' => $reference['size'],
             'stats' => $stats, 'potentials' => array_fill_keys(array_keys($stats), 140),
             'states' => ['health' => 100, 'energy' => 90, 'satiety' => 90, 'hydration' => 90, 'mood' => 85, 'cleanliness' => 90, 'bond' => 70],
             'skills' => ['keen_nose' => $tier + 1, 'search' => $tier + 1], 'exterior' => $exterior,
