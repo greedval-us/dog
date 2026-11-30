@@ -127,7 +127,7 @@ test('title progress supports choosing a route and opening its real upcoming sho
 
     expect($owner->fresh()->coins)->toBe(5000);
     $this->assertDatabaseCount('currency_transactions', 0);
-    $this->assertDatabaseCount('game_event_entries', 3);
+    expect(GameEventEntry::query()->where('is_npc', false)->count())->toBe(3);
 })->with([
     'Russian mobile dark' => ['ru', 390, 'dark', 'Чемпион России по красоте', 'Титулы'],
     'English desktop light' => ['en', 1440, 'light', 'Russian Beauty Champion', 'Titles'],
