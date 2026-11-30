@@ -14,7 +14,6 @@ use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
-use App\Modules\Pets\Services\GameEventSchedule;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +23,7 @@ use Inertia\Response;
 
 class GameEventController extends Controller
 {
-    public function index(Request $request, GetGameEvents $events, GameEventSchedule $schedule): Response
+    public function index(Request $request, GetGameEvents $events): Response
     {
         $user = $this->player($request);
         $filters = $request->validate([
@@ -33,23 +32,17 @@ class GameEventController extends Controller
             'mine' => ['nullable', 'boolean'],
             'cursor' => ['nullable', 'string', 'max:1000'],
         ]);
-        if ($request->header('X-Inertia-Partial-Component') !== 'GameEvents' || ! $request->hasHeader('X-Inertia-Partial-Data')) {
-            $schedule->ensureUpcoming();
-        }
 
         return Inertia::render('GameEvents', [...$events->index($user, $filters), 'serverNow' => now()->toIso8601String()]);
     }
 
-    public function show(Request $request, GameEvent $gameEvent, GetGameEvents $events, GameEventSchedule $schedule): Response
+    public function show(Request $request, GameEvent $gameEvent, GetGameEvents $events): Response
     {
         $user = $this->player($request);
         $filters = $request->validate([
             'division' => ['nullable', 'string', 'max:120'],
             'pet' => ['nullable', 'integer', 'min:1'], 'entry_option' => ['nullable', 'string', 'max:120'],
         ]);
-        if ($request->header('X-Inertia-Partial-Component') !== 'GameEventShow' || ! $request->hasHeader('X-Inertia-Partial-Data')) {
-            $schedule->ensureRoster($gameEvent);
-        }
         $locale = app()->getLocale();
         $dogs = null;
         $registrationDogs = function () use ($events, $user, $locale, $gameEvent, &$dogs): array {

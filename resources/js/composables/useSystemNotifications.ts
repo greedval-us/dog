@@ -1,7 +1,18 @@
-import { useHttp, usePage, usePoll } from '@inertiajs/vue3';
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { useHttp, usePage } from '@inertiajs/vue3';
+import {
+    partialReloadRequestsProp,
+    router,
+    type Page,
+    type SharedPageProps,
+} from '@inertiajs/core';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
-import { index, readAll, update } from '@/routes/notifications';
+import {
+    index,
+    readAll,
+    unreadCount as unreadCountRoute,
+    update,
+} from '@/routes/notifications';
 import type {
     SystemNotification,
     SystemNotificationPage,
@@ -23,37 +34,116 @@ export function useSystemNotifications() {
         Record<string, never>,
         { readAt: string; unreadCount: number }
     >({});
+    const countRequest = useHttp<
+        Record<string, never>,
+        { unreadCount: number }
+    >({});
     const busy = computed(
         () => listRequest.processing || readRequest.processing,
     );
     const loading = computed(() => listRequest.processing);
     let generation = 0;
+    let countRevision = 0;
     let active = true;
-
-    usePoll(
-        60_000,
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let hiddenTicks = 0;
+    const countVisits = new Map<
+        string,
         {
-            only: ['systemNotificationUnreadCount'],
-            headers: backgroundRequestHeaders,
-            onSuccess: (response) => {
-                unreadCount.value =
-                    response.props.systemNotificationUnreadCount;
-            },
-        },
-        { mode: 'rest' },
-    );
+            revision: number;
+            component: string;
+            pathname: string;
+            async: boolean;
+        }
+    >();
+    const removeVisitListeners = [
+        router.on('start', ({ detail: { visit } }) => {
+            if (
+                !visit.prefetch &&
+                ((!visit.only.length && !visit.except.length) ||
+                    partialReloadRequestsProp(
+                        visit,
+                        'systemNotificationUnreadCount',
+                    ))
+            ) {
+                countVisits.set(visit.id, {
+                    revision: countRevision,
+                    component: page.component,
+                    pathname: visit.url.pathname,
+                    async: visit.async,
+                });
+            }
+        }),
+        router.on('success', ({ detail: { page: response, visitId } }) => {
+            acceptVisitCount(visitId, response);
+        }),
+        router.on('error', ({ detail: { page: response, visitId } }) => {
+            if (response) acceptVisitCount(visitId, response);
+        }),
+        router.on('finish', ({ detail: { visit } }) => {
+            countVisits.delete(visit.id);
+        }),
+    ];
 
-    watch(
-        () => page.props.systemNotificationUnreadCount,
-        (count) => {
-            unreadCount.value = count;
-        },
-    );
+    function acceptVisitCount(
+        visitId: string | undefined,
+        response: Page<SharedPageProps>,
+    ) {
+        const visit = visitId ? countVisits.get(visitId) : undefined;
+        if (!active || !visit || visit.revision !== countRevision) return;
+        // Inertia can emit success with the current page after discarding an
+        // obsolete async response. Do not treat that as a fresh count.
+        if (
+            visit.async &&
+            (response.component !== visit.component ||
+                new URL(response.url, 'http://localhost').pathname !==
+                    visit.pathname)
+        )
+            return;
+        setUnreadCount(response.props.systemNotificationUnreadCount);
+    }
+
+    function setUnreadCount(count: number) {
+        countRevision++;
+        unreadCount.value = count;
+    }
+
+    function resetHiddenTicks() {
+        hiddenTicks = 0;
+    }
+
+    function schedulePoll() {
+        pollTimer = setTimeout(() => void pollUnreadCount(), 60_000);
+    }
+
+    async function pollUnreadCount() {
+        try {
+            if (globalThis.document?.hidden && hiddenTicks++ % 10 !== 0) return;
+            if (readRequest.processing) return;
+            const revision = countRevision;
+            const response = await countRequest.get(unreadCountRoute.url(), {
+                headers: backgroundRequestHeaders,
+            });
+            if (active && revision === countRevision)
+                setUnreadCount(response.unreadCount);
+        } catch {
+            // Keep the last known count and retry on the next scheduled tick.
+        } finally {
+            if (active) schedulePoll();
+        }
+    }
+
+    onMounted(() => {
+        globalThis.document?.addEventListener(
+            'visibilitychange',
+            resetHiddenTicks,
+        );
+        schedulePoll();
+    });
     watch(
         () => page.url,
         () => {
             open.value = false;
-            unreadCount.value = page.props.systemNotificationUnreadCount;
         },
     );
     watch(open, (value) => {
@@ -66,7 +156,15 @@ export function useSystemNotifications() {
     });
     onUnmounted(() => {
         active = false;
+        for (const remove of removeVisitListeners) remove();
+        countVisits.clear();
         generation++;
+        clearTimeout(pollTimer);
+        globalThis.document?.removeEventListener(
+            'visibilitychange',
+            resetHiddenTicks,
+        );
+        countRequest.cancel();
         listRequest.cancel();
         readRequest.cancel();
     });
@@ -88,7 +186,7 @@ export function useSystemNotifications() {
                 ? [...items.value, ...response.items]
                 : response.items;
             nextCursor.value = response.nextCursor;
-            unreadCount.value = response.unreadCount;
+            setUnreadCount(response.unreadCount);
             loaded.value = true;
         } catch {
             if (active && currentGeneration === generation)
@@ -98,6 +196,7 @@ export function useSystemNotifications() {
 
     async function markRead(notification?: SystemNotification) {
         if (busy.value) return;
+        countRevision++;
         actionError.value = false;
         try {
             const response = await readRequest.patch(
@@ -108,7 +207,7 @@ export function useSystemNotifications() {
                 ? items.value.filter((item) => item.id !== notification.id)
                 : [];
             if (!notification) nextCursor.value = null;
-            unreadCount.value = response.unreadCount;
+            setUnreadCount(response.unreadCount);
         } catch {
             if (active) actionError.value = true;
         }

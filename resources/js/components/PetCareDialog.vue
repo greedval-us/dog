@@ -54,10 +54,8 @@ const selected = computed(() =>
     options.value.find((option) => option.id === form.variant),
 );
 const {
-    items,
     cursors: itemCursors,
-    failed: itemsError,
-    loading: itemsLoading,
+    states: itemStates,
     itemsFor,
     load: loadItems,
     cancel: cancelItems,
@@ -65,17 +63,37 @@ const {
     () => selected.value,
     () => form.items,
 );
-const selectedItems = computed(() =>
-    items.value.filter((item) => Object.values(form.items).includes(item.id)),
-);
+const selectedItems = computed(() => {
+    const option = selected.value;
+    if (!option) return [];
+    return [...option.requirements, ...option.optional].flatMap((category) =>
+        itemsFor(category).filter((item) => item.id === form.items[category]),
+    );
+});
 const missingItems = computed(
     () =>
-        selected.value?.requirements.some(
+        selected.value?.requirements.filter(
             (category) =>
                 !itemsFor(category).some(
                     (item) => item.id === form.items[category],
                 ),
-        ) ?? true,
+        ) ?? [],
+);
+const requiredItemsLoading = computed(() =>
+    selected.value?.requirements.some(
+        (category) => itemStates.value[category] === 'loading',
+    ),
+);
+const requiredItemsError = computed(() =>
+    selected.value?.requirements.some(
+        (category) => itemStates.value[category] === 'failed',
+    ),
+);
+const showSupplyHelp = computed(
+    () =>
+        missingItems.value.length > 0 &&
+        !requiredItemsLoading.value &&
+        !requiredItemsError.value,
 );
 const action = computed(() =>
     careActions.find((action) => action.group === props.group),
@@ -100,19 +118,14 @@ const startReason = computed(() => {
         t,
     );
     if (reason) return reason;
-    if (itemsLoading.value) return t('Loading supplies...');
-    if (itemsError.value) return t('Could not load data. Please retry.');
-    if (missingItems.value)
+    if (requiredItemsLoading.value) return t('Loading supplies...');
+    if (requiredItemsError.value)
+        return t('Could not load data. Please retry.');
+    if (missingItems.value.length)
         return t(
             'Required supplies: {items}. Choose an item or visit the shop.',
             {
-                items: selected.value.requirements
-                    .filter(
-                        (category) =>
-                            !itemsFor(category).some(
-                                (item) => item.id === form.items[category],
-                            ),
-                    )
+                items: missingItems.value
                     .map((category) => t(categories[category]))
                     .join(', '),
             },
@@ -228,12 +241,10 @@ function start(): void {
                         :selected-items="selectedItems"
                         :items-for="itemsFor"
                         :cursors="itemCursors"
-                        :loading="itemsLoading"
-                        :failed="itemsError"
+                        :states="itemStates"
                         :processing="form.processing"
-                        :missing-items="missingItems"
-                        @reload="loadItems()"
-                        @load-more="loadItems"
+                        :show-supply-help="showSupplyHelp"
+                        @load-category="loadItems"
                     />
                     <PetCarePreview
                         :pet="pet"
@@ -275,7 +286,7 @@ function start(): void {
                         :message="startReason"
                     >
                         <Link
-                            v-if="missingItems && !itemsLoading && !itemsError"
+                            v-if="showSupplyHelp"
                             :href="shop()"
                             class="text-link"
                             >{{ t('Visit the shop') }}</Link

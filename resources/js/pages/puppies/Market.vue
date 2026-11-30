@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { Coins, House, PawPrint, Users } from '@lucide/vue';
 import { computed, ref, shallowRef } from 'vue';
 import ActionHint from '@/components/ActionHint.vue';
@@ -53,17 +53,7 @@ useDeadlineRefresh(
         props.puppies
             .filter((puppy) => puppy.status !== 'kennel')
             .map((puppy) => puppy.expiresAt),
-    (options) =>
-        router.reload({
-            ...options,
-            only: [
-                'puppies',
-                'freeSlots',
-                'blocked',
-                'pagination',
-                'serverNow',
-            ],
-        }),
+    ['puppies', 'freeSlots', 'blocked', 'pagination', 'serverNow'],
     () => pending.value,
 );
 const price = (puppy: Puppy) => puppy.price ?? props.kennelPrice;

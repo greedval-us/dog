@@ -16,6 +16,7 @@ enum CareRefusal: string
     case ItemsRequired = 'items_required';
     case ItemUnavailable = 'item_unavailable';
     case NotReady = 'not_ready';
+    case EventReserved = 'event_reserved';
 
     public function message(): string
     {
@@ -32,6 +33,7 @@ enum CareRefusal: string
             self::ItemsRequired => 'Select the required items from your inventory.',
             self::ItemUnavailable => 'A selected item is unavailable. Choose another item.',
             self::NotReady => 'This activity is not ready to finish.',
+            self::EventReserved => 'events.errors.reserved',
         };
     }
 }

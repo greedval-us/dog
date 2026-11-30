@@ -7,6 +7,7 @@ use App\Models\GameEvent;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\DTO\EventRegulationData;
+use App\Modules\Pets\DTO\PreparedRegulatedEvent;
 use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
 use App\Modules\Pets\Queries\GetShowGroup;
@@ -18,7 +19,7 @@ use InvalidArgumentException;
 
 final class GameEventProcessor
 {
-    public function __construct(private GameEventFreezing $freezing, private GameEventSettlement $settlement, private GetPendingEventRegistrations $registrations, private PetBoarding $boarding, private GetShowGroup $groups) {}
+    public function __construct(private GameEventFreezing $freezing, private GameEventSettlement $settlement, private GetPendingEventRegistrations $registrations, private PetBoarding $boarding, private GetShowGroup $groups, private RegulatedEventPreparation $preparation) {}
 
     public function processDue(?CarbonImmutable $at = null, ?User $owner = null, ?int $limit = null): int
     {
@@ -28,8 +29,8 @@ final class GameEventProcessor
             throw new InvalidArgumentException('Event processing batch size must be between 1 and 1000.');
         }
         $count = 0;
-        foreach ($this->dueEvents($at, $owner)->select('id')->orderBy('starts_at')->orderBy('id')->limit($limit)->get() as $event) {
-            $count += $this->process($event->id, $at) ? 1 : 0;
+        foreach ($this->dueEvents($at, $owner)->orderBy('starts_at')->orderBy('id')->limit($limit)->get() as $event) {
+            $count += $this->process($event, $at) ? 1 : 0;
         }
 
         return $count;
@@ -66,11 +67,39 @@ final class GameEventProcessor
         return $query;
     }
 
-    private function process(int $eventId, CarbonImmutable $at): bool
+    private function process(GameEvent $candidate, CarbonImmutable $at): bool
     {
         $thresholds = [];
+        if (DB::transactionLevel() === 0) {
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                if ($candidate->status !== 'frozen' || $candidate->ends_at->isAfter($at) || ! EventRegulationData::isRegulated($candidate)) {
+                    break;
+                }
+                $prepared = $this->preparation->prepare($candidate);
+                if ($prepared === null) {
+                    break;
+                }
+                $processed = $this->apply($candidate->id, $at, $prepared, $thresholds);
+                if ($processed !== null) {
+                    return $processed;
+                }
+                if ($attempt === 0) {
+                    $candidate->refresh();
+                }
+            }
+        }
 
-        return DB::transaction(function () use ($eventId, $at, &$thresholds): bool {
+        return $this->apply($candidate->id, $at, null, $thresholds) === true;
+    }
+
+    /**
+     * Null asks the caller to release the changed snapshot and retry preparation.
+     *
+     * @param  array<string,int>  $thresholds
+     */
+    private function apply(int $eventId, CarbonImmutable $at, ?PreparedRegulatedEvent $prepared, array &$thresholds): ?bool
+    {
+        return DB::transaction(function () use ($eventId, $at, $prepared, &$thresholds): ?bool {
             $event = GameEvent::query()->lockForUpdate()->findOrFail($eventId);
             if (! in_array($event->status, ['registration', 'frozen'], true)
                 || ($event->status === 'registration' && $event->closes_at->isAfter($at))
@@ -78,6 +107,9 @@ final class GameEventProcessor
                 return false;
             }
             $entries = $event->entries()->whereIn('status', ['registered', 'frozen'])->orderBy('id')->get();
+            if ($prepared !== null && ! $this->preparation->matches($prepared, $event, $entries)) {
+                return null;
+            }
             if (EventRegulationData::isGroupRing($event) && $event->status === 'registration') {
                 $source = $this->groups->source($event);
                 if ($source !== null && (! in_array($source->status, ['settled', 'cancelled'], true) || $this->groups->freezeAt($event)->isAfter($at))) {
@@ -101,19 +133,27 @@ final class GameEventProcessor
                 $ownerIds = $ownerIds->merge($breeders);
             }
             $owners = User::query()->whereIn('id', $ownerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $boardingOwners = $owners->only($ownerIds->all())
-                ->filter(fn (User $owner): bool => $owner->boarding_plan !== PetBoardingPlan::Off);
+            $boardingOwners = $owners->filter(fn (User $owner): bool => $owner->boarding_plan !== PetBoardingPlan::Off);
             $pets = Pet::query()->where(fn (Builder $query) => $query->whereIn('id', $memberIds)
-                ->orWhere(fn (Builder $boardingPets) => $boardingPets->whereIn('user_id', $boardingOwners->keys())
+                ->orWhere(fn (Builder $boardingPets) => $boardingPets->whereIn('user_id', $boardingOwners->modelKeys())
                     ->active()))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $frozenEntries = null;
+            if ($prepared !== null) {
+                // The participant lock wait can overlap an entry edit or an applicant's deletion.
+                // Hold the current frozen rows through publication and use this exact roster to apply.
+                $frozenEntries = $event->entries()->where('status', 'frozen')->orderBy('id')->lockForUpdate()->get();
+                if (! $this->preparation->matches($prepared, $event, $frozenEntries)) {
+                    return null;
+                }
+            }
             if ($event->status === 'registration') {
                 $this->coverBoardingOwners($boardingOwners, $pets, EventRegulationData::isGroupRing($event) ? $this->groups->freezeAt($event) : $event->closes_at, $thresholds);
                 $this->freezing->freeze($event, $entries, $owners, $pets, $at, $thresholds);
             }
             if ($event->status === 'frozen' && $at->greaterThanOrEqualTo($event->ends_at)) {
                 $this->coverBoardingOwners($boardingOwners, $pets, $event->ends_at, $thresholds);
-                $this->settlement->settle($event, $owners, $pets, $at);
+                $this->settlement->settle($event, $owners, $pets, $at, $prepared?->calculation, $frozenEntries);
             }
 
             return true;

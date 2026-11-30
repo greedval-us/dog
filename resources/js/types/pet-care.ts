@@ -28,7 +28,8 @@ export type CareRefusal =
     | 'cooldown'
     | 'items_required'
     | 'item_unavailable'
-    | 'not_ready';
+    | 'not_ready'
+    | 'event_reserved';
 
 export type StatusEffect = {
     code: string;

@@ -70,18 +70,14 @@ const { now } = useDeadlineRefresh(
         ...props.pregnancies.map((litter) => litter.dueAt),
         ...props.puppies.map((puppy) => puppy.expiresAt),
     ],
-    (options) =>
-        router.reload({
-            ...options,
-            only: [
-                'puppies',
-                'pregnancies',
-                'freeSlots',
-                'blocked',
-                'pagination',
-                'serverNow',
-            ],
-        }),
+    [
+        'puppies',
+        'pregnancies',
+        'freeSlots',
+        'blocked',
+        'pagination',
+        'serverNow',
+    ],
     () => pending.value,
 );
 function arrivalLabel(dueAt: string): string {

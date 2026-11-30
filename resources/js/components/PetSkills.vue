@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import { Check, Clock, Coins, GraduationCap, Sparkles } from '@lucide/vue';
 import { computed, reactive, ref, useId } from 'vue';
 import ActionHint from '@/components/ActionHint.vue';
@@ -25,11 +25,7 @@ const { now } = useDeadlineRefresh(
         props.data.skills.flatMap((skill) =>
             skill.cooldownUntil ? [skill.cooldownUntil] : [],
         ),
-    (options) =>
-        router.reload({
-            ...options,
-            only: ['pet', 'skills', 'care', 'ownership'],
-        }),
+    ['pet', 'skills', 'care', 'ownership'],
     () => form.processing,
 );
 const error = computed(() => Object.values(form.errors).join(' '));

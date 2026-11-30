@@ -288,6 +288,56 @@ it('preserves a chosen class across refreshed data and chooses a valid class for
     expect(state.form.plan.exhibition_class).toBe('veteran');
 });
 
+it('selects the default class when switching dogs in a regulated show without saved entries', async () => {
+    const { state } = mountEntry(
+        'conformation',
+        { ownEntries: [] },
+        (props) => {
+            props.event.regulation = {
+                version: 1,
+                system: 'rkf',
+                rank: 'cac',
+                rankLabel: 'CAC',
+                country: 'RU',
+                region: 'Moscow',
+                judgeId: 'judge',
+                judgeName: 'Judge',
+                format: 'conformation',
+            };
+            props.dogs[0].entryOptions = [
+                {
+                    key: 'junior',
+                    label: 'Junior',
+                    plan: { exhibition_class: 'junior' },
+                },
+            ];
+            props.dogs[1].entryOptions = [
+                {
+                    key: 'open',
+                    label: 'Open',
+                    plan: { exhibition_class: 'open' },
+                },
+                {
+                    key: 'veteran',
+                    label: 'Veteran',
+                    plan: { exhibition_class: 'veteran' },
+                },
+            ];
+            props.dogs[1].defaultEntryOption = 'veteran';
+        },
+    );
+
+    expect(state.form.pet_id).toBe(1);
+    expect(state.selectedEntryOptionKey.value).toBe('junior');
+
+    state.form.pet_id = 2;
+    await nextTick();
+
+    expect(state.form.data().plan.exhibition_class).toBe('veteran');
+    expect(state.selectedEntryOptionKey.value).toBe('veteran');
+    expect(state.missingEntryOption.value).toBe(false);
+});
+
 it('selects the dog from a career recommendation instead of the first owned dog', () => {
     const { state } = mountEntry('conformation', { selectedPetId: 2 });
 

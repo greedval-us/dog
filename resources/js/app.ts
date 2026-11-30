@@ -3,11 +3,13 @@ import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
+import { CancellableHttpClient } from '@/lib/cancellableHttpClient';
 import { initializeFlashToast } from '@/lib/flashToast';
 
 const appName = 'DogLive';
 
 void createInertiaApp({
+    http: new CancellableHttpClient(),
     title: (title) => (title ? `${title} - ${appName}` : appName),
     defaults: {
         visitOptions: (href, options) => ({

@@ -33,7 +33,7 @@ final class PlayerProgress
      * @param  TReceipt  $receipt
      * @param  Closure(TReceipt): PlayerProgressFact  $facts
      */
-    public function award(User $user, Model $receipt, Closure $facts, bool $onlyAffectedAchievements = false): int
+    public function award(User $user, Model $receipt, Closure $facts, bool $onlyAffectedAchievements = true): int
     {
         if (! $receipt->exists) {
             throw new InvalidArgumentException('Player progress requires a saved action receipt.');

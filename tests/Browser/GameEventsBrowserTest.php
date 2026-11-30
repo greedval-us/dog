@@ -130,12 +130,27 @@ test('a combined agility plan saves and edits all six stages after a reload', fu
         ->assertSelected('#event-entry-option', 'agility_3')
         ->assertCount('fieldset.event-stage', 6)
         ->assertChecked('input[name="event-stage-0"][value="careful"]')
-        ->assertChecked('input[name="event-stage-5"][value="bold"]')
-        ->click('input[name="event-stage-5"][value="careful"]')
-        ->click('.event-form-actions button[type="submit"]')
+        ->assertChecked('input[name="event-stage-5"][value="bold"]');
+
+    $page->script(<<<'JS'
+        document.querySelector('input[name="event-stage-0"][value="bold"]').click();
+        document.querySelector('input[name="event-stage-5"][value="careful"]').click();
+        JS);
+    $page->click('.event-form-actions button[type="submit"]')
+        ->assertSee($locale === 'ru' ? 'План выступления сохранён.' : 'Your performance plan has been saved.')
+        ->refresh()
+        ->assertChecked('input[name="event-stage-0"][value="bold"]')
+        ->assertChecked('input[name="event-stage-5"][value="careful"]');
+
+    $page->script(<<<'JS'
+        document.querySelector('.event-plan-presets button').click();
+        document.querySelector('input[name="event-stage-2"][value="bold"]').click();
+        JS);
+    $page->click('.event-form-actions button[type="submit"]')
         ->assertSee($locale === 'ru' ? 'План выступления сохранён.' : 'Your performance plan has been saved.')
         ->refresh()
         ->assertChecked('input[name="event-stage-0"][value="careful"]')
+        ->assertChecked('input[name="event-stage-2"][value="bold"]')
         ->assertChecked('input[name="event-stage-5"][value="careful"]')
         ->assertScript('document.documentElement.scrollWidth <= window.innerWidth', true)
         ->assertNoJavaScriptErrors();
@@ -144,7 +159,7 @@ test('a combined agility plan saves and edits all six stages after a reload', fu
 
     $entry = GameEventEntry::query()->where('game_event_id', $event->id)->where('user_id', $owner->id)->sole();
     expect($entry->pet_id)->toBe($pet->id);
-    expect($entry->plan)->toMatchArray(['sport_class' => 'agility_3', 'stages' => ['careful', 'careful', 'balanced', 'balanced', 'bold', 'careful']]);
+    expect($entry->plan)->toMatchArray(['sport_class' => 'agility_3', 'stages' => ['careful', 'careful', 'bold', 'careful', 'careful', 'careful']]);
     expect($owner->fresh()->coins)->toBe(475);
     $this->assertDatabaseCount('currency_transactions', 1);
 })->with([

@@ -11,9 +11,28 @@ test('notification endpoints require authentication', function (string $method, 
     $this->{$method}(route($routeName, $parameters))->assertUnauthorized();
 })->with([
     'list' => ['getJson', 'notifications.index', []],
+    'unread count' => ['getJson', 'notifications.unread-count', []],
     'read one' => ['patchJson', 'notifications.update', ['notification' => '92ec7ea1-69f5-49e2-8a65-5d82b7135a12']],
     'read all' => ['patchJson', 'notifications.read-all', []],
 ]);
+
+test('the background endpoint returns only the current player unread system notification count', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $user->notify(SystemNotification::passwordReset());
+    $user->notifications()->sole()->markAsRead();
+    $user->notify(SystemNotification::passwordChanged());
+    $other->notify(SystemNotification::login(null));
+    $user->notifications()->create([
+        'id' => (string) Str::uuid(),
+        'type' => 'game.pet-hungry',
+        'data' => [],
+    ]);
+
+    $this->actingAs($user)->getJson(route('notifications.unread-count'), ['X-DogLive-Background' => '1'])
+        ->assertOk()
+        ->assertExactJson(['unreadCount' => 1]);
+});
 
 test('players only receive their own unread system notifications', function () {
     $this->freezeTime();

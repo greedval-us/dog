@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Modules\Pets\Calculators\DogWorkRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\SkillRules;
+use App\Modules\Pets\Services\PetEventReservation;
 use App\Modules\Players\Enums\PlayerStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -16,7 +17,7 @@ use Illuminate\Support\Str;
 final class GetDogWorkBoard
 {
     public function __construct(private SkillRules $skills, private DogWorkRules $rules, private PetDecayCalculator $decay,
-        private GetPetStatSnapshot $getAttributes) {}
+        private GetPetStatSnapshot $getAttributes, private PetEventReservation $reservations) {}
 
     /**
      * @return array{
@@ -48,12 +49,13 @@ final class GetDogWorkBoard
             $user->pets()->active()->whereKey($petId)->firstOrFail();
         }
         $pet?->load('skills');
-        $at = now();
+        $at = now()->startOfSecond();
         $pet?->advanceTo($at, $this->decay);
         $offers = $board->offers()->orderBy('id')->get();
         $participation = DogWorkShift::query()->where('user_id', $user->id)
             ->whereIn('dog_work_offer_id', $offers->modelKeys())->get()->keyBy('dog_work_offer_id');
         $attributes = $pet === null ? null : $this->getAttributes->handle($pet);
+        $reservedAt = $pet === null ? null : $this->reservations->nextStartsAt($pet, $at);
 
         $jobs = [];
         foreach ($offers as $offer) {
@@ -78,7 +80,7 @@ final class GetDogWorkBoard
                 ! $hasRequiredLevel => 'Your dog needs the required skill level.',
                 ! $active => 'Raise your dog’s attributes to reactivate this skill.',
                 $pet->energy < $offer->energy_cost => 'Your dog does not have enough energy for this job.',
-                default => null,
+                default => $this->reservations->reason($reservedAt, $at->addSeconds($offer->duration_seconds)),
             };
             $jobs[] = [
                 'id' => $offer->id, 'name' => $offer->name[$locale] ?? $offer->name['en'] ?? $offer->code,

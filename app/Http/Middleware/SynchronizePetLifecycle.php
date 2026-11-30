@@ -23,11 +23,12 @@ class SynchronizePetLifecycle
     {
         $actor = $request->user();
         $at = CarbonImmutable::now()->startOfSecond();
+        $actionSynchronizesOwner = $this->actionSynchronizesOwner($request);
         $actorSynchronized = false;
         if ($actor instanceof User && $this->isInteractive($request)) {
             $this->activity->handle($actor, $at);
             $actor->refresh();
-            if ($actor->boarding_plan !== PetBoardingPlan::Off) {
+            if (! $actionSynchronizesOwner && $actor->boarding_plan !== PetBoardingPlan::Off) {
                 try {
                     $this->lifecycle->synchronizeOwner($actor, $at);
                     $actor->refresh();
@@ -68,11 +69,23 @@ class SynchronizePetLifecycle
 
             return $next($request);
         }
-        if (! $request->routeIs('pets.care.complete') && ! ($actorSynchronized && $actor instanceof User && $actor->id === $user->id)) {
+        if (! $actionSynchronizesOwner && ! ($actorSynchronized && $actor instanceof User && $actor->id === $user->id)) {
             $this->lifecycle->synchronizeOwner($user, $at);
         }
 
         return $next($request);
+    }
+
+    private function actionSynchronizesOwner(Request $request): bool
+    {
+        // These Actions settle the actor's lifecycle before their gameplay transaction.
+        // Multi-owner Actions can hit another owner's event guard before settling the actor.
+        return $request->routeIs(
+            'game-events.register', 'breeding.listings.store', 'puppies.keep',
+            'dog-work.store', 'dog-work.complete', 'veterinarian.store',
+            'pets.care.store', 'pets.care.complete', 'pets.skills.store', 'pets.retire', 'pets.sale.store', 'pets.surrender',
+            'pets.thoughts.store', 'pets.appearance.update', 'pets.appearance.purchase', 'kennel.store', 'kennel.purchase',
+        );
     }
 
     private function isInteractive(Request $request): bool

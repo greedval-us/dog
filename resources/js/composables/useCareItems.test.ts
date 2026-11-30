@@ -1,10 +1,7 @@
 import { createRenderer, defineComponent } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { useCareItems } from './useCareItems';
 import type { CareItem, CareItemSelection, CareOption } from '@/types/pet-care';
-
-const request = vi.hoisted(() => ({ get: vi.fn(), cancel: vi.fn() }));
-vi.mock('@inertiajs/vue3', () => ({ useHttp: () => request }));
 
 function option(attributes: Partial<CareOption> = {}): CareOption {
     return {
@@ -42,18 +39,18 @@ function item(attributes: Partial<CareItem> = {}): CareItem {
         ...attributes,
     };
 }
+function page(items: CareItem[], nextCursor: string | null = null): Response {
+    return Response.json({ items, nextCursor });
+}
+
 function pendingResponse() {
-    let resolve!: (value: {
-        items: CareItem[];
-        nextCursor: string | null;
-    }) => void;
-    const promise = new Promise<{
-        items: CareItem[];
-        nextCursor: string | null;
-    }>((settle) => {
+    let resolve!: (value: Response) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<Response>((settle, fail) => {
         resolve = settle;
+        reject = fail;
     });
-    return { promise, resolve };
+    return { promise, resolve, reject };
 }
 function mountLoader(
     selected: () => CareOption | undefined,
@@ -84,23 +81,27 @@ function mountLoader(
     return { loader, unmount: () => app.unmount() };
 }
 
-beforeEach(() => {
-    request.get.mockReset();
-    request.cancel.mockReset();
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 describe('care supply loading', () => {
     it('ignores a late response after choosing another variant', async () => {
-        const first = pendingResponse();
+        const formerRequired = pendingResponse();
+        const formerOptional = pendingResponse();
         const toy = item({ id: 2, category: 'toys' });
-        request.get
-            .mockReturnValueOnce(first.promise)
-            .mockResolvedValueOnce({ items: [toy], nextCursor: null });
-        let selected = option();
+        const request = vi
+            .spyOn(globalThis, 'fetch')
+            .mockReturnValueOnce(formerRequired.promise)
+            .mockReturnValueOnce(formerOptional.promise)
+            .mockResolvedValueOnce(page([toy]));
+        let selected = option({ optional: ['toys'] });
         const selection: CareItemSelection = {};
         const { loader, unmount } = mountLoader(() => selected, selection);
 
         const firstLoad = loader.load();
+        await Promise.resolve();
         selected = option({
             id: 'toy',
             group: 'play',
@@ -108,65 +109,110 @@ describe('care supply loading', () => {
             uses: { toys: 1 },
         });
         await loader.load();
-        first.resolve({ items: [item()], nextCursor: 'stale-cursor' });
+        formerRequired.resolve(page([item()], 'stale-cursor'));
+        formerOptional.reject(new Error('Late error'));
         await firstLoad;
 
         expect(loader.items.value).toEqual([toy]);
         expect(loader.cursors.value).toEqual({ toys: null });
         expect(selection).toEqual({ toys: 2 });
-        expect(loader.failed.value).toBe(false);
+        expect(loader.states.value).toEqual({});
+        expect(
+            request.mock.calls.map(([, config]) => config?.signal?.aborted),
+        ).toEqual([true, true, false]);
         unmount();
     });
 
     it('cancels pending loading on unmount without accepting its later result', async () => {
         const pending = pendingResponse();
-        request.get.mockReturnValueOnce(pending.promise);
+        const request = vi
+            .spyOn(globalThis, 'fetch')
+            .mockReturnValueOnce(pending.promise);
         const selection: CareItemSelection = {};
         const { loader, unmount } = mountLoader(() => option(), selection);
 
         const loading = loader.load();
-        request.cancel.mockClear();
+        await Promise.resolve();
         unmount();
-        pending.resolve({ items: [item()], nextCursor: null });
+        pending.resolve(page([item()]));
         await loading;
 
-        expect(request.cancel).toHaveBeenCalledOnce();
+        expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
         expect(loader.items.value).toEqual([]);
         expect(selection).toEqual({});
-        expect(loader.loading.value).toBe(false);
+    });
+
+    it('stops the inventory request when unmounted in the same tick', async () => {
+        const send = vi.fn();
+        const body = '{"items":[],"nextCursor":null}';
+        vi.stubGlobal('document', { cookie: '' });
+        vi.stubGlobal(
+            'XMLHttpRequest',
+            class {
+                status = 200;
+                responseText = body;
+                onload?: () => void;
+                open() {}
+                setRequestHeader() {}
+                getAllResponseHeaders() {
+                    return '';
+                }
+                send() {
+                    send();
+                    this.onload?.();
+                }
+            },
+        );
+        const fetchRequest = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValue(page([]));
+        const { loader, unmount } = mountLoader(() => option(), {});
+
+        const loading = loader.load();
+        unmount();
+        await loading;
+
+        expect(send).not.toHaveBeenCalled();
+        expect(fetchRequest).not.toHaveBeenCalled();
+        expect(loader.states.value).toEqual({});
     });
 
     it('retries failed supplies and selects a required item once the response succeeds', async () => {
-        request.get
-            .mockRejectedValueOnce(new Error('Connection lost'))
-            .mockResolvedValueOnce({ items: [item()], nextCursor: null });
+        vi.spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+            .mockResolvedValueOnce(page([item()]));
         const selection: CareItemSelection = {};
         const { loader, unmount } = mountLoader(() => option(), selection);
 
         await loader.load();
-        expect(loader.failed.value).toBe(true);
-        expect(loader.loading.value).toBe(false);
-        await loader.load();
+        expect(selection).toEqual({});
+        await loader.load('food');
 
-        expect(loader.failed.value).toBe(false);
         expect(selection).toEqual({ food: 1 });
         unmount();
     });
 
     it('uses category cursors and required uses while omitting duplicate inventory items', async () => {
-        request.get
-            .mockResolvedValueOnce({ items: [item()], nextCursor: 'food-next' })
-            .mockResolvedValueOnce({
-                items: [item(), item({ id: 2 })],
-                nextCursor: null,
-            });
+        const request = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(page([item()], 'food-next'))
+            .mockResolvedValueOnce(
+                page([item(), item({ id: 2 }), item({ id: 2 })]),
+            );
         const { loader, unmount } = mountLoader(() => option(), {});
 
         await loader.load();
         await loader.load('food');
 
-        expect(request.get).toHaveBeenLastCalledWith(
+        expect(request).toHaveBeenLastCalledWith(
             '/care-items?category=food&uses=3&cursor=food-next',
+            expect.objectContaining({
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            }),
         );
         expect(loader.items.value.map((entry) => entry.id)).toEqual([1, 2]);
         expect(loader.cursors.value.food).toBeNull();
@@ -174,12 +220,9 @@ describe('care supply loading', () => {
     });
 
     it('loads optional supplies without automatically consuming them', async () => {
-        request.get
-            .mockResolvedValueOnce({ items: [item()], nextCursor: null })
-            .mockResolvedValueOnce({
-                items: [item({ id: 2, category: 'sports' })],
-                nextCursor: null,
-            });
+        vi.spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(page([item()]))
+            .mockResolvedValueOnce(page([item({ id: 2, category: 'sports' })]));
         const selection: CareItemSelection = {};
         const { loader, unmount } = mountLoader(
             () => option({ optional: ['sports'] }),
@@ -190,6 +233,81 @@ describe('care supply loading', () => {
 
         expect(loader.items.value.map((entry) => entry.id)).toEqual([1, 2]);
         expect(selection).toEqual({ food: 1 });
+        unmount();
+    });
+
+    it('loads optional inventory when a required category fails', async () => {
+        const sports = item({ id: 2, category: 'sports' });
+        vi.spyOn(globalThis, 'fetch')
+            .mockRejectedValueOnce(new Error('Connection lost'))
+            .mockResolvedValueOnce(page([sports]));
+        const selection: CareItemSelection = {};
+        const { loader, unmount } = mountLoader(
+            () => option({ optional: ['sports'] }),
+            selection,
+        );
+
+        await loader.load();
+
+        expect(loader.itemsFor('sports')).toEqual([sports]);
+        expect(selection).toEqual({});
+        unmount();
+    });
+
+    it('loads the next required page while the optional request is still pending', async () => {
+        const pending = pendingResponse();
+        const sports = item({ id: 3, category: 'sports' });
+        const request = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(page([item()], 'food-next'))
+            .mockReturnValueOnce(pending.promise)
+            .mockResolvedValueOnce(page([item({ id: 2 })]));
+        const { loader, unmount } = mountLoader(
+            () => option({ optional: ['sports'] }),
+            {},
+        );
+
+        const initialLoad = loader.load();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await loader.load('food');
+        expect(loader.itemsFor('food').map((entry) => entry.id)).toEqual([
+            1, 2,
+        ]);
+        expect(request.mock.calls[1][1]?.signal?.aborted).toBe(false);
+
+        pending.resolve(page([sports]));
+        await initialLoad;
+        expect(loader.itemsFor('sports')).toEqual([sports]);
+        unmount();
+    });
+
+    it('retries the failed optional page without losing its current selection', async () => {
+        const sports = item({ id: 2, category: 'sports' });
+        const request = vi
+            .spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(page([item()]))
+            .mockResolvedValueOnce(page([sports], 'sports-next'))
+            .mockRejectedValueOnce(new Error('Connection lost'))
+            .mockResolvedValueOnce(page([item({ id: 3, category: 'sports' })]));
+        const selection: CareItemSelection = {};
+        const { loader, unmount } = mountLoader(
+            () => option({ optional: ['sports'] }),
+            selection,
+        );
+
+        await loader.load();
+        selection.sports = 2;
+        await loader.load('sports');
+        await loader.load('sports');
+
+        expect(request).toHaveBeenLastCalledWith(
+            '/care-items?category=sports&uses=1&cursor=sports-next',
+            expect.anything(),
+        );
+        expect(loader.itemsFor('sports').map((entry) => entry.id)).toEqual([
+            2, 3,
+        ]);
+        expect(selection).toEqual({ food: 1, sports: 2 });
         unmount();
     });
 });

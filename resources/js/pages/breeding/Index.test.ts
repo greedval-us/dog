@@ -9,8 +9,8 @@ import MyPuppies from '../puppies/Index.vue';
 import type { BreedingParent, Puppy } from '@/types/breeding';
 
 const deadlineEvents = vi.hoisted(() => ({
-    refresh: () => {},
     dates: [] as string[],
+    props: [] as string[],
 }));
 vi.mock('@/composables/useDeadlineRefresh', async () => {
     const actual = await vi.importActual<
@@ -21,8 +21,7 @@ vi.mock('@/composables/useDeadlineRefresh', async () => {
             ...args: Parameters<typeof actual.useDeadlineRefresh>
         ) => {
             deadlineEvents.dates = args[1]();
-            deadlineEvents.refresh = () =>
-                args[2]({ headers: { 'X-DogLive-Background': '1' } });
+            deadlineEvents.props = args[2];
             return actual.useDeadlineRefresh(...args);
         },
     };
@@ -30,7 +29,7 @@ vi.mock('@/composables/useDeadlineRefresh', async () => {
 afterEach(() => {
     vi.restoreAllMocks();
     deadlineEvents.dates = [];
-    deadlineEvents.refresh = () => {};
+    deadlineEvents.props = [];
 });
 
 function parentFixture(): BreedingParent {
@@ -149,7 +148,16 @@ function breedingFixture() {
     };
 }
 
-it('refreshes the displayed charge with the current offer when a deadline expires', async () => {
+function applyDeadlineResponse(
+    props: Record<string, unknown>,
+    response: Record<string, unknown>,
+): void {
+    for (const key of deadlineEvents.props) {
+        if (key in response) props[key] = response[key];
+    }
+}
+
+it('refreshes the displayed charge with the current offer after a deadline reload', async () => {
     const props: Record<string, unknown> = breedingFixture();
     const fresh = {
         ...breedingFixture(),
@@ -157,14 +165,9 @@ it('refreshes the displayed charge with the current offer when a deadline expire
         selectedPrice: 200,
         operationToken: '00000000-0000-4000-8000-000000000002',
     };
-    vi.spyOn(router, 'reload').mockImplementation((options) => {
-        for (const key of options?.only ?? Object.keys(fresh)) {
-            if (key in fresh) props[key] = fresh[key as keyof typeof fresh];
-        }
-    });
     await renderPage(Breeding, props, 'en', 150);
 
-    deadlineEvents.refresh();
+    applyDeadlineResponse(props, fresh);
     const html = await renderPage(Breeding, props, 'en', 150);
     const beginPosition = html.indexOf('Begin breeding');
     const button = html.slice(
@@ -189,14 +192,9 @@ it('clears a withdrawn counterpart and refreshes own offers and pagination at a 
         listingPagination: { previousCursor: null, nextCursor: 'fresh-offers' },
         operationToken: '00000000-0000-4000-8000-000000000002',
     };
-    vi.spyOn(router, 'reload').mockImplementation((options) => {
-        for (const key of options?.only ?? Object.keys(fresh)) {
-            if (key in fresh) props[key] = fresh[key as keyof typeof fresh];
-        }
-    });
     await renderPage(Breeding, props, 'en', 150);
 
-    deadlineEvents.refresh();
+    applyDeadlineResponse(props, fresh);
     const html = await renderPage(Breeding, props, 'en', 150);
 
     expect(html).not.toContain('Begin breeding');
@@ -455,7 +453,6 @@ it('refreshes waiting puppies at their decision deadlines as well as pending bir
 
 it('refreshes player puppy offers at the decision deadline', async () => {
     const puppy = puppyFixture();
-    const reload = vi.spyOn(router, 'reload').mockImplementation(() => {});
     await renderPage(PuppyMarket, {
         serverNow: '2026-10-20T12:00:00Z',
         puppies: [puppy],
@@ -467,12 +464,13 @@ it('refreshes player puppy offers at the decision deadline', async () => {
     });
 
     expect(deadlineEvents.dates).toContain(puppy.expiresAt);
-    deadlineEvents.refresh();
-
-    expect(reload).toHaveBeenCalledWith({
-        headers: { 'X-DogLive-Background': '1' },
-        only: ['puppies', 'freeSlots', 'blocked', 'pagination', 'serverNow'],
-    });
+    expect(deadlineEvents.props).toEqual([
+        'puppies',
+        'freeSlots',
+        'blocked',
+        'pagination',
+        'serverNow',
+    ]);
 });
 
 it('keeps kennel puppy offers available without a player decision deadline', async () => {

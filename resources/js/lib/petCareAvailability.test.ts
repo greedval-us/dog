@@ -55,6 +55,16 @@ describe('care action feedback', () => {
         ).toBeNull();
     });
 
+    it('preserves an event reservation after an energy penalty expires', () => {
+        const reserved = {
+            ...option,
+            reason: 'events.errors.reserved',
+            reasonCode: 'event_reserved' as const,
+        };
+        expect(careOptionReason(reserved, 10, 25)).toBe(reserved.reason);
+        expect(careOptionReason(reserved, 10, 0)).toBe(reserved.reason);
+    });
+
     it('rounds costs up so the availability matches the energy charged', () => {
         expect(careEnergyCost(7, 10)).toBe(8);
         expect(careOptionReason({ ...option, baseEnergy: 7 }, 7.5, 10)).toBe(

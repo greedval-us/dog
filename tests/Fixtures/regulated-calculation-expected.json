@@ -1,0 +1,1266 @@
+{
+    "agility": {
+        "ranks": { "11": 4, "25": 1, "47": 2, "68": 1, "73": 3 },
+        "resultDigests": {
+            "11": "59f353d6eca7f57a2337e64fc7a59035b2e5d93d443c44303e6374434b7114e1",
+            "25": "9e68688f2520456dc96ec13e4ff66d5f7f267afeaf447b3e1ae3b5cb8303d965",
+            "47": "760c3f8750bed16423c28a10f3e28c620683ddf7cbc7de1ad925e255af57d320",
+            "68": "9e68688f2520456dc96ec13e4ff66d5f7f267afeaf447b3e1ae3b5cb8303d965",
+            "73": "07d766f21ab169537afe6d467892f873dd6256c22a30f4f0048b3c2c7e343d70"
+        },
+        "awards": [
+            {
+                "entry_id": 25,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility" }
+            },
+            {
+                "entry_id": 25,
+                "code": "AGILITY_QUALIFICATION",
+                "kind": "qualification",
+                "details": { "level": 3, "faults": 0, "format": "agility" }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "agility_3" }
+            },
+            {
+                "entry_id": 25,
+                "code": "CACAg",
+                "kind": "certificate",
+                "details": []
+            },
+            {
+                "entry_id": 47,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility" }
+            },
+            {
+                "entry_id": 47,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "class": "agility_3" }
+            },
+            {
+                "entry_id": 73,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility" }
+            },
+            {
+                "entry_id": 73,
+                "code": "PLACE_3",
+                "kind": "placement",
+                "details": { "place": 3, "class": "agility_3" }
+            },
+            {
+                "entry_id": 11,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility" }
+            },
+            {
+                "entry_id": 68,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility" }
+            },
+            {
+                "entry_id": 68,
+                "code": "AGILITY_QUALIFICATION",
+                "kind": "qualification",
+                "details": { "level": 3, "faults": 0, "format": "agility" }
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "agility_3" }
+            },
+            {
+                "entry_id": 68,
+                "code": "CACAg",
+                "kind": "certificate",
+                "details": []
+            }
+        ]
+    },
+    "agility_combined": {
+        "ranks": { "11": 4, "25": 1, "47": 3, "68": 1, "73": 2 },
+        "resultDigests": {
+            "11": "7476277d2cea4074959db5b5b8cbe821375f251eb34f6526268c7e30b8be3c23",
+            "25": "a0e5ef56897f60ebf4cbd31b9ed721d6e3e9019c5ff17470e97301ba54586ad6",
+            "47": "ad9a7779b28d39164d81227cdbced622d3ce466c7a77d705d694d8f1b262f0c6",
+            "68": "e6aa4c9043892b97f3d6248d4e3d7324bff0d34c92df3c46ecdc07edeae9163e",
+            "73": "6c3cf67495b9911f6d4d7f309fff16f0847f52697ef164abd980e4c972c3c4fe"
+        },
+        "awards": [
+            {
+                "entry_id": 25,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility_combined" }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "agility_3" }
+            },
+            {
+                "entry_id": 73,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility_combined" }
+            },
+            {
+                "entry_id": 73,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "class": "agility_3" }
+            },
+            {
+                "entry_id": 47,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility_combined" }
+            },
+            {
+                "entry_id": 47,
+                "code": "PLACE_3",
+                "kind": "placement",
+                "details": { "place": 3, "class": "agility_3" }
+            },
+            {
+                "entry_id": 11,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility_combined" }
+            },
+            {
+                "entry_id": 68,
+                "code": "AGILITY_START",
+                "kind": "qualification",
+                "details": { "level": 3, "format": "agility_combined" }
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "agility_3" }
+            },
+            {
+                "entry_id": 25,
+                "code": "AGILITY_QUALIFICATION",
+                "kind": "qualification",
+                "details": { "level": 3, "faults": 0, "format": "agility" }
+            },
+            {
+                "entry_id": 68,
+                "code": "AGILITY_QUALIFICATION",
+                "kind": "qualification",
+                "details": { "level": 3, "faults": 0, "format": "agility" }
+            }
+        ]
+    },
+    "nosework": {
+        "ranks": { "11": null, "25": 1, "47": null, "68": 1, "73": null },
+        "resultDigests": {
+            "11": "d16c9cd77d35d315bacad76e41feb277b7bca7632decee08e922bcea5bb2ae9d",
+            "25": "e56402d7d54276ce528fc67be6b56b04bcc481e6a204fae635eb0e126188009b",
+            "47": "82792f498baa4042fd214ae6ce949044b7d5ac537c7c7ee4a78966b534d677e1",
+            "68": "e56402d7d54276ce528fc67be6b56b04bcc481e6a204fae635eb0e126188009b",
+            "73": "0973d62a49836c362e6d0b9f0f6a53422180f9f50d17d19eec1d6344cc90c5dc"
+        },
+        "awards": [
+            {
+                "entry_id": 25,
+                "code": "NW_START",
+                "kind": "qualification",
+                "details": { "level": "nw_3", "program": "pr1" }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_CATEGORY_INTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "interior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_CATEGORY_EXTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "exterior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_CATEGORY_OBJECTS_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "objects",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_CATEGORY_TRANSPORT_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "transport",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_CLASS_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "level": "nw_3",
+                    "program": "pr1",
+                    "qualified_categories": 4
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "nw_3" }
+            },
+            {
+                "entry_id": 11,
+                "code": "NW_START",
+                "kind": "qualification",
+                "details": { "level": "nw_3", "program": "pr1" }
+            },
+            {
+                "entry_id": 11,
+                "code": "NW_CATEGORY_INTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "interior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 11,
+                "code": "NW_CATEGORY_TRANSPORT_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "transport",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "NW_START",
+                "kind": "qualification",
+                "details": { "level": "nw_3", "program": "pr1" }
+            },
+            {
+                "entry_id": 47,
+                "code": "NW_CATEGORY_INTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "interior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "NW_START",
+                "kind": "qualification",
+                "details": { "level": "nw_3", "program": "pr1" }
+            },
+            {
+                "entry_id": 73,
+                "code": "NW_CATEGORY_INTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "interior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "NW_CATEGORY_TRANSPORT_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "transport",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_START",
+                "kind": "qualification",
+                "details": { "level": "nw_3", "program": "pr1" }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_CATEGORY_INTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "interior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_CATEGORY_EXTERIOR_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "exterior",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_CATEGORY_OBJECTS_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "objects",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_CATEGORY_TRANSPORT_PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "category": "transport",
+                    "place": 1,
+                    "class": "nw_3",
+                    "program": "pr1"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_CLASS_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "level": "nw_3",
+                    "program": "pr1",
+                    "qualified_categories": 4
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "nw_3" }
+            },
+            {
+                "entry_id": 25,
+                "code": "CACNW",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_nosework_2026_09"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": true
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "REG_CACNW",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_nosework_2026_09"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": true
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "CACNW",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_nosework_2026_09"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 6,
+                    "nw_strict_first_place": true
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "REG_CACNW",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_nosework_2026_09"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 6,
+                    "nw_strict_first_place": true
+                }
+            }
+        ]
+    },
+    "odor_test": {
+        "ranks": { "11": null, "25": null, "47": null, "68": null, "73": null },
+        "resultDigests": {
+            "11": "af1263722c09c26dad0e66b9af82ca7dd6cfa44daeed5e809dcd091eaf41f62a",
+            "25": "af1263722c09c26dad0e66b9af82ca7dd6cfa44daeed5e809dcd091eaf41f62a",
+            "47": "af1263722c09c26dad0e66b9af82ca7dd6cfa44daeed5e809dcd091eaf41f62a",
+            "68": "af1263722c09c26dad0e66b9af82ca7dd6cfa44daeed5e809dcd091eaf41f62a",
+            "73": "6896b7c8723fd504f828b39baa0932aa21299eeca5a3f6670a2d6bdb885b86fa"
+        },
+        "awards": [
+            {
+                "entry_id": 11,
+                "code": "NW_ODOR_TEST",
+                "kind": "qualification",
+                "details": { "program": "pr1", "odor": "cinnamon" }
+            },
+            {
+                "entry_id": 25,
+                "code": "NW_ODOR_TEST",
+                "kind": "qualification",
+                "details": { "program": "pr1", "odor": "cinnamon" }
+            },
+            {
+                "entry_id": 47,
+                "code": "NW_ODOR_TEST",
+                "kind": "qualification",
+                "details": { "program": "pr1", "odor": "cinnamon" }
+            },
+            {
+                "entry_id": 68,
+                "code": "NW_ODOR_TEST",
+                "kind": "qualification",
+                "details": { "program": "pr1", "odor": "cinnamon" }
+            }
+        ]
+    },
+    "canicross": {
+        "ranks": { "11": 4, "25": 1, "47": 2, "68": 1, "73": 2 },
+        "resultDigests": {
+            "11": "ad26791968f7857d31af0ddebda76c2e45fbae612a878856aeb6cf33e382b489",
+            "25": "f554a6cc761cb8814f2516fca93cc91554a53910eec2aaad3244e27e89778a0f",
+            "47": "a81bd62438cf389a136a4c2a887aa2aae77c2ae2eae660cfe4111b05893c7d55",
+            "68": "aeedaad05df91c7837652d1159b6e01c29fc56418b2714cbaf25aa2bba40b63c",
+            "73": "a81bd62438cf389a136a4c2a887aa2aae77c2ae2eae660cfe4111b05893c7d55"
+        },
+        "awards": [
+            {
+                "entry_id": 25,
+                "code": "RACE_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "race_category": "2",
+                    "norm_seconds": 310.102,
+                    "time": 218.54
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "canicross_open" }
+            },
+            {
+                "entry_id": 47,
+                "code": "RACE_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "race_category": "2",
+                    "norm_seconds": 310.102,
+                    "time": 248.54
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "class": "canicross_open" }
+            },
+            {
+                "entry_id": 73,
+                "code": "RACE_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "race_category": "2",
+                    "norm_seconds": 310.102,
+                    "time": 248.54
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "class": "canicross_open" }
+            },
+            {
+                "entry_id": 11,
+                "code": "RACE_QUALIFICATION",
+                "kind": "qualification",
+                "details": {
+                    "race_category": "2",
+                    "norm_seconds": 310.102,
+                    "time": 263.54
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "canicross_open" }
+            },
+            {
+                "entry_id": 25,
+                "code": "CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": false
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "REG_CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": false
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "REG_CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": false
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "REG_CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 8,
+                    "nw_strict_first_place": false
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 6,
+                    "nw_strict_first_place": false
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "REG_CACT",
+                "kind": "certificate",
+                "scope_key": "",
+                "details": {
+                    "policy_version": 2,
+                    "source_keys": [
+                        "rkf_sport_titles",
+                        "rkf_sport_events",
+                        "rkf_racing_2026_06"
+                    ],
+                    "sport_scope": "general",
+                    "region": "",
+                    "breed_id": 6,
+                    "nw_strict_first_place": false
+                }
+            }
+        ]
+    },
+    "show_v1": {
+        "ranks": { "11": null, "25": 1, "47": 2, "68": 1, "73": null },
+        "resultDigests": {
+            "11": "ef0d0f5a96605fddc7d44404be4179ab81170dc56b5ff9b46f0f051831b259cc",
+            "25": "f2c260905750f89f426a89eb8aa0a13bd25cdbece9c706fc79f476e24de6ab14",
+            "47": "26c4f75e6ecde372a974c8bf17ead2dad4fab528b31b8f9d7211233d939c44e5",
+            "68": "f2c260905750f89f426a89eb8aa0a13bd25cdbece9c706fc79f476e24de6ab14",
+            "73": "26c4f75e6ecde372a974c8bf17ead2dad4fab528b31b8f9d7211233d939c44e5"
+        },
+        "awards": [
+            {
+                "entry_id": 11,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": { "grade": "excellent", "age_months": null }
+            },
+            {
+                "entry_id": 25,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": { "grade": "excellent", "age_months": null }
+            },
+            {
+                "entry_id": 47,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": { "grade": "excellent", "age_months": null }
+            },
+            {
+                "entry_id": 68,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": { "grade": "excellent", "age_months": null }
+            },
+            {
+                "entry_id": 73,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": { "grade": "excellent", "age_months": null }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "open" }
+            },
+            {
+                "entry_id": 47,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "class": "open" }
+            },
+            {
+                "entry_id": 73,
+                "code": "PLACE_3",
+                "kind": "placement",
+                "details": { "place": 3, "class": "open" }
+            },
+            {
+                "entry_id": 11,
+                "code": "PLACE_4",
+                "kind": "placement",
+                "details": { "place": 4, "class": "open" }
+            },
+            {
+                "entry_id": 25,
+                "code": "CW",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "class": "open" }
+            },
+            {
+                "entry_id": 68,
+                "code": "CW",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 25,
+                "code": "BEST_MALE",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 25,
+                "code": "CAC",
+                "kind": "certificate",
+                "details": []
+            },
+            {
+                "entry_id": 47,
+                "code": "R_CAC",
+                "kind": "certificate",
+                "details": { "winner_championships": [] }
+            },
+            {
+                "entry_id": 25,
+                "code": "CH_RKF_CERT",
+                "kind": "certificate",
+                "details": []
+            },
+            {
+                "entry_id": 25,
+                "code": "BOB",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 68,
+                "code": "BEST_MALE",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 68,
+                "code": "CAC",
+                "kind": "certificate",
+                "details": []
+            },
+            {
+                "entry_id": 68,
+                "code": "CH_RKF_CERT",
+                "kind": "certificate",
+                "details": []
+            },
+            {
+                "entry_id": 68,
+                "code": "BOB",
+                "kind": "comparison",
+                "details": []
+            },
+            {
+                "entry_id": 25,
+                "code": "BIG_1",
+                "kind": "comparison",
+                "details": { "place": 1, "group": 8 }
+            },
+            {
+                "entry_id": 68,
+                "code": "BIG_2",
+                "kind": "comparison",
+                "details": { "place": 2, "group": 8 }
+            },
+            {
+                "entry_id": 25,
+                "code": "BIS_1",
+                "kind": "comparison",
+                "details": { "place": 1 }
+            }
+        ]
+    },
+    "show_v2": {
+        "ranks": { "11": null, "25": 1, "47": 2, "68": 1, "73": null },
+        "resultDigests": {
+            "11": "ef0d0f5a96605fddc7d44404be4179ab81170dc56b5ff9b46f0f051831b259cc",
+            "25": "f2c260905750f89f426a89eb8aa0a13bd25cdbece9c706fc79f476e24de6ab14",
+            "47": "26c4f75e6ecde372a974c8bf17ead2dad4fab528b31b8f9d7211233d939c44e5",
+            "68": "f2c260905750f89f426a89eb8aa0a13bd25cdbece9c706fc79f476e24de6ab14",
+            "73": "26c4f75e6ecde372a974c8bf17ead2dad4fab528b31b8f9d7211233d939c44e5"
+        },
+        "awards": [
+            {
+                "entry_id": 11,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": {
+                    "grade": "excellent",
+                    "age_months": null,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": {
+                    "grade": "excellent",
+                    "age_months": null,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": {
+                    "grade": "excellent",
+                    "age_months": null,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": {
+                    "grade": "excellent",
+                    "age_months": null,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "SHOW_GRADE",
+                "kind": "qualification",
+                "details": {
+                    "grade": "excellent",
+                    "age_months": null,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "place": 1,
+                    "class": "open",
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "PLACE_2",
+                "kind": "placement",
+                "details": {
+                    "place": 2,
+                    "class": "open",
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 73,
+                "code": "PLACE_3",
+                "kind": "placement",
+                "details": {
+                    "place": 3,
+                    "class": "open",
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 11,
+                "code": "PLACE_4",
+                "kind": "placement",
+                "details": {
+                    "place": 4,
+                    "class": "open",
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "CW",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "PLACE_1",
+                "kind": "placement",
+                "details": {
+                    "place": 1,
+                    "class": "open",
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "CW",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "BEST_MALE",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "CAC",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/",
+                    "national_certificate_weight": 2
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "R_CAC",
+                "kind": "certificate",
+                "details": {
+                    "winner_championships": [],
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/",
+                    "national_certificate_weight": 1
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "CH_RKF_CERT",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "BOB",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "BEST_MALE",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "CAC",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/",
+                    "national_certificate_weight": 2
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "CH_RKF_CERT",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "BOB",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "BIG_1",
+                "kind": "comparison",
+                "details": {
+                    "place": 1,
+                    "group": 8,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "BIG_2",
+                "kind": "comparison",
+                "details": {
+                    "place": 2,
+                    "group": 8,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "BIS_1",
+                "kind": "comparison",
+                "details": {
+                    "place": 1,
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "EAW",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 25,
+                "code": "KCHK",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 47,
+                "code": "CC",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "EAW",
+                "kind": "comparison",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            },
+            {
+                "entry_id": 68,
+                "code": "KCHK",
+                "kind": "certificate",
+                "details": {
+                    "specialShow": "eurasia",
+                    "showLeg": "president",
+                    "showYear": 2026,
+                    "showEdition": "2026-10",
+                    "source_url": "https:\/\/rkf.org.ru\/vystavochnaja-dejatelnost\/eurasia\/"
+                }
+            }
+        ]
+    },
+    "couple_ring": {
+        "ranks": { "11": null, "25": 1, "47": null, "68": 2, "73": null },
+        "resultDigests": {
+            "11": "696bd919907952ed1dc378628ae58f749495142f0dd8ad33b9f7ad4c3d2bb7e4",
+            "25": "15cebbce55ec02b9fcd7de52096965f02d4a8969822a160026abe5c0157e3f4e",
+            "47": "02888d208fb523296ab93087f7ca6a13bc4b06c6fe8fa6c4fd81eb785aafbd40",
+            "68": "1db0fb11b74f0ab421c7f773faed3fd1d03696f068cd2c49bbfbb3f72ca98fd3",
+            "73": "0b1435a63fe7ab39f99b6cb3707cc50a63cd8914633f12a5584be892fe6be7ef"
+        },
+        "awards": [
+            {
+                "entry_id": 25,
+                "code": "COUPLE_BREED_WINNER",
+                "kind": "comparison",
+                "details": { "breed_id": 8 }
+            },
+            {
+                "entry_id": 68,
+                "code": "COUPLE_BREED_WINNER",
+                "kind": "comparison",
+                "details": { "breed_id": 6 }
+            },
+            {
+                "entry_id": 25,
+                "code": "COUPLE_PLACE_1",
+                "kind": "placement",
+                "details": { "place": 1, "scope": "final" }
+            },
+            {
+                "entry_id": 25,
+                "code": "BEST_COUPLE",
+                "kind": "comparison",
+                "details": { "scope": "final" }
+            },
+            {
+                "entry_id": 68,
+                "code": "COUPLE_PLACE_2",
+                "kind": "placement",
+                "details": { "place": 2, "scope": "final" }
+            }
+        ]
+    }
+}

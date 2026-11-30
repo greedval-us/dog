@@ -34,7 +34,9 @@ final class PlayerAchievements
                 return;
             }
 
-            $states = PlayerAchievement::query()->where('user_id', $owner->id)->get()->keyBy('achievement_id');
+            $states = PlayerAchievement::query()->where('user_id', $owner->id)
+                ->whereIn('achievement_id', $catalogue->modelKeys())
+                ->get(['achievement_id', 'progress', 'unlocked_at'])->keyBy('achievement_id');
             $pending = $catalogue->filter(fn (Achievement $achievement): bool => $states->get($achievement->id)?->unlocked_at === null);
             $pendingMetrics = $pending->map(fn (Achievement $achievement): string => $achievement->rules['metric'])->unique()->all();
             $statistics = $owner->pet_statistics;

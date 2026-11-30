@@ -557,6 +557,7 @@
     "Long sleep": "Long sleep",
     "More energy, but a longer wait and more hunger.": "More energy, but a longer wait and more hunger.",
     "Not enough energy. Let your dog rest first.": "Not enough energy. Let your dog rest first.",
+    "events.errors.reserved": "This time is already reserved for your dog’s performance.",
     "Feed your dog and offer water before active play or a walk.": "Feed your dog and offer water before active play or a walk.",
     "This need is already full. Choose another action.": "This need is already full. Choose another action.",
     "This player cannot care for pets.": "This player cannot care for pets.",

@@ -11,6 +11,7 @@ use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
 use App\Modules\Pets\Services\GameEventAdmission;
+use App\Modules\Pets\Services\GameEventSchedule;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -59,6 +60,7 @@ test('preparation exposes health energy and conflicting activity before a player
         'health' => 50, 'health_max' => 100, 'energy' => 10, 'energy_max' => 100,
         'activity' => PetActivity::Sleep, 'activity_started_at' => now(), 'activity_ends_at' => $event->ends_at,
     ]);
+    app(GameEventSchedule::class)->ensureRoster($event);
 
     $this->actingAs($owner)->get(route('game-events.show', $event))
         ->assertInertia(fn (Assert $page) => $page->where('dogs.0.preparation.blockingReasons', [
@@ -127,12 +129,34 @@ test('an activity ending before registration closes is not presented as a confli
 
 test('documentary progeny judging does not tell the player to restore the parent for admission', function () {
     $owner = User::factory()->create();
-    Pet::factory()->for($owner)->create(['health' => 40, 'energy' => 0, 'hydration' => 0, 'satiety' => 0]);
+    $parent = Pet::factory()->for($owner)->create(['health' => 40, 'energy' => 0, 'hydration' => 0, 'satiety' => 0]);
+    $offspring = Pet::factory()->for($parent->dog)->create(['father_id' => $parent->id]);
     $event = GameEvent::factory()->create(['discipline' => 'progeny']);
 
     $this->actingAs($owner)->get(route('game-events.show', $event))
         ->assertInertia(fn (Assert $page) => $page->where('dogs.0.preparation.blockingReasons', [])
-            ->where('dogs.0.preparation.careMultiplier', 1)->where('dogs.0.preparation.initialFatigue', 0));
+            ->where('dogs.0.preparation.careMultiplier', 1)->where('dogs.0.preparation.initialFatigue', 0)
+            ->has('dogs.0.offspring', 1)->where('dogs.0.offspring.0.id', $offspring->id));
+});
+
+test('sport registration skips direct offspring queries even when the dog has offspring', function () {
+    $owner = User::factory()->create();
+    $parent = Pet::factory()->for($owner)->create();
+    Pet::factory()->for($parent->dog)->create(['father_id' => $parent->id]);
+    $event = GameEvent::factory()->create(['discipline' => 'agility']);
+    $offspringQueries = [];
+    DB::listen(function (QueryExecuted $query) use (&$offspringQueries): void {
+        if (str_contains($query->sql, 'from "pets"') && str_contains($query->sql, '"father_id" in')
+            && str_contains($query->sql, '"mother_id" in')) {
+            $offspringQueries[] = $query->sql;
+        }
+    });
+
+    $dogs = app(GetGameEvents::class)->registrationDogs($owner, 'en', $event);
+
+    expect($offspringQueries)->toBeEmpty();
+    expect($dogs)->toHaveCount(1);
+    expect($dogs[0])->toMatchArray(['id' => $parent->id, 'offspring' => []]);
 });
 
 test('participants default to the players heat and other heats can be inspected without exposing private plans', function () {

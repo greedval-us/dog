@@ -11,6 +11,7 @@ use App\Modules\Pets\Calculators\PetStatusRules;
 use App\Modules\Pets\Calculators\TrainingRules;
 use App\Modules\Pets\Enums\CareRefusal;
 use App\Modules\Pets\Enums\PetStat;
+use App\Modules\Pets\Services\PetEventReservation;
 use App\Modules\Players\Enums\PlayerStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -32,13 +33,14 @@ final class GetPetCare
         private GetCareStatusEffects $careStatuses,
         private GetTrainingOptions $trainings,
         private TrainingRules $trainingRules,
+        private PetEventReservation $reservations,
     ) {}
 
     /** @return CareView */
     public function handle(User $user, int $petId, string $locale): array
     {
         $pet = $user->pets()->findOrFail($petId);
-        $at = now();
+        $at = now()->startOfSecond();
         $pet->advanceTo($at, $this->states);
         $options = [...$this->rules->options($pet->size), ...$this->trainings->handle($locale)];
         $status = $this->getStatuses->handle($pet, $at);
@@ -51,6 +53,7 @@ final class GetPetCare
 
         $variants = [];
         $careEffects = $this->careStatuses->handle();
+        $reservedAt = $this->reservations->nextStartsAt($pet, $at);
 
         foreach ($options as $id => $option) {
             $baseEnergy = $option->energy;
@@ -68,6 +71,11 @@ final class GetPetCare
             }
             $reason = $this->rules->unavailableCode($option, $pet->statePercentages(null), $pet->energy, $recovery !== [])
                 ?? ($gainsByQuality !== [] && array_sum($gainsByQuality[10]) === 0 ? CareRefusal::TrainingPotential : null);
+            // Energy is recalculated in the browser when a timed modifier expires.
+            if (($reason === null || $reason === CareRefusal::Energy)
+                && $this->reservations->reason($reservedAt, $at->addSeconds($option->duration)) !== null) {
+                $reason = CareRefusal::EventReserved;
+            }
             $variants[] = [
                 'id' => $id,
                 ...$option->toArray(),

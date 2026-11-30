@@ -5,6 +5,7 @@ use App\Models\Pet;
 use App\Models\PetDisease;
 use App\Models\User;
 use App\Modules\Pets\Queries\BreedingEligibility;
+use Illuminate\Support\Facades\DB;
 
 test('a breeding parent becomes eligible exactly at the age and cooldown boundaries', function () {
     $this->freezeSecond();
@@ -80,6 +81,33 @@ test('breeding rejects distant direct ancestry and half siblings while allowing 
     expect($eligibility->related($grandchild, $cousin))->toBeFalse();
 });
 
+test('cousins with deep shared ancestry use a single ancestor lookup per generation', function () {
+    $factory = Pet::factory()->for(Dog::factory()->createOne())->for(User::factory()->createOne());
+    $commonAncestor = $factory->createOne();
+    $first = $commonAncestor;
+    $second = $commonAncestor;
+
+    for ($depth = 0; $depth < 4; $depth++) {
+        $first = $factory->createOne(['father_id' => $first->id]);
+        $second = $factory->createOne(['mother_id' => $second->id]);
+    }
+
+    $eligibility = app(BreedingEligibility::class);
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        $related = $eligibility->related($first, $second);
+        $queryCount = count(DB::getQueryLog());
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($related)->toBeFalse();
+    expect($queryCount)->toBeLessThanOrEqual(4);
+});
+
 test('corrupted ancestral cycles terminate and make the affected parent unavailable for breeding', function () {
     $dog = Dog::factory()->createOne();
     $owner = User::factory()->createOne();
@@ -90,4 +118,20 @@ test('corrupted ancestral cycles terminate and make the affected parent unavaila
     $second->forceFill(['father_id' => $first->id])->save();
 
     expect(app(BreedingEligibility::class)->related($first, $unrelated))->toBeTrue();
+});
+
+test('repeated eligibility checks observe changes to intermediate ancestors', function () {
+    $factory = Pet::factory()->for(Dog::factory()->createOne())->for(User::factory()->createOne());
+    $ancestor = $factory->createOne();
+    $intermediate = $factory->createOne();
+    $descendant = $factory->createOne(['father_id' => $intermediate->id]);
+    $eligibility = app(BreedingEligibility::class);
+
+    expect($eligibility->related($descendant, $ancestor))->toBeFalse();
+
+    $intermediate->update(['mother_id' => $ancestor->id]);
+    expect($eligibility->related($descendant, $ancestor))->toBeTrue();
+
+    $intermediate->update(['mother_id' => null]);
+    expect($eligibility->related($descendant, $ancestor))->toBeFalse();
 });

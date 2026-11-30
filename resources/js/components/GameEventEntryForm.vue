@@ -1,28 +1,27 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
-import { Check, ChevronDown, Trophy } from '@lucide/vue';
+import { router } from '@inertiajs/vue3';
+import { Check } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import DogCompetitionCredentials from '@/components/DogCompetitionCredentials.vue';
 import EventEntryClassification from '@/components/EventEntryClassification.vue';
-import EventEquipmentCard from '@/components/EventEquipmentCard.vue';
+import FormField from '@/components/FormField.vue';
+import GameEventEntryRules from '@/components/GameEventEntryRules.vue';
+import GameEventEquipmentPicker from '@/components/GameEventEquipmentPicker.vue';
 import GameEventPreparation from '@/components/GameEventPreparation.vue';
 import GameEventProgenyGroup from '@/components/GameEventProgenyGroup.vue';
 import GameEventShowGroup from '@/components/GameEventShowGroup.vue';
-import HelpHint from '@/components/HelpHint.vue';
-import FormField from '@/components/FormField.vue';
+import GameEventStagePlan from '@/components/GameEventStagePlan.vue';
 import InputError from '@/components/InputError.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useGameEventEntry } from '@/composables/useGameEventEntry';
 import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
 import { useI18n } from '@/composables/useI18n';
-import { index as shop } from '@/routes/shop';
 import type { GameEventEntryProps } from '@/types/game-event';
-import { formatAgeMonths } from '@/lib/petAge';
 
 const props = defineProps<GameEventEntryProps>();
-const { t, number, locale } = useI18n();
-const { stageLabel, optionLabel, modifierEffect } = useGameEventPresentation();
+const { t, number } = useI18n();
+const { stageLabel } = useGameEventPresentation();
 const {
     ownEntry,
     multipleOwnedShow,
@@ -52,7 +51,7 @@ const {
     missingGroupMembers,
     missingExhibitionClass,
     blockedDog,
-    applyStagePreset: preset,
+    applyStagePreset,
     toggleGear,
     submit,
     withdraw,
@@ -95,39 +94,6 @@ function refreshPreparation() {
             refreshingPreparation.value = false;
         },
     });
-}
-const selectedModifiers = computed(() => {
-    const totals: Record<string, number> = {};
-    for (const gear of validEquipment.value.filter((item) =>
-        form.gear_ids.includes(item.id),
-    )) {
-        for (const [key, value] of Object.entries(gear.modifiers))
-            totals[key] = (totals[key] ?? 0) + value;
-    }
-    return Object.entries(totals).map(
-        ([key, value]) => [key, Math.max(-0.2, Math.min(0.2, value))] as const,
-    );
-});
-const statLabels: Record<string, string> = {
-    speed: 'Speed',
-    agility: 'Agility',
-    endurance: 'Endurance',
-    strength: 'Strength',
-    obedience: 'Obedience',
-    intelligence: 'Intelligence',
-};
-function stageWeights(key: string): string {
-    const stage = selectedDog.value?.preparation?.stages.find(
-        (stage) => stage.key === key,
-    );
-    return stage
-        ? Object.entries(stage.weights)
-              .map(
-                  ([stat, weight]) =>
-                      `${t(statLabels[stat] ?? stat)} ${number(Math.round(weight * 100))}%`,
-              )
-              .join(' · ')
-        : '';
 }
 </script>
 
@@ -209,85 +175,26 @@ function stageWeights(key: string): string {
                     </select>
                 </FormField>
                 <EventEntryClassification
-                    v-if="regulated && selectedDog"
+                    v-if="selectedDog"
                     v-model="selectedEntryOptionKey"
+                    v-model:exhibition-class="form.plan.exhibition_class"
                     :dog="selectedDog"
+                    :discipline="event.discipline"
+                    :regulated="regulated"
+                    :one-stage-odor-test="oneStageOdorTest"
+                    :search-time-limit="selectedEntryOption?.timeLimitSeconds"
                     :options="entryOptions"
                     :disabled="!editable || pending"
                     :error="
                         form.errors['plan.exhibition_class'] ??
-                        form.errors['plan.sport_class'] ??
-                        form.errors['plan.program'] ??
-                        form.errors['plan.test_type'] ??
-                        form.errors['plan.handler_category']
+                        (regulated
+                            ? (form.errors['plan.sport_class'] ??
+                              form.errors['plan.program'] ??
+                              form.errors['plan.test_type'] ??
+                              form.errors['plan.handler_category'])
+                            : undefined)
                     "
                 />
-                <p
-                    v-if="
-                        event.discipline === 'nosework' &&
-                        selectedEntryOption?.timeLimitSeconds !== undefined
-                    "
-                    class="event-note"
-                >
-                    {{
-                        t(
-                            oneStageOdorTest
-                                ? 'Search time limit: {seconds} seconds.'
-                                : 'Search time limit: {seconds} seconds per category.',
-                            {
-                                seconds: number(
-                                    selectedEntryOption.timeLimitSeconds,
-                                ),
-                            },
-                        )
-                    }}
-                </p>
-                <template
-                    v-if="
-                        !regulated &&
-                        selectedDog &&
-                        event.discipline === 'conformation'
-                    "
-                >
-                    <p class="event-note">
-                        {{
-                            t('Age at the start: {age}', {
-                                age: formatAgeMonths(
-                                    selectedDog.ageMonths,
-                                    locale,
-                                ),
-                            })
-                        }}
-                    </p>
-                    <FormField
-                        id="event-exhibition-class"
-                        :label="t('Exhibition class')"
-                        :error="form.errors['plan.exhibition_class']"
-                        v-slot="{ field }"
-                    >
-                        <select
-                            v-bind="field"
-                            v-model="form.plan.exhibition_class"
-                            class="events-select"
-                            :disabled="!editable || pending"
-                        >
-                            <option
-                                v-for="item in selectedDog.availableClasses"
-                                :key="item.key"
-                                :value="item.key"
-                            >
-                                {{ item.label }}
-                            </option>
-                        </select>
-                    </FormField>
-                    <p class="event-note">
-                        {{
-                            t(
-                                'One class per exhibition. Overlapping age classes let you choose which award to pursue.',
-                            )
-                        }}
-                    </p>
-                </template>
                 <p v-if="!dogs.length" class="event-note">
                     {{ t('You need a dog to enter this event.') }}
                 </p>
@@ -412,116 +319,19 @@ function stageWeights(key: string): string {
                     </p>
                 </fieldset>
 
-                <template v-if="event.discipline !== 'progeny' && !groupRing">
-                    <div class="event-plan-heading surface-heading-help">
-                        <h3>{{ t('Your performance plan') }}</h3>
-                        <HelpHint
-                            :text="
-                                t(
-                                    'Each stage affects the next. A bold start can cost focus or stamina later.',
-                                )
-                            "
-                        />
-                    </div>
-                    <div
-                        v-if="editable"
-                        class="event-plan-presets"
-                        :aria-label="t('Plan presets')"
-                    >
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            :disabled="pending"
-                            @click="preset(['careful', 'careful', 'careful'])"
-                            >{{ t('Steady throughout') }}</Button
-                        >
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            :disabled="pending"
-                            @click="
-                                preset(['balanced', 'balanced', 'balanced'])
-                            "
-                            >{{ t('Balanced throughout') }}</Button
-                        >
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            :disabled="pending"
-                            @click="preset(['careful', 'balanced', 'bold'])"
-                            >{{ t('Save for the finish') }}</Button
-                        >
-                    </div>
-                    <fieldset
-                        v-for="(stage, stageIndex) in event.stages"
-                        :key="stage.key"
-                        class="event-stage"
-                        :disabled="!editable || pending"
-                    >
-                        <legend>
-                            <span>{{ number(stageIndex + 1) }}</span
-                            >{{
-                                event.regulation
-                                    ? stage.label
-                                    : stageLabel(stage.key)
-                            }}
-                        </legend>
-                        <p
-                            v-if="stageWeights(stage.key)"
-                            class="event-stage-weights"
-                        >
-                            {{
-                                t(
-                                    event.discipline === 'conformation'
-                                        ? 'Error control: {weights}'
-                                        : 'Quality inputs: {weights}',
-                                    { weights: stageWeights(stage.key) },
-                                )
-                            }}
-                        </p>
-                        <div class="event-tactics">
-                            <label
-                                v-for="choice in [
-                                    'careful',
-                                    'balanced',
-                                    'bold',
-                                ]"
-                                :key="choice"
-                                class="event-tactic"
-                                :class="{
-                                    'is-selected':
-                                        form.plan.stages[stageIndex] === choice,
-                                }"
-                            >
-                                <input
-                                    v-model="form.plan.stages[stageIndex]"
-                                    type="radio"
-                                    :name="`event-stage-${stageIndex}`"
-                                    :value="choice"
-                                />
-                                <strong>{{
-                                    optionLabel(
-                                        event.discipline,
-                                        stage.key,
-                                        choice,
-                                    )
-                                }}</strong>
-                            </label>
-                        </div>
-                        <p class="event-tactic-effect">
-                            {{
-                                t(
-                                    showPresentationEffects
-                                        ? `events.showTactic.${form.plan.stages[stageIndex]}`
-                                        : `events.tactic.${event.discipline}.${form.plan.stages[stageIndex]}`,
-                                )
-                            }}
-                        </p>
-                    </fieldset>
-                </template>
+                <GameEventStagePlan
+                    v-if="event.discipline !== 'progeny' && !groupRing"
+                    :event="event"
+                    :preparation-stages="selectedDog?.preparation?.stages"
+                    :decisions="form.plan.stages"
+                    :editable="editable"
+                    :pending="pending"
+                    :show-presentation-effects="showPresentationEffects"
+                    @change-decision="
+                        (index, choice) => (form.plan.stages[index] = choice)
+                    "
+                    @preset="applyStagePreset"
+                />
                 <section v-else-if="groupRing" class="event-exterior">
                     <h3>{{ t('Judging criteria') }}</h3>
                     <p class="event-note">
@@ -571,112 +381,18 @@ function stageWeights(key: string): string {
                     </ol>
                 </section>
 
-                <template v-if="event.discipline !== 'progeny' && !groupRing">
-                    <div class="event-gear-heading">
-                        <div class="surface-heading-help">
-                            <h3>{{ t('Competition equipment') }}</h3>
-                            <HelpHint
-                                :text="
-                                    [
-                                        t(
-                                            'Choose one item per slot. The best fit depends on your dog and your plan.',
-                                        ),
-                                        t(
-                                            'One use is spent when registration closes. Each combined modifier is capped at 20%.',
-                                        ),
-                                    ].join(' ')
-                                "
-                            />
-                        </div>
-                        <Button as-child variant="outline" size="sm"
-                            ><Link :href="shop()">{{
-                                t('Visit the shop')
-                            }}</Link></Button
-                        >
-                    </div>
-                    <p class="event-note">
-                        {{
-                            t(
-                                warmupEquipment
-                                    ? 'Equipment is removed before the agility course. The warm-up effect supports precision, pace, fatigue control and starting focus.'
-                                    : `events.equipmentRule.${event.discipline}`,
-                            )
-                        }}
-                    </p>
-                    <div
-                        v-if="selectedModifiers.length"
-                        class="event-gear-modifiers"
-                        :aria-label="
-                            t(
-                                warmupEquipment
-                                    ? 'Warm-up effect'
-                                    : 'Combined equipment effect',
-                            )
-                        "
-                    >
-                        <span
-                            v-for="[key, value] in selectedModifiers"
-                            :key="key"
-                            >{{
-                                modifierEffect(
-                                    key,
-                                    value,
-                                    showPresentationEffects,
-                                )
-                            }}</span
-                        >
-                        <HelpHint
-                            :text="
-                                t(
-                                    showPresentationEffects
-                                        ? 'Precision lowers base error risk in percentage points; focus adds starting focus points. Stamina reduces fatigue gained at each stage. Movement equipment changes only movement presentation within the 20-point presentation limit.'
-                                        : 'Precision lowers the base error risk in percentage points. Focus adds starting focus points. Pace affects time; stamina reduces fatigue gained at each stage.',
-                                )
-                            "
-                        />
-                    </div>
-                    <p
-                        v-if="
-                            event.discipline === 'conformation' &&
-                            !showPresentationEffects
-                        "
-                        class="event-note"
-                    >
-                        {{
-                            t(
-                                'For conformation, focus and precision help judging; stamina limits fatigue. Pace equipment does not increase the final score.',
-                            )
-                        }}
-                    </p>
-                    <p v-if="oneStageOdorTest" class="event-note">
-                        {{
-                            t(
-                                'Stamina does not affect this one-stage odor test: there is no later stage for reduced fatigue to help.',
-                            )
-                        }}
-                    </p>
-                    <div
-                        v-if="validEquipment.length && selectedDog"
-                        class="event-gear-list"
-                    >
-                        <EventEquipmentCard
-                            v-for="gear in validEquipment"
-                            :key="gear.id"
-                            :gear="gear"
-                            :selected="form.gear_ids.includes(gear.id)"
-                            :movement-presentation="showPresentationEffects"
-                            :disabled="!editable || pending"
-                            @toggle="toggleGear(gear)"
-                        />
-                    </div>
-                    <p v-else class="event-note">
-                        {{
-                            t(
-                                'No compatible equipment in your inventory. Check the ammunition category in the shop.',
-                            )
-                        }}
-                    </p>
-                </template>
+                <GameEventEquipmentPicker
+                    v-if="event.discipline !== 'progeny' && !groupRing"
+                    :discipline="event.discipline"
+                    :equipment="validEquipment"
+                    :selected-ids="form.gear_ids"
+                    :has-dog="Boolean(selectedDog)"
+                    :disabled="!editable || pending"
+                    :warmup-equipment="warmupEquipment"
+                    :show-presentation-effects="showPresentationEffects"
+                    :one-stage-odor-test="oneStageOdorTest"
+                    @toggle="toggleGear"
+                />
                 <p v-if="editable && missingOffspring" class="event-note">
                     {{
                         t(
@@ -785,172 +501,11 @@ function stageWeights(key: string): string {
                 </p>
             </form>
         </SurfaceCard>
-        <aside class="event-rules">
-            <details class="event-explanation event-rules-disclosure">
-                <summary>
-                    {{ t('Rules and judging')
-                    }}<ChevronDown :size="16" aria-hidden="true" />
-                </summary>
-                <SurfaceCard :title="t('Participation rules')">
-                    <p>
-                        {{
-                            t(
-                                'A player may enter up to {limit} events per Moscow day across all dogs and disciplines.',
-                                {
-                                    limit: number(
-                                        event.participationRules
-                                            .playerDailyLimit,
-                                    ),
-                                },
-                            )
-                        }}
-                    </p>
-                    <p v-if="groupRing">
-                        {{
-                            t(
-                                selectedMemberGroup
-                                    ? 'The individual ring and group contests count as one exhibition visit for daily limits and rest.'
-                                    : 'The individual ring and producer group count as one exhibition visit for daily limits and rest.',
-                            )
-                        }}
-                    </p>
-                    <p v-else-if="event.discipline === 'progeny'">
-                        {{
-                            t(
-                                'Progeny judging does not count toward the dog’s physical event limit and does not require event rest. The player’s daily limit still applies.',
-                            )
-                        }}
-                    </p>
-                    <template v-else>
-                        <p>
-                            {{
-                                t(
-                                    'A dog may enter up to {limit} physical competitions and exhibitions combined per Moscow day.',
-                                    {
-                                        limit: number(
-                                            event.participationRules
-                                                .petDailyLimit,
-                                        ),
-                                    },
-                                )
-                            }}
-                        </p>
-                        <p>
-                            {{
-                                t(
-                                    'Allow at least {hours} h from the previous event’s end until the next event’s registration closes, when preparation begins.',
-                                    {
-                                        hours: number(
-                                            event.participationRules
-                                                .petRestHours,
-                                        ),
-                                    },
-                                )
-                            }}
-                        </p>
-                    </template>
-                </SurfaceCard>
-                <SurfaceCard :title="t('How judging works')"
-                    ><p>
-                        {{
-                            groupRing
-                                ? t(
-                                      'The judge compares breed type, uniformity and movement of the group in the ring. Past titles add no judging bonus.',
-                                  )
-                                : t(`events.judging.${event.discipline}`)
-                        }}
-                    </p>
-                    <template v-if="regulated">
-                        <p>
-                            {{
-                                t(
-                                    'Age, qualification and the event regulation determine the available classes. Placements, assessments, certificates and championship titles are recorded separately.',
-                                )
-                            }}
-                        </p>
-                        <p v-if="event.discipline === 'conformation'">
-                            {{
-                                t(
-                                    'Dogs are assessed by breed, sex and class. Up to four qualified dogs are placed in each class; certificates and best-dog comparisons have additional requirements.',
-                                )
-                            }}
-                        </p>
-                        <p v-else-if="event.regulation?.format === 'odor_test'">
-                            {{
-                                t(
-                                    'Each dog is assessed individually on the selected odor. Passing the test records a qualification.',
-                                )
-                            }}
-                        </p>
-                        <p v-else-if="!groupRing">
-                            {{
-                                t(
-                                    'Each class and category has one shared standing. A podium finish alone does not guarantee a certificate or a championship title.',
-                                )
-                            }}
-                        </p>
-                    </template>
-                    <template v-else-if="event.discipline === 'conformation'">
-                        <p>
-                            {{
-                                t(
-                                    'Dogs are judged separately by breed, age class and sex. Each category awards first, second and third place.',
-                                )
-                            }}
-                        </p>
-                        <p>
-                            {{
-                                t(
-                                    'Intermediate, Open and Veteran winners also compete for Best male, Best female and Best of breed. These awards do not grant extra coins.',
-                                )
-                            }}
-                        </p>
-                        <p>
-                            {{
-                                t(
-                                    'Age is checked at the event start. Titles stay with the dog after it changes class.',
-                                )
-                            }}
-                        </p>
-                    </template>
-                    <p v-if="event.discipline !== 'progeny' && !groupRing">
-                        {{
-                            t(
-                                'A title records an achievement. Experience helps in its own discipline, with a limited effect.',
-                            )
-                        }}
-                    </p></SurfaceCard
-                >
-                <SurfaceCard
-                    v-if="
-                        selectedDog?.titles.length &&
-                        event.discipline !== 'progeny' &&
-                        !groupRing
-                    "
-                    :title="t('Dog titles')"
-                    ><ul class="event-title-list">
-                        <li
-                            v-for="(title, titleIndex) in selectedDog.titles"
-                            :key="titleIndex"
-                        >
-                            <Trophy :size="17" aria-hidden="true" /><span
-                                >{{ title.name
-                                }}<small
-                                    >{{
-                                        t(
-                                            `events.discipline.${title.discipline}`,
-                                        )
-                                    }}
-                                    ·
-                                    {{
-                                        t(`events.frequency.${title.frequency}`)
-                                    }}</small
-                                ></span
-                            >
-                        </li>
-                    </ul></SurfaceCard
-                >
-            </details>
-        </aside>
+        <GameEventEntryRules
+            :event="event"
+            :group-ring="groupRing"
+            :selected-member-group="selectedMemberGroup"
+            :titles="selectedDog?.titles"
+        />
     </div>
 </template>

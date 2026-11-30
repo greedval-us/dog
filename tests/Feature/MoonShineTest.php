@@ -398,3 +398,19 @@ test('pending results are all time counts independent of the analytics period', 
     expect($metrics['period']['shifts'])->toBe(0);
     expect($metrics['waiting'])->toBe(['ready_care' => 1, 'ready_shifts' => 1]);
 });
+
+test('cancelled care and work are not waiting for completion', function () {
+    $this->freezeSecond();
+    PetCareAction::factory()->create(['ends_at' => now()->subHour()]);
+    PetCareAction::factory()->create(['ends_at' => now()->subHour(), 'cancelled_at' => now()->subMinutes(30)]);
+    $shift = DogWorkShift::factory()->create(['ends_at' => now()->subHour()]);
+    DogWorkShift::factory()->create([
+        'dog_work_offer_id' => $shift->dog_work_offer_id,
+        'ends_at' => now()->subHour(),
+        'cancelled_at' => now()->subMinutes(30),
+    ]);
+
+    $metrics = app(DashboardMetrics::class)->get(StaffRole::Analyst, 7);
+
+    expect($metrics['waiting'])->toBe(['ready_care' => 1, 'ready_shifts' => 1]);
+});

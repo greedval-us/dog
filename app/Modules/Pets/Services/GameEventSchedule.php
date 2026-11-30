@@ -45,11 +45,8 @@ final class GameEventSchedule
         }
         $this->specialExhibitions($at);
         $this->groupRings($at);
+        // Keep roster repair aligned with needsInitialization, including malformed legacy counts.
         GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at->utc())
-            ->where(fn ($events) => $events->whereNull('rules->starting_npc_count')
-                ->orWhere(fn ($shows) => $shows->where('discipline', 'conformation')->where('rules->version', RegulatedEventSimulator::VERSION)
-                    ->where(fn ($versions) => $versions->whereNull('rules->show_family_roster->version')
-                        ->orWhere('rules->show_family_roster->version', '<', GameEventRoster::SHOW_FAMILY_VERSION))))
             ->eachById(function (GameEvent $event) use ($at): void {
                 $this->ensureRoster($event, $at);
             });

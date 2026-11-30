@@ -6,6 +6,7 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Queries\GetGameEvents;
+use App\Modules\Pets\Services\GameEventSchedule;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\Cursor;
@@ -29,6 +30,7 @@ test('event registration and calendar require authentication', function () {
 test('the calendar filters monthly shows and does not expose the event random seed', function () {
     $this->freezeTime();
     $user = User::factory()->create();
+    app(GameEventSchedule::class)->ensureUpcoming();
 
     $response = $this->actingAs($user)->get(route('game-events.index', ['frequency' => 'monthly', 'kind' => 'exhibition']))
         ->assertInertia(fn (Assert $page) => $page->component('GameEvents')
@@ -107,20 +109,22 @@ test('event participation rules use server configuration and remain present duri
         ->assertJsonMissingPath('props.dogs')->assertJsonMissingPath('props.equipment');
 });
 
-test('opening an existing event directly initializes its entrants once before calendar generation', function () {
+test('background maintenance initializes entrants once and repeated event reads preserve them', function () {
     $this->freezeSecond();
     Dog::factory()->create();
     $event = GameEvent::factory()->create();
+    app(GameEventSchedule::class)->ensureUpcoming();
+    $eventCount = GameEvent::query()->count();
     $this->actingAs(User::factory()->create())->get(route('game-events.show', $event))
         ->assertInertia(fn (Assert $page) => $page->where('event.entryCount', 4));
     $ids = $event->entries()->orderBy('id')->pluck('id')->all();
     $this->get(route('game-events.show', $event))->assertOk();
 
     expect($event->entries()->orderBy('id')->pluck('id')->all())->toBe($ids);
-    $this->assertDatabaseCount('game_events', 1);
+    $this->assertDatabaseCount('game_events', $eventCount);
 });
 
-test('an already listed show prepares its existing virtual dogs for the finals only while registration is open', function (bool $registrationOpen) {
+test('background maintenance prepares existing virtual show dogs for finals only while registration is open', function (bool $registrationOpen) {
     $this->freezeSecond();
     $breed = Dog::factory()->create(['event_profile' => ['recognized_rkf' => true]]);
     $show = GameEvent::factory()->state(fn (array $attributes): array => [
@@ -136,6 +140,7 @@ test('an already listed show prepares its existing virtual dogs for the finals o
         'snapshot' => ['name' => 'Show dog '.$slot->index, 'owner_name' => 'Kennel'.$slot->index, 'breed_id' => $breed->id],
     ])->create();
 
+    app(GameEventSchedule::class)->ensureUpcoming();
     $this->actingAs(User::factory()->create())->get(route('game-events.show', $show))
         ->assertInertia(fn (Assert $page) => $page->where('event.entryCount', 4));
     $after = $show->entries()->where('is_npc', true)->orderBy('id')->get();

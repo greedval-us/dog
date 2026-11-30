@@ -79,7 +79,7 @@ function petFixture(): PlayerPet {
     };
 }
 
-it('marks history refreshed by a changed pet as background while keeping manual refresh active', async () => {
+it('loads history passively after pet updates and generates thoughts on mount and manual refresh', async () => {
     const response: PetHistoryPage = {
         data: [],
         events: [],
@@ -118,6 +118,11 @@ it('marks history refreshed by a changed pet as background while keeping manual 
     cleanup = () => app.unmount();
     await nextTick();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(request.post).toHaveBeenCalledExactlyOnceWith('/pets/7/thoughts');
+    expect(request.get).toHaveBeenCalledExactlyOnceWith(
+        '/pets/7/history?kind=action&period=7',
+        undefined,
+    );
     request.get.mockClear();
     request.post.mockClear();
 
@@ -125,22 +130,19 @@ it('marks history refreshed by a changed pet as background while keeping manual 
     await nextTick();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-    expect(request.post).toHaveBeenCalledExactlyOnceWith('/pets/7/thoughts', {
-        headers: { 'X-DogLive-Background': '1' },
-    });
+    expect(request.post).not.toHaveBeenCalled();
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/history?kind=action&period=7',
-        { headers: { 'X-DogLive-Background': '1' } },
+        {
+            headers: { 'X-DogLive-Background': '1' },
+        },
     );
 
     request.get.mockClear();
     request.post.mockClear();
     await history.value?.refresh();
 
-    expect(request.post).toHaveBeenCalledExactlyOnceWith(
-        '/pets/7/thoughts',
-        undefined,
-    );
+    expect(request.post).toHaveBeenCalledExactlyOnceWith('/pets/7/thoughts');
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/history?kind=action&period=7',
         undefined,

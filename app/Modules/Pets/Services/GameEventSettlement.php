@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Modules\Pets\Calculators\GameEventRandomness;
 use App\Modules\Pets\Calculators\GameEventSimulator;
 use App\Modules\Pets\DTO\EventRegulationData;
+use App\Modules\Pets\DTO\RegulatedEventCalculation;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Enums\AchievementMetric;
@@ -39,13 +40,14 @@ final class GameEventSettlement
      *
      * @param  Collection<int, User>  $owners
      * @param  Collection<int, Pet>  $pets
+     * @param  Collection<int, GameEventEntry>|null  $frozenEntries  Current locked rows for a validated calculation.
      */
-    public function settle(GameEvent $event, Collection $owners, Collection $pets, CarbonImmutable $at): void
+    public function settle(GameEvent $event, Collection $owners, Collection $pets, CarbonImmutable $at, ?RegulatedEventCalculation $calculation = null, ?Collection $frozenEntries = null): void
     {
-        $entryIds = array_values($event->entries()->where('status', 'frozen')->get(['id'])
+        $entryIds = $calculation !== null ? array_keys($calculation->results) : array_values($event->entries()->where('status', 'frozen')->get(['id'])
             ->map(static fn (GameEventEntry $entry): int => $entry->id)->all());
         if (EventRegulationData::isRegulated($event)) {
-            $this->finish($event, $owners, $pets, $this->regulated->settle($event, $owners, $pets), $at, $entryIds);
+            $this->finish($event, $owners, $pets, $this->regulated->settle($event, $owners, $pets, $calculation, $frozenEntries), $at, $entryIds);
 
             return;
         }

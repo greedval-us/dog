@@ -58,42 +58,28 @@ final class BreedingEligibility
             return true;
         }
 
-        $firstAncestors = $this->ancestors($first);
-        $secondAncestors = $this->ancestors($second);
-
-        return isset($firstAncestors[$second->id]) || isset($secondAncestors[$first->id])
-            || isset($firstAncestors[$first->id]) || isset($secondAncestors[$second->id]);
-    }
-
-    /** @return array<int, true> */
-    private function ancestors(Pet $pet): array
-    {
-        $frontier = array_filter([$pet->father_id, $pet->mother_id]);
-        $ancestors = [];
+        $frontier = array_fill_keys([...$firstParents, ...$secondParents], true);
+        $visited = [];
 
         while ($frontier !== []) {
-            $frontier = array_values(array_filter($frontier, static fn (int $id): bool => ! isset($ancestors[$id])));
-
-            if ($frontier === []) {
-                break;
+            // Finding either root proves direct ancestry or a cycle involving that root.
+            if (isset($frontier[$first->id]) || isset($frontier[$second->id])) {
+                return true;
             }
 
-            foreach ($frontier as $id) {
-                $ancestors[$id] = true;
-            }
-
-            $parents = Pet::query()->whereIn('id', $frontier)->get(['id', 'father_id', 'mother_id']);
+            $visited += $frontier;
+            $parents = Pet::query()->whereKey(array_keys($frontier))->get(['id', 'father_id', 'mother_id']);
             $frontier = [];
 
             foreach ($parents as $parent) {
                 foreach (array_filter([$parent->father_id, $parent->mother_id]) as $id) {
-                    if (! isset($ancestors[$id])) {
-                        $frontier[] = $id;
+                    if (! isset($visited[$id])) {
+                        $frontier[$id] = true;
                     }
                 }
             }
         }
 
-        return $ancestors;
+        return false;
     }
 }

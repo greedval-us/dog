@@ -309,6 +309,53 @@ test('care completion unlocks its achievement once and replay grants no extra pr
     $this->assertDatabaseCount('currency_transactions', 0);
 });
 
+test('care completion skips unrelated history and the achievements page reconciles new catalogue rules', function () {
+    $player = User::factory()->create();
+    $pet = Pet::factory()->for($player)->create(['energy' => 100, 'energy_max' => 100, 'cleanliness' => 50, 'cleanliness_max' => 100]);
+    $event = GameEvent::factory()->create([
+        'status' => 'settled', 'registration_opens_at' => now()->subDays(2), 'closes_at' => now()->subDay()->subHour(),
+        'starts_at' => now()->subDay()->subMinutes(30), 'ends_at' => now()->subDay(),
+    ]);
+    GameEventEntry::factory()->for($event, 'event')->for($player)->for($pet)->create([
+        'status' => 'completed', 'completed_at' => now()->subDay(), 'rank' => 1,
+        'result' => ['eliminated' => false], 'experience_awarded' => 20,
+    ]);
+    $url = route('players.achievements', $player->username);
+    $this->actingAs($player)->get($url)->assertInertia(fn (Assert $page) => $page->where('totalCount', 0));
+
+    $historical = Achievement::factory()->create(['rules' => ['metric' => 'competition_starts', 'target' => 1], 'sort_order' => 1]);
+    $wash = Achievement::factory()->create(['rules' => ['metric' => 'washes', 'target' => 1]]);
+    $care = app(StartPetCare::class)->handle($player, $pet->id, 'wash', [], (string) Str::uuid());
+    $this->travelTo($care->ends_at);
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        expect(app(CompletePetCare::class)->handle($player, $pet->id, $care->token))->toBeTrue();
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    $this->assertDatabaseMissing('player_achievements', ['user_id' => $player->id, 'achievement_id' => $historical->id]);
+    expect(array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'from "game_event_entries" as "entries"')))->toBeEmpty();
+    expect(achievementProgress($player, $wash->code)->unlocked_at)->not->toBeNull();
+    $this->assertDatabaseHas('pet_care_actions', ['id' => $care->id, 'experience_awarded' => 10]);
+    expect($player->notifications()->count())->toBe(1);
+
+    $this->get($url)->assertInertia(fn (Assert $page) => $page
+        ->where('unlockedCount', 2)
+        ->where('achievements.1.code', $historical->code)
+        ->where('achievements.1.progress', 1));
+    $unlockedAt = achievementProgress($player, $historical->code)->unlocked_at;
+
+    $this->travel(1)->minutes();
+    $this->get($url)->assertOk();
+    expect(achievementProgress($player, $historical->code)->unlocked_at->equalTo($unlockedAt))->toBeTrue();
+    expect($player->notifications()->count())->toBe(1);
+});
+
 test('a failed achievement unlock rolls back the action reward and receipt marker until retry succeeds', function () {
     $this->seed(AchievementSeeder::class);
     $pet = Pet::factory()->create();

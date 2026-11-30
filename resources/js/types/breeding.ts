@@ -26,6 +26,36 @@ export type BreedingForecast = {
     reason: string | null;
 };
 
+export type BreedingOfferKind = 'listing' | 'partner';
+
+export type BreedingSelection = {
+    petId: number | null;
+    kind: BreedingOfferKind | null;
+    partnerId: number | null;
+};
+
+export type BreedingOffer = {
+    id: number;
+    price: number;
+    pet: BreedingParent;
+};
+
+export type BreedingPlayerOffer = BreedingOffer & {
+    owner: { username: string };
+};
+
+export type BreedingOwnListing = {
+    id: number;
+    petId: number;
+    price: number;
+    isActive: boolean;
+};
+
+export type BreedingOfferPagination = {
+    previousCursor: string | null;
+    nextCursor: string | null;
+};
+
 export type Puppy = {
     id: number;
     name: string;

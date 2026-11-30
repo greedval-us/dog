@@ -97,10 +97,7 @@ async function loadHistory(
     }
 }
 
-async function refresh(
-    cursor: string | null = null,
-    background = false,
-): Promise<void> {
+async function refresh(): Promise<void> {
     const generation = ++refreshGeneration;
     ++loadGeneration;
     request.cancel();
@@ -108,16 +105,12 @@ async function refresh(
     thoughts.cancel();
     thoughtsFailed.value = false;
     try {
-        await thoughts.post(
-            store.url(props.pet.id),
-            background ? { headers: backgroundRequestHeaders } : undefined,
-        );
+        await thoughts.post(store.url(props.pet.id));
     } catch {
         if (alive && generation === refreshGeneration)
             thoughtsFailed.value = true;
     }
-    if (alive && generation === refreshGeneration)
-        await loadHistory(cursor, background);
+    if (alive && generation === refreshGeneration) await loadHistory();
 }
 
 function metricLabel(change: PetHistoryChange): string {
@@ -173,8 +166,8 @@ watch([kind, period, event, locale], () => {
 watch(
     () => props.pet,
     () => {
-        if (alive && !initializing.value)
-            void refresh(currentCursor.value, true);
+        if (alive && !initializing.value && !thoughts.processing)
+            void loadHistory(currentCursor.value, true);
     },
 );
 onMounted(async () => {

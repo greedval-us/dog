@@ -6,6 +6,7 @@ import { entryWasWithdrawn, isGroupRing } from '@/lib/gameEventEntries';
 import { register, update, cancel } from '@/routes/game-events';
 import type {
     EventDecision,
+    EventDog,
     EventEquipment,
     EventEntryOption,
     GameEventPlan,
@@ -68,11 +69,17 @@ export function useGameEventEntry(props: GameEventEntryProps) {
         )?.id ??
         props.dogs.find((dog) => dog.isActive)?.id ??
         null;
-    const requestedOption = requestedDog?.entryOptions?.find(
-        (option) =>
-            option.key === props.selectedEntryOptionKey &&
-            option.eligible !== false,
-    );
+    const requestedOptionKey = props.selectedEntryOptionKey;
+    function defaultEntryOption(dog: EventDog | undefined) {
+        const options = dog?.entryOptions;
+        return (
+            options?.find(
+                (option) =>
+                    option.key === dog?.defaultEntryOption &&
+                    option.eligible !== false,
+            ) ?? options?.find((option) => option.eligible !== false)
+        );
+    }
     const multipleOwnedShow = computed(
         () =>
             (props.event.discipline === 'conformation' || groupRing.value) &&
@@ -91,9 +98,19 @@ export function useGameEventEntry(props: GameEventEntryProps) {
         entry: GameEventEntry | null,
         petId = entry?.petId ?? firstDogId,
     ): GameEventPlan => {
+        const dog = props.dogs.find((dog) => dog.id === petId);
+        const requestedOption =
+            petId === requestedDog?.id
+                ? dog?.entryOptions?.find(
+                      (option) =>
+                          option.key === requestedOptionKey &&
+                          option.eligible !== false,
+                  )
+                : undefined;
         const classificationPlan =
             entry?.plan ??
-            (petId === requestedDog?.id ? requestedOption?.plan : null);
+            requestedOption?.plan ??
+            defaultEntryOption(dog)?.plan;
         return {
             stages: [
                 ...(selectedMemberGroup.value
@@ -123,8 +140,7 @@ export function useGameEventEntry(props: GameEventEntryProps) {
                   ? {
                         exhibition_class:
                             entry?.plan.exhibition_class ??
-                            props.dogs.find((dog) => dog.id === petId)
-                                ?.defaultClass ??
+                            dog?.defaultClass ??
                             undefined,
                     }
                   : {}),
@@ -245,13 +261,7 @@ export function useGameEventEntry(props: GameEventEntryProps) {
                 classificationKeys.some((key) => form.plan[key])
             )
                 return;
-            const preferred =
-                entryOptions.value.find(
-                    (option) =>
-                        option.key === selectedDog.value?.defaultEntryOption &&
-                        option.eligible !== false,
-                ) ??
-                entryOptions.value.find((option) => option.eligible !== false);
+            const preferred = defaultEntryOption(selectedDog.value);
             if (preferred) selectEntryOption(preferred.key);
             else for (const key of classificationKeys) delete form.plan[key];
         },

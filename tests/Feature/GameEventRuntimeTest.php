@@ -379,7 +379,8 @@ test('the scheduler continues when another worker settled the selected batch fir
     $racedIds = $events->sortBy('starts_at')->take(2)->pluck('id');
     $raced = false;
     DB::listen(function (QueryExecuted $query) use ($racedIds, &$raced): void {
-        if (! $raced && str_starts_with($query->sql, 'select "id" from "game_events"')) {
+        if (! $raced && str_starts_with($query->sql, 'select * from "game_events"')
+            && str_contains($query->sql, 'order by "starts_at" asc, "id" asc limit')) {
             $raced = true;
             GameEvent::query()->whereIn('id', $racedIds)->update(['status' => 'cancelled']);
         }

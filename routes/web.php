@@ -40,6 +40,7 @@ Route::post('locale', [LocaleController::class, 'update'])->name('locale.update'
 
 Route::middleware('auth')->group(function () {
     Route::get('notifications', [SystemNotificationController::class, 'index'])->name('notifications.index');
+    Route::get('notifications/unread-count', [SystemNotificationController::class, 'unreadCount'])->name('notifications.unread-count');
     Route::patch('notifications/read-all', [SystemNotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::patch('notifications/{notification}', [SystemNotificationController::class, 'update'])
         ->whereUuid('notification')->name('notifications.update');

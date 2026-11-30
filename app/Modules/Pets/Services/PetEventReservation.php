@@ -3,8 +3,8 @@
 namespace App\Modules\Pets\Services;
 
 use App\Models\GameEvent;
-use App\Models\GameEventEntry;
 use App\Models\Pet;
+use App\Modules\Pets\Enums\CareRefusal;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
@@ -24,20 +24,21 @@ final class PetEventReservation
 
     public function assertAvailable(Pet $pet, CarbonImmutable $from, CarbonImmutable $until): void
     {
-        if (GameEventEntry::query()->involvingPets([$pet->id])->physical()->whereIn('status', ['registered', 'frozen'])
-            ->whereHas('event', fn ($query) => $query->whereIn('status', ['registration', 'frozen'])
-                ->where('closes_at', '<=', $until)->where('ends_at', '>', $from))->exists()) {
-            throw new PetUnavailable('events.errors.reserved');
+        if (($reason = $this->reason($this->nextStartsAt($pet, $from), $until)) !== null) {
+            throw new PetUnavailable($reason, CareRefusal::EventReserved);
         }
+    }
+
+    /** Reuse one reservation lookup when previewing multiple activity durations. */
+    public function reason(?CarbonImmutable $reservedAt, CarbonImmutable $until): ?string
+    {
+        return $reservedAt !== null && $reservedAt->lessThanOrEqualTo($until) ? 'events.errors.reserved' : null;
     }
 
     public function nextStartsAt(Pet $pet, CarbonImmutable $at): ?CarbonImmutable
     {
-        $entry = GameEventEntry::query()->with('event')->involvingPets([$pet->id])->physical()->whereIn('status', ['registered', 'frozen'])
-            ->whereHas('event', fn ($query) => $query->whereIn('status', ['registration', 'frozen'])
-                ->where('ends_at', '>', $at))
-            ->get()->sortBy(fn (GameEventEntry $entry): int => $entry->event->closes_at->getTimestamp())->first();
-
-        return $entry?->event->closes_at;
+        return GameEvent::query()->whereIn('status', ['registration', 'frozen'])->where('ends_at', '>', $at)
+            ->whereHas('entries', fn ($query) => $query->involvingPets([$pet->id])->physical()->whereIn('status', ['registered', 'frozen']))
+            ->orderBy('closes_at')->first(['closes_at'])?->closes_at;
     }
 }

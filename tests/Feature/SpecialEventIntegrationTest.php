@@ -5,7 +5,6 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetSportRecord;
-use App\Models\PetTitle;
 use App\Models\PetTitleConsumption;
 use App\Models\User;
 use App\Modules\Pets\Actions\RegisterGameEvent;
@@ -16,6 +15,8 @@ use App\Modules\Pets\Services\GameEventProcessor;
 use App\Modules\Pets\Services\GameEventSchedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+
+require_once dirname(__DIR__).'/Fixtures/sport-certificate.php';
 
 function specialIntegrationEvent(string $discipline, array $regulation = [], int $fieldSize = 1): GameEvent
 {
@@ -42,22 +43,6 @@ function specialIntegrationDog(array $attributes = []): Pet
             'event_profile' => ['registered' => true, 'pedigree_verified' => true, 'height_cm' => 40],
             ...$attributes,
         ]);
-}
-
-function specialIntegrationReceipt(Pet $pet, int $number, string $region, string $code = 'REG_CACAg'): PetTitle
-{
-    $at = now()->subHours(20)->addMinutes($number);
-    $event = GameEvent::factory()->create([
-        'status' => 'settled', 'registration_opens_at' => $at->subDay(), 'closes_at' => $at->subMinutes(15),
-        'starts_at' => $at, 'ends_at' => $at->addMinutes(10), 'settled_at' => $at->addMinutes(10),
-    ]);
-    $entry = GameEventEntry::factory()->for($event, 'event')->for($pet)->for($pet->user)->create(['status' => 'completed']);
-
-    return PetTitle::factory()->for($pet)->create([
-        'game_event_entry_id' => $entry->id, 'game_event_id' => $event->id, 'code' => $code,
-        'kind' => 'certificate', 'discipline' => 'agility', 'regulation_version' => '2', 'awarded_at' => $at,
-        'details' => ['judgeId' => 'proof-judge-'.($number % 2), 'country' => 'RU', 'region' => $region, 'rank' => 'certificate'],
-    ]);
 }
 
 function specialIntegrationFreeze(GameEvent $event, Pet $pet, array $classification): GameEventEntry

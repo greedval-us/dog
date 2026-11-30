@@ -5,6 +5,7 @@ import { useId } from 'vue';
 import CareItemPicker from '@/components/CareItemPicker.vue';
 import ItemBonuses from '@/components/ItemBonuses.vue';
 import { Button } from '@/components/ui/button';
+import type { CareItemLoadStates } from '@/composables/useCareItems';
 import { useI18n } from '@/composables/useI18n';
 import { careCategoryLabels as categories } from '@/lib/petCarePresentation';
 import { index as shop } from '@/routes/shop';
@@ -20,13 +21,12 @@ defineProps<{
     selectedItems: CareItem[];
     itemsFor: (category: CareCategory) => CareItem[];
     cursors: Partial<Record<CareCategory, string | null>>;
-    loading: boolean;
-    failed: boolean;
+    states: CareItemLoadStates;
     processing: boolean;
-    missingItems: boolean;
+    showSupplyHelp: boolean;
 }>();
 const selection = defineModel<CareItemSelection>({ required: true });
-const emit = defineEmits<{ reload: []; loadMore: [category: CareCategory] }>();
+const emit = defineEmits<{ loadCategory: [category: CareCategory] }>();
 const { t } = useI18n();
 const id = useId();
 </script>
@@ -37,17 +37,6 @@ const id = useId();
         class="pet-care-supplies"
         :aria-label="t('Supplies')"
     >
-        <p v-if="loading" class="dashboard-loading" role="status">
-            {{ t('Loading...') }}
-        </p>
-        <div v-if="failed" role="alert">
-            <p>
-                {{ t('Could not load data. Please retry.') }}
-            </p>
-            <Button type="button" :disabled="loading" @click="emit('reload')">{{
-                t('Retry')
-            }}</Button>
-        </div>
         <div
             v-for="category in [...option.requirements, ...option.optional]"
             :key="category"
@@ -55,6 +44,7 @@ const id = useId();
         >
             <div class="pet-care-item-heading">
                 <label
+                    :id="id + '-label-' + category"
                     :for="
                         itemsFor(category).length
                             ? id + '-' + category
@@ -79,16 +69,38 @@ const id = useId();
                 :optional="option.optional.includes(category)"
                 :disabled="processing"
             />
-            <p v-else-if="!loading && !failed" class="pet-care-missing">
+            <p v-else-if="!states[category]" class="pet-care-missing">
                 {{ t('No suitable item in your inventory.') }}
             </p>
+            <p
+                v-if="states[category] === 'loading'"
+                class="dashboard-loading"
+                role="status"
+            >
+                {{ t('Loading...') }}
+            </p>
+            <div v-else-if="states[category] === 'failed'">
+                <p role="alert">
+                    <span class="sr-only">{{ t(categories[category]) }} </span>
+                    {{ t('Could not load data. Please retry.') }}
+                </p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :aria-describedby="id + '-label-' + category"
+                    :disabled="processing"
+                    @click="emit('loadCategory', category)"
+                    >{{ t('Retry') }}</Button
+                >
+            </div>
             <Button
-                v-if="cursors[category]"
+                v-if="cursors[category] && states[category] !== 'failed'"
                 type="button"
                 variant="outline"
                 size="sm"
-                :disabled="loading || processing"
-                @click="emit('loadMore', category)"
+                :disabled="states[category] === 'loading' || processing"
+                @click="emit('loadCategory', category)"
                 >{{ t('Load more') }}</Button
             >
         </div>
@@ -98,10 +110,7 @@ const id = useId();
             :bonuses="item.bonuses"
             :effects="[]"
         />
-        <div
-            v-if="missingItems && !loading && !failed"
-            class="pet-care-supply-help"
-        >
+        <div v-if="showSupplyHelp" class="pet-care-supply-help">
             <p>
                 {{ t('Choose another option or get supplies.') }}
             </p>

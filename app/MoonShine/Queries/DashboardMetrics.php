@@ -58,8 +58,8 @@ final class DashboardMetrics
         ];
 
         $base['waiting'] = [
-            'ready_care' => PetCareAction::query()->whereNull('completed_at')->where('ends_at', '<=', $now)->count(),
-            'ready_shifts' => DogWorkShift::query()->whereNull('completed_at')->where('ends_at', '<=', $now)->count(),
+            'ready_care' => PetCareAction::query()->whereNull('completed_at')->whereNull('cancelled_at')->where('ends_at', '<=', $now)->count(),
+            'ready_shifts' => DogWorkShift::query()->whereNull('completed_at')->whereNull('cancelled_at')->where('ends_at', '<=', $now)->count(),
         ];
 
         foreach (['coins', 'gems'] as $currency) {

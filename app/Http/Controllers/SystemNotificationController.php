@@ -21,6 +21,14 @@ class SystemNotificationController extends Controller
         return response()->json($notifications->handle($user, $data['cursor'] ?? null));
     }
 
+    public function unreadCount(Request $request, GetUnreadSystemNotificationCount $unread): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        return response()->json(['unreadCount' => $unread->handle($user)]);
+    }
+
     public function update(Request $request, string $notification, MarkSystemNotificationRead $markRead, GetUnreadSystemNotificationCount $unread): JsonResponse
     {
         $user = $request->user();
