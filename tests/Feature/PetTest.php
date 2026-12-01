@@ -9,11 +9,11 @@ use App\Modules\Pets\Enums\PetSex;
 use Database\Seeders\DogSeeder;
 use Illuminate\Database\QueryException;
 
-test('starter catalogue seeds three localized breeds without giving pets to players', function () {
+test('starter catalogue seeds thirteen localized breeds without giving pets to players', function () {
     $this->seed(DogSeeder::class);
     $this->seed(DogSeeder::class);
 
-    $this->assertDatabaseCount('dog', 3);
+    $this->assertDatabaseCount('dog', 13);
     $this->assertDatabaseCount('pets', 0);
     $this->assertDatabaseCount('users', 0);
     $this->assertDatabaseHas('dog', ['breed' => 'german_shepherd', 'size' => 'large', 'is_starter' => true, 'energy_max' => 100]);
@@ -25,6 +25,24 @@ test('starter catalogue seeds three localized breeds without giving pets to play
     expect($dog->localizedName('en'))->toBe('German Shepherd');
     expect($dog->localizedName('de'))->toBe('German Shepherd');
     expect($dog->coat_colors['black_tan'])->toBe(['ru' => 'Чепрачный', 'en' => 'Black and tan']);
+});
+
+test('reseeding completes the stored exhibition profile without replacing saved breed settings', function () {
+    $dog = Dog::factory()->create(['breed' => 'german_shepherd']);
+    $dog->update(['event_profile' => [
+        'height_ranges' => ['male' => [61, 64], 'female' => [56, 59]],
+    ]]);
+
+    $this->seed(DogSeeder::class);
+
+    expect($dog->refresh()->event_profile)->toMatchArray([
+        'recognized_rkf' => true,
+        'recognized_fci' => true,
+        'fci_group' => 1,
+        'working_breed' => true,
+        'club_system' => 'nkp',
+        'height_ranges' => ['male' => [61, 64], 'female' => [56, 59]],
+    ]);
 });
 
 test('new pets keep a personal snapshot of breed potential and body needs', function () {

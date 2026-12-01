@@ -1371,6 +1371,12 @@
 .shop-heading .page-heading {
     margin-bottom: 0;
 }
+.shop-heading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
 .shop-inventory-count,
 .shop-owned {
     display: inline-flex;
@@ -1565,8 +1571,12 @@
     color: var(--muted-foreground);
     font-size: 12px;
 }
+.shop-item-bonuses,
 .shop-item-owned {
     color: var(--sage-ink);
+}
+.shop-item-bonuses {
+    font-weight: 600;
 }
 .shop-item-bottom {
     flex-wrap: wrap;

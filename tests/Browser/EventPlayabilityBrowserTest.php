@@ -5,9 +5,11 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Services\GameEventProcessor;
 use Carbon\CarbonImmutable;
+use Database\Seeders\DogSeeder;
 use Illuminate\Support\Facades\Vite;
 
 beforeEach(function () {
@@ -168,3 +170,109 @@ test('an odor test saves one decision and unlocks its program after the real sch
         ->assertDisabled('#event-entry-option option[value="nw_0:pr2"]')
         ->assertNoJavaScriptErrors();
 });
+
+test('a new breed can enter a show and agility and open both completed protocols from its career', function (string $breedSlug) {
+    $this->travelTo(CarbonImmutable::parse('2026-10-21 09:00:00', 'Europe/Moscow'));
+    $this->seed(DogSeeder::class);
+    $owner = User::factory()->create(['locale' => 'en', 'coins' => 500]);
+    $breed = Dog::query()->where('breed', $breedSlug)->sole();
+    $controlBreed = Dog::query()->where('breed', 'german_shepherd')->sole();
+    $control = Pet::factory()->for($owner)->for($controlBreed, 'dog')->create([
+        'name' => 'Rex', 'born_at' => now()->subDays(24),
+    ]);
+    $pet = Pet::factory()->for($owner)->for($breed, 'dog')->create([
+        'name' => 'Scout', 'born_at' => now()->subDays(24),
+    ]);
+    $show = playabilityBrowserEvent('conformation', ['type', 'structure', 'movement'], [
+        'rank' => 'cac_cf', 'format' => 'conformation',
+        'sourceUrl' => config('event_regulations.sources.rkf_shows_2026'),
+    ]);
+    $agility = playabilityBrowserEvent('agility', ['opening', 'technical', 'finish'], [
+        'rank' => 'qualifying', 'format' => 'agility',
+        'sourceUrl' => config('event_regulations.sources.rkf_agility_2026'),
+    ]);
+    $agility->update([
+        'closes_at' => now()->addHours(4)->subMinutes(15),
+        'starts_at' => now()->addHours(4),
+        'ends_at' => now()->addHours(4)->addMinutes(10),
+    ]);
+    app(RegisterGameEvent::class)->handle(
+        $owner, $show->id, $control->id, ['stages' => ['balanced', 'balanced', 'balanced'], 'exhibition_class' => 'open'],
+        [], 25, '00000000-0000-4000-8000-000000000003',
+    );
+
+    $this->actingAs($owner->refresh());
+    $showPath = route('game-events.show', $show, absolute: false);
+    $agilityPath = route('game-events.show', $agility, absolute: false);
+    $page = visit($showPath);
+    $page->assertSelected('#event-dog', $control->id)
+        ->select('#event-dog', (string) $pet->id)
+        ->select('#event-entry-option', 'open')
+        ->assertSeeIn('.event-form-actions', 'Enter for 25 coins')
+        ->click('.event-form-actions button[type="submit"]')
+        ->assertSeeIn('.event-form-actions', 'Save performance plan')
+        ->assertSelected('#event-dog', $pet->id)
+        ->assertNoJavaScriptErrors();
+    $page->navigate($agilityPath)
+        ->select('#event-dog', (string) $pet->id)
+        ->select('#event-entry-option', 'agility_1')
+        ->click('.event-form-actions button[type="submit"]')
+        ->assertSeeIn('.event-form-actions', 'Save performance plan')
+        ->assertSelected('#event-dog', $pet->id)
+        ->assertNoJavaScriptErrors();
+
+    $showEntry = $show->entries()->where('pet_id', $pet->id)->sole();
+    $sportEntry = $agility->entries()->where('pet_id', $pet->id)->sole();
+    expect($showEntry->plan['exhibition_class'])->toBe('open');
+    expect($sportEntry->plan['sport_class'])->toBe('agility_1');
+    expect($owner->fresh()->coins)->toBe(425);
+    $processor = app(GameEventProcessor::class);
+    foreach ([$show, $agility] as $event) {
+        $this->travelTo($event->closes_at);
+        $processor->processDue();
+        expect($event->refresh()->status)->toBe('frozen');
+        $this->travelTo($event->ends_at);
+        $processor->processDue();
+        expect($event->refresh()->status)->toBe('settled');
+    }
+    expect($showEntry->refresh()->status)->toBe('completed');
+    expect($sportEntry->refresh()->status)->toBe('completed');
+
+    $dashboard = route('dashboard', ['pet' => $pet->id], absolute: false);
+    $showResult = '.pet-career-result-list li:has(h4:text-is("Conformation show"))';
+    $sportResult = '.pet-career-result-list li:has(h4:text-is("Agility"))';
+    $page->navigate($dashboard)
+        ->assertSeeIn('.pet-hero h1', $pet->name)
+        ->click('.pet-tab:text-is("Titles")')
+        ->assertSee('Event results')
+        ->assertSeeIn($showResult, $breed->localizedName('en'))
+        ->assertSeeIn($showResult, $pet->name)
+        ->assertSeeIn($sportResult, $pet->name)
+        ->assertCount('.pet-career-result-list li', 2)
+        ->assertNoJavaScriptErrors()
+        ->click($showResult.' a')
+        ->assertSeeIn('.event-own-result-heading', $pet->name)
+        ->assertPathIs($showPath)
+        ->assertSeeIn('.event-results tr.is-own', $pet->name)
+        ->assertSeeIn('.event-replay', 'Performance replay — '.$pet->name)
+        ->assertNoJavaScriptErrors();
+    $page->navigate($dashboard)
+        ->click('.pet-tab:text-is("Titles")')
+        ->click($sportResult.' a')
+        ->assertSeeIn('.event-own-result-heading', $pet->name)
+        ->assertPathIs($agilityPath)
+        ->assertSeeIn('.event-results tr.is-own', $pet->name)
+        ->assertSeeIn('.event-replay', 'Performance replay — '.$pet->name)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'Border Collie' => 'border_collie',
+    'Labrador Retriever' => 'labrador_retriever',
+    'Siberian Husky' => 'siberian_husky',
+    'Beagle' => 'beagle',
+    'Pembroke Welsh Corgi' => 'pembroke_welsh_corgi',
+    'Miniature Schnauzer' => 'miniature_schnauzer',
+    'Whippet' => 'whippet',
+    'Rottweiler' => 'rottweiler',
+    'Shiba Inu' => 'shiba_inu',
+    'Newfoundland' => 'newfoundland',
+]);

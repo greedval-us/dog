@@ -88,7 +88,7 @@ final class GetBreedingBoard
         $total = array_sum($weights);
         $colors = [];
         foreach ($weights as $code => $weight) {
-            $colors[] = ['code' => $code, 'label' => $selected->dog->coat_colors[$code][$locale] ?? $code, 'chance' => $weight / $total * 100, 'rare' => in_array($code, config('doglive.breeding_rare_colors', []), true)];
+            $colors[] = ['code' => $code, 'label' => $selected->dog->coat_colors[$code][$locale] ?? $code, 'chance' => $weight / $total * 100, 'rare' => in_array($code, $selected->dog->rareCoatColors(), true)];
         }
         if ($colors === []) {
             $reason = 'breeding.errors.unavailable';

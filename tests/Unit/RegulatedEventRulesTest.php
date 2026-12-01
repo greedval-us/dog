@@ -18,6 +18,20 @@ test('new recognized registered pedigree dogs enter the pedigree canicross categ
     expect($profile['race_category'])->toBe($expected);
 })->with(['recognized pedigree' => [true, true, '3'], 'unrecognized breed' => [true, false, '4'], 'unregistered mixed dog' => [false, true, '4']]);
 
+test('husky canicross defaults require breed recognition and registration', function (bool $purebred, array $existing, string $category) {
+    $rules = new PetEventProfileRules;
+    $breeds = require dirname(__DIR__, 2).'/config/event_breeds.php';
+    $husky = $rules->breedProfile($breeds['siberian_husky'], 'medium');
+
+    expect($rules->initialSnapshot('husky', 'female', $purebred, $husky, $existing)['race_category'])->toBe($category);
+})->with([
+    'registered purebred' => [true, [], '1'],
+    'unregistered purebred' => [true, ['registered' => false], '4'],
+    'unrecognized purebred' => [true, ['recognized_rkf' => false, 'registered' => true], '4'],
+    'registered mixed dog' => [false, ['registered' => true], '4'],
+    'explicit category' => [true, ['race_category' => '3'], '3'],
+]);
+
 test('club opponents hold the credentials of their selected show ring without inheriting player titles', function (string $class, array $expected) {
     $profile = regulatedProfile(['championships' => ['CH_RUS', 'CH_CLUB', 'CIB', 'CIAG']]);
     $reference = ['breed' => 'beagle', 'breed_id' => 7, 'size' => 'medium', 'age_months' => 30, 'sex' => 'male', 'exhibition_class' => $class, 'profile' => $profile];

@@ -11,7 +11,7 @@ use App\Modules\Appearance\Enums\AssetCurrency;
 use App\Modules\Appearance\Enums\AssetKind;
 use App\Modules\Appearance\Queries\GetPetAppearance;
 use App\Modules\Players\Enums\PlayerStatus;
-use Database\Seeders\DogSeeder;
+use Database\Seeders\DogCatalogueSeeder;
 use Database\Seeders\GameAssetSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -323,8 +323,7 @@ test('catalogue media cannot disclose unrelated private files', function (string
 
 test('the seeded catalogue covers every starter coat with free and paid poses and preserves edited prices', function () {
     Storage::forgetDisk('local');
-    $this->seed(DogSeeder::class);
-    $this->seed(GameAssetSeeder::class);
+    $this->seed(DogCatalogueSeeder::class);
 
     foreach (Dog::query()->get() as $dog) {
         foreach (array_keys($dog->coat_colors) as $coat) {
@@ -338,7 +337,7 @@ test('the seeded catalogue covers every starter coat with free and paid poses an
         }
     }
 
-    $this->assertDatabaseCount('game_assets', 21);
+    $this->assertDatabaseCount('game_assets', 87);
     $backgrounds = GameAsset::query()->where('kind', AssetKind::Background)->get();
     expect($backgrounds)->toHaveCount(3);
     foreach ($backgrounds as $asset) {
@@ -351,7 +350,7 @@ test('the seeded catalogue covers every starter coat with free and paid poses an
     $this->seed(GameAssetSeeder::class);
     expect($paid->fresh()->coins_price)->toBe(250);
     expect($paid->fresh()->gems_price)->toBe(25);
-    $this->assertDatabaseCount('game_assets', 21);
+    $this->assertDatabaseCount('game_assets', 87);
 });
 
 test('currency price migration preserves existing prices purchases and selected artwork', function () {

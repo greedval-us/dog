@@ -66,7 +66,7 @@ function careerFixture(): PetCareerData {
 
 async function renderCareer(locale: string, career: PetCareerData) {
     const panel = defineComponent({
-        setup: () => () => h(PetCareer, { petId: 7, career }),
+        setup: () => () => h(PetCareer, { petId: career.petId, career }),
     });
     return renderToString(
         createSSRApp({
@@ -75,7 +75,7 @@ async function renderCareer(locale: string, career: PetCareerData) {
                     initialComponent: panel as DefineComponent,
                     initialPage: {
                         component: 'Dashboard',
-                        url: '/dashboard?pet=7',
+                        url: `/dashboard?pet=${career.petId}`,
                         version: 'test',
                         flash: {},
                         rescuedProps: [],
@@ -113,6 +113,36 @@ it.each(['en', 'ru'])(
         expect(html).toContain(
             locale === 'ru' ? 'Ранние записи' : 'Older entries',
         );
+    },
+);
+
+it.each([7, 8])(
+    'opens the exhibition protocol for dog %s from its result and award',
+    async (petId) => {
+        const career = careerFixture();
+        career.petId = petId;
+        career.titles[0] = {
+            ...career.titles[0],
+            name: 'CAC',
+            discipline: 'conformation',
+            kind: 'certificate',
+        };
+        career.results.entries[0] = {
+            ...career.results.entries[0],
+            kind: 'exhibition',
+            discipline: 'conformation',
+            division: 'open:breed-3:male',
+            divisionLabel: 'Open · Labrador Retriever · Male',
+        };
+
+        const html = await renderCareer('en', career);
+        const links = Array.from(
+            html.matchAll(/href="(\/game-events\/42[^"]*)"/g),
+            ([, href]) => href,
+        );
+        const expectedLink = `/game-events/42?pet=${petId}`;
+
+        expect(links).toEqual([expectedLink, expectedLink]);
     },
 );
 

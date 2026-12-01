@@ -98,6 +98,16 @@ test('club registry is explicit and old pet metadata falls back to the known bre
     expect($pet->fresh()->event_profile)->toBe($historical);
 });
 
+test('an existing husky retains its previously saved race category', function () {
+    $breed = Dog::factory()->create(['breed' => 'siberian_husky', 'size' => 'medium']);
+    $pet = Pet::factory()->for($breed)->create();
+    $historical = [...$pet->event_profile, 'race_category' => '3'];
+    $pet->forceFill(['event_profile' => $historical])->save();
+
+    expect(app(GetPetEventProfile::class)->forPet($pet)['race_category'])->toBe('3');
+    expect($pet->fresh()->event_profile)->toBe($historical);
+});
+
 test('working admission requires a verified credential and does not infer it from unrelated awards', function () {
     $pet = Pet::factory()->create(['is_purebred' => true]);
     PetTitle::factory()->for($pet)->create(['code' => 'agility_monthly_winner']);

@@ -8,7 +8,7 @@ import { formatAgeMonths } from '@/lib/petAge';
 import { show } from '@/routes/game-events';
 import type { PetCareerTitle } from '@/types/pet-career';
 
-defineProps<{ label: string; titles: PetCareerTitle[] }>();
+defineProps<{ label: string; petId: number; titles: PetCareerTitle[] }>();
 const { t, number, locale } = useI18n();
 const formatter = computed(
     () =>
@@ -79,7 +79,17 @@ const formatter = computed(
                     as-child
                     size="sm"
                     variant="outline"
-                    ><Link :href="show(title.eventId)"
+                    ><Link
+                        :href="
+                            show(title.eventId, {
+                                query: {
+                                    pet:
+                                        title.discipline === 'conformation'
+                                            ? petId
+                                            : undefined,
+                                },
+                            })
+                        "
                         >{{ t('View result')
                         }}<ArrowRight :size="15" aria-hidden="true" /></Link
                 ></Button>

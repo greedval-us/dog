@@ -40,14 +40,21 @@ test('kennel shows only available starter breeds in the player language', functi
     $this->actingAs($user)->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
         ->component('Kennel')
         ->where('canClaimStarterPet', true)
-        ->has('breeds', 3)
+        ->has('breeds', 13)
         ->where('breeds.0.name', $name)
         ->where('breeds.0.illustration', 'german_shepherd')
         ->where('breeds.0.potentials.endurance', 100)
     );
 })->with([['ru', 'Немецкая овчарка'], ['en', 'German Shepherd']]);
 
-test('a player can adopt each starter breed for free with server chosen sex and coat', function (string $breed) {
+test('a player can adopt each starter breed for free with server chosen sex and coat', function (string $breed, string $rareCoat, int $ageMonths) {
+    $this->instance(Randomizer::class, new Randomizer(new class implements Engine
+    {
+        public function generate(): string
+        {
+            return pack('V', 2);
+        }
+    }));
     $this->seed(DogSeeder::class);
     $dog = Dog::query()->where('breed', $breed)->firstOrFail();
     $user = User::factory()->create(['coins' => 123, 'gems' => 7]);
@@ -55,7 +62,7 @@ test('a player can adopt each starter breed for free with server chosen sex and 
 
     $this->actingAs($user)->post(route('kennel.store'), [
         'dog_id' => $dog->id,
-        'age_months' => 3, 'name' => '  Рэй  ',
+        'age_months' => $ageMonths, 'name' => '  Рэй  ',
         'user_id' => $other->id,
         'sex' => 'forged',
         'coat_color' => 'forged',
@@ -69,6 +76,7 @@ test('a player can adopt each starter breed for free with server chosen sex and 
         ->and($pet->dog_id)->toBe($dog->id)
         ->and($pet->sex)->toBeIn([PetSex::Male, PetSex::Female])
         ->and($pet->coat_color)->toBeIn(array_keys($dog->coat_colors))
+        ->and($pet->coat_color)->not->toBe($rareCoat)
         ->and($pet->generation)->toBe(1)
         ->and($pet->endurance_potential)->toBeGreaterThanOrEqual((int) ceil($dog->endurance_potential * 0.9))
         ->and($pet->endurance_potential)->toBeLessThanOrEqual((int) floor($dog->endurance_potential * 1.1))
@@ -85,7 +93,41 @@ test('a player can adopt each starter breed for free with server chosen sex and 
     foreach (PetStat::cases() as $stat) {
         expect($pet->getAttribute($stat->value))->toBe((int) round($pet->getAttribute($stat->potentialColumn()) / 5));
     }
-})->with(['german_shepherd', 'pit_bull', 'dachshund']);
+})->with('kennel starter breeds');
+
+dataset('kennel starter breeds', [
+    'German Shepherd' => ['german_shepherd', 'liver', 3],
+    'Pit bull' => ['pit_bull', 'blue', 18],
+    'Dachshund' => ['dachshund', 'cream', 3],
+    'Border Collie' => ['border_collie', 'blue_merle', 18],
+    'Labrador Retriever' => ['labrador_retriever', 'chocolate', 3],
+    'Siberian Husky' => ['siberian_husky', 'red_white', 18],
+    'Beagle' => ['beagle', 'red_white', 3],
+    'Pembroke Welsh Corgi' => ['pembroke_welsh_corgi', 'sable_white', 18],
+    'Miniature Schnauzer' => ['miniature_schnauzer', 'black_silver', 3],
+    'Whippet' => ['whippet', 'blue', 18],
+    'Rottweiler' => ['rottweiler', 'black_mahogany', 3],
+    'Shiba Inu' => ['shiba_inu', 'sesame', 18],
+    'Newfoundland' => ['newfoundland', 'white_black', 3],
+]);
+
+test('an ordinary corgi coat stays available when its color code is rare in another breed', function () {
+    $this->instance(Randomizer::class, new Randomizer(new class implements Engine
+    {
+        public function generate(): string
+        {
+            return pack('V', 0);
+        }
+    }));
+    $this->seed(DogSeeder::class);
+    $dog = Dog::query()->where('breed', 'pembroke_welsh_corgi')->sole();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->post(route('kennel.store'), ['dog_id' => $dog->id, 'age_months' => 3, 'name' => 'Albie'])
+        ->assertRedirect(route('dashboard'))->assertSessionHasNoErrors();
+
+    expect($user->pets()->sole()->coat_color)->toBe('red_white');
+});
 
 test('adoption persists the generated sex and coat through the container supplied randomness', function () {
     $this->instance(Randomizer::class, new Randomizer(new class implements Engine
@@ -261,6 +303,91 @@ test('a failed pet insert does not consume the first gift', function () {
 test('the kennel handles an empty catalogue', function () {
     $this->actingAs(User::factory()->create())->get(route('kennel.index'))
         ->assertInertia(fn (Assert $page) => $page->has('breeds', 0)->where('canClaimStarterPet', true));
+});
+
+test('a player can buy each built-in kennel breed at the advertised price', function (string $breed, string $rareCoat, int $ageMonths) {
+    $this->freezeSecond();
+    $this->instance(Randomizer::class, new Randomizer(new class implements Engine
+    {
+        public function generate(): string
+        {
+            return pack('V', 2);
+        }
+    }));
+    $this->seed(DogSeeder::class);
+    $dog = Dog::query()->where('breed', $breed)->sole();
+    $buyer = User::factory()->create(['coins' => 600, 'pet_slots' => 2]);
+    $existingPet = Pet::factory()->for($buyer)->for($dog)->create();
+
+    $kennel = $this->actingAs($buyer)->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
+        ->component('Kennel')
+        ->where('canClaimStarterPet', false)
+        ->where('freeSlots', 1)
+        ->where('price', 500)
+        ->where('breeds', fn ($breeds): bool => collect($breeds)->contains('id', $dog->id))
+    );
+    $token = $kennel->inertiaProps('adoptionToken');
+    $response = $this->post(route('kennel.purchase'), [
+        'dog_id' => $dog->id,
+        'age_months' => $ageMonths,
+        'name' => 'Luna',
+        'expected_price' => $kennel->inertiaProps('price'),
+        'adoption_token' => $token,
+    ])->assertSessionHasNoErrors();
+
+    $pet = $buyer->pets()->whereKeyNot($existingPet->id)->sole();
+    $response->assertRedirect(route('dashboard', ['pet' => $pet->id]));
+    expect($pet->dog_id)->toBe($dog->id)
+        ->and($pet->name)->toBe('Luna')
+        ->and($pet->generation)->toBe(1)
+        ->and($pet->coat_color)->toBeIn(array_keys($dog->coat_colors))
+        ->and($pet->coat_color)->not->toBe($rareCoat)
+        ->and($pet->born_at->equalTo(now()->subDays($ageMonths)))->toBeTrue()
+        ->and($pet->state_updated_at->equalTo(now()))->toBeTrue()
+        ->and($pet->size)->toBe($dog->size)
+        ->and($pet->food_per_day)->toBe($dog->food_per_day)
+        ->and($pet->water_per_day)->toBe($dog->water_per_day)
+        ->and($pet->health)->toBe((float) $dog->health_max)
+        ->and($pet->satiety)->toBe((float) $dog->satiety_max)
+        ->and($pet->hydration)->toBe((float) $dog->hydration_max);
+    expect($buyer->fresh()->coins)->toBe(100);
+
+    $receipt = KennelPurchase::query()->sole();
+    $this->assertDatabaseHas('kennel_purchases', [
+        'id' => $receipt->id, 'user_id' => $buyer->id, 'dog_id' => $dog->id, 'pet_id' => $pet->id,
+        'pet_name' => 'Luna', 'token' => $token, 'price_paid' => 500, 'age_months' => $ageMonths,
+    ]);
+    $this->assertDatabaseHas('currency_transactions', [
+        'id' => $receipt->currency_transaction_id, 'user_id' => $buyer->id,
+        'amount' => -500, 'currency' => 'coins', 'reason' => 'kennel_purchase',
+    ]);
+})->with('kennel starter breeds');
+
+test('a breed with only its breeding exclusive coat cannot be purchased', function () {
+    $this->seed(DogSeeder::class);
+    $dog = Dog::query()->where('breed', 'border_collie')->sole();
+    $dog->update(['coat_colors' => ['blue_merle' => $dog->coat_colors['blue_merle']]]);
+    $buyer = User::factory()->create(['locale' => 'en', 'coins' => 600, 'pet_slots' => 2]);
+    Pet::factory()->for($buyer)->create();
+
+    $kennel = $this->actingAs($buyer)->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('canClaimStarterPet', false)
+        ->where('breeds', fn ($breeds): bool => ! collect($breeds)->contains('id', $dog->id))
+    );
+    $this->from(route('kennel.index'))->post(route('kennel.purchase'), [
+        'dog_id' => $dog->id,
+        'age_months' => 3,
+        'name' => 'Luna',
+        'expected_price' => $kennel->inertiaProps('price'),
+        'adoption_token' => $kennel->inertiaProps('adoptionToken'),
+    ])->assertRedirect(route('kennel.index'))->assertSessionHasErrors([
+        'dog_id' => 'This breed is currently unavailable. Please choose another.',
+    ]);
+
+    expect($buyer->fresh()->coins)->toBe(600);
+    $this->assertDatabaseCount('pets', 1);
+    $this->assertDatabaseCount('currency_transactions', 0);
+    $this->assertDatabaseCount('kennel_purchases', 0);
 });
 
 test('additional dogs cost 500 coins once per purchase and belong to the buyer', function () {

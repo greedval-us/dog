@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { LoaderCircle, Package } from '@lucide/vue';
+import { House, LoaderCircle, Package } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import CategoryTabs from '@/components/CategoryTabs.vue';
@@ -22,6 +22,7 @@ import {
 import { useI18n } from '@/composables/useI18n';
 import { index, store } from '@/routes/shop';
 import { index as inventory } from '@/routes/inventory';
+import { index as kennel } from '@/routes/kennel';
 import type { ShopCategory, ShopOffer } from '@/types/shop';
 
 const props = defineProps<{
@@ -137,13 +138,22 @@ function buy() {
                     "
                 />
             </div>
-            <Link :href="inventory()" class="shop-inventory-count"
-                ><Package :size="20" aria-hidden="true" />{{
-                    t('Items in inventory: {count}', {
-                        count: number(inventoryCount),
-                    })
-                }}</Link
-            >
+            <div class="shop-heading-actions">
+                <Button as-child variant="secondary">
+                    <Link :href="kennel()">
+                        <House :size="18" aria-hidden="true" />
+                        {{ t('Buy a dog') }}
+                    </Link>
+                </Button>
+                <Link :href="inventory()" class="shop-inventory-count">
+                    <Package :size="20" aria-hidden="true" />
+                    {{
+                        t('Items in inventory: {count}', {
+                            count: number(inventoryCount),
+                        })
+                    }}
+                </Link>
+            </div>
         </div>
 
         <CategoryTabs

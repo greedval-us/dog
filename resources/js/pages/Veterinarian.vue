@@ -239,7 +239,7 @@ function date(value: string) {
                     <p v-if="service.code === 'checkup'">
                         {{
                             t(
-                                'Once every {days} days. Restores up to {health} health points.',
+                                'Once every {days} days. Restores up to {health}% of maximum health.',
                                 {
                                     days: clinic.checkupDays,
                                     health: clinic.checkupHealth,

@@ -3,6 +3,8 @@ import { ArrowRight, Check, Coins } from '@lucide/vue';
 import { computed, useId } from 'vue';
 import ItemArtwork from '@/components/ItemArtwork.vue';
 import { useI18n } from '@/composables/useI18n';
+import { stateLabels } from '@/lib/petLabels';
+import type { DogState } from '@/types/pet';
 import type { ShopOffer } from '@/types/shop';
 
 const props = defineProps<{
@@ -17,6 +19,12 @@ const availabilityId = computed(() => {
     if (props.offer.soldOut || props.offer.stock === 0) return id + '-sold-out';
     return props.offer.stock !== null ? id + '-stock' : null;
 });
+const bonuses = computed(() =>
+    Object.entries(props.offer.bonuses).map(([state, value]) => ({
+        state,
+        text: `${t(stateLabels[state as DogState] ?? state)} +${number(value)} ${t('p.p.')}`,
+    })),
+);
 
 function select(event: MouseEvent) {
     emit('select', event.currentTarget as HTMLButtonElement);
@@ -31,7 +39,13 @@ function select(event: MouseEvent) {
         :aria-pressed="selected"
         :aria-label="t('View {name}', { name: offer.name })"
         :aria-describedby="
-            [id + '-price', availabilityId].filter(Boolean).join(' ')
+            [
+                id + '-price',
+                availabilityId,
+                bonuses.length ? id + '-bonuses' : null,
+            ]
+                .filter(Boolean)
+                .join(' ')
         "
         :disabled="disabled"
         @click="select"
@@ -66,6 +80,15 @@ function select(event: MouseEvent) {
                 }}</span>
                 <span>{{
                     t('Uses: {count}', { count: number(offer.usageLimit) })
+                }}</span>
+            </span>
+            <span
+                v-if="bonuses.length"
+                :id="id + '-bonuses'"
+                class="shop-item-uses shop-item-bonuses"
+            >
+                <span v-for="bonus in bonuses" :key="bonus.state">{{
+                    bonus.text
                 }}</span>
             </span>
             <span

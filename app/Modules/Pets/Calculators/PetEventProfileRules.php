@@ -3,7 +3,7 @@
 namespace App\Modules\Pets\Calculators;
 
 /**
- * @phpstan-type BreedProfile array{recognized_rkf:bool,recognized_fci:bool,fci_group:int|null,working_breed:bool,club_system:string,height_ranges:array{male:array{float,float},female:array{float,float}}}
+ * @phpstan-type BreedProfile array{recognized_rkf:bool,recognized_fci:bool,fci_group:int|null,working_breed:bool,club_system:string,height_ranges:array{male:array{float,float},female:array{float,float}},race_category?:string}
  * @phpstan-type Snapshot array{height_cm:float,recognized_rkf:bool,recognized_fci:bool,fci_group:int|null,working_breed:bool,club_system:string,registered:bool,pedigree_verified:bool,working_certificate_verified:bool,race_category:string}
  */
 final readonly class PetEventProfileRules
@@ -20,6 +20,7 @@ final readonly class PetEventProfileRules
             'small' => [18.0, 39.0], 'large' => [43.0, 75.0], default => [35.0, 55.0],
         };
         $ranges = is_array($metadata['height_ranges'] ?? null) ? $metadata['height_ranges'] : [];
+        $raceCategory = $metadata['race_category'] ?? null;
 
         return [
             'recognized_rkf' => (bool) ($metadata['recognized_rkf'] ?? false),
@@ -31,6 +32,7 @@ final readonly class PetEventProfileRules
                 'male' => $this->heightRange($ranges['male'] ?? null, $fallback),
                 'female' => $this->heightRange($ranges['female'] ?? null, $fallback),
             ],
+            ...(in_array($raceCategory, ['1', '2-RUS'], true) ? ['race_category' => $raceCategory] : []),
         ];
     }
 
@@ -47,6 +49,7 @@ final readonly class PetEventProfileRules
         $height = ($minimum + (int) (hexdec(substr(hash('sha256', $identity), 0, 8)) % ($maximum - $minimum + 1))) / 10;
         $recognized = (bool) ($existing['recognized_rkf'] ?? $breed['recognized_rkf']);
         $registered = (bool) ($existing['registered'] ?? ($purebred && $recognized));
+        $raceCategory = $existing['race_category'] ?? null;
 
         return [
             'height_cm' => isset($existing['height_cm']) && is_numeric($existing['height_cm']) ? (float) $existing['height_cm'] : $height,
@@ -58,7 +61,9 @@ final readonly class PetEventProfileRules
             'registered' => $registered,
             'pedigree_verified' => (bool) ($existing['pedigree_verified'] ?? false),
             'working_certificate_verified' => (bool) ($existing['working_certificate_verified'] ?? false),
-            'race_category' => in_array($existing['race_category'] ?? null, ['1', '2-RUS', '3', '4'], true) ? $existing['race_category'] : ($purebred && $recognized && $registered ? '3' : '4'),
+            'race_category' => in_array($raceCategory, ['1', '2-RUS', '3', '4'], true)
+                ? $raceCategory
+                : ($purebred && $recognized && $registered ? ($breed['race_category'] ?? '3') : '4'),
         ];
     }
 

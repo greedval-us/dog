@@ -16,17 +16,25 @@ class BreedingCatalogueSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
-            $rareColors = [
-                'german_shepherd' => ['liver', ['ru' => 'Печёночный', 'en' => 'Liver']],
-                'pit_bull' => ['blue', ['ru' => 'Голубой', 'en' => 'Blue']],
-                'dachshund' => ['cream', ['ru' => 'Кремовый', 'en' => 'Cream']],
+            $breedingOnlyColors = [
+                'german_shepherd' => ['liver' => ['ru' => 'Печёночный', 'en' => 'Liver']],
+                'pit_bull' => ['blue' => ['ru' => 'Голубой', 'en' => 'Blue']],
+                'dachshund' => ['cream' => ['ru' => 'Кремовый', 'en' => 'Cream']],
             ];
+            $breeds = array_keys(config('doglive.breeding_rare_colors', []));
 
-            foreach (Dog::query()->whereIn('breed', array_keys($rareColors))->get() as $dog) {
-                [$rareColor, $rareNames] = $rareColors[$dog->breed];
-                $colors = $dog->coat_colors;
-                $colors[$rareColor] ??= $rareNames;
-                $dog->update(['coat_colors' => $colors]);
+            foreach (Dog::query()->whereIn('breed', $breeds)->get() as $dog) {
+                $rareColor = $dog->rareCoatColors()[0] ?? null;
+                $colors = $dog->coat_colors + ($breedingOnlyColors[$dog->breed] ?? []);
+
+                if ($rareColor === null || ! isset($colors[$rareColor])) {
+                    continue;
+                }
+
+                if ($colors !== $dog->coat_colors) {
+                    $dog->update(['coat_colors' => $colors]);
+                }
+
                 $this->seedCoatRules($dog, $rareColor);
                 $this->seedPartners($dog, $rareColor);
             }

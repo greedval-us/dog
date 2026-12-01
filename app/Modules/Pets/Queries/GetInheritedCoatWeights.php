@@ -12,6 +12,16 @@ final class GetInheritedCoatWeights
         'german_shepherd' => ['black' => 'dark', 'black_tan' => 'dark', 'sable' => 'dark', 'liver' => 'medium'],
         'pit_bull' => ['black' => 'dark', 'brindle' => 'dark', 'fawn' => 'light', 'blue' => 'medium'],
         'dachshund' => ['black_tan' => 'dark', 'chocolate_tan' => 'dark', 'red' => 'medium', 'cream' => 'light'],
+        'border_collie' => ['black_white' => 'dark', 'red_white' => 'medium', 'blue_merle' => 'medium'],
+        'labrador_retriever' => ['yellow' => 'light', 'black' => 'dark', 'chocolate' => 'dark'],
+        'siberian_husky' => ['gray_white' => 'medium', 'black_white' => 'dark', 'red_white' => 'medium'],
+        'beagle' => ['tricolor' => 'dark', 'lemon_white' => 'light', 'red_white' => 'medium'],
+        'pembroke_welsh_corgi' => ['red_white' => 'medium', 'tricolor' => 'dark', 'sable_white' => 'medium'],
+        'miniature_schnauzer' => ['salt_pepper' => 'medium', 'black' => 'dark', 'black_silver' => 'dark'],
+        'whippet' => ['fawn' => 'light', 'brindle' => 'medium', 'blue' => 'medium'],
+        'rottweiler' => ['black_tan' => 'dark', 'black_rust' => 'dark', 'black_mahogany' => 'dark'],
+        'shiba_inu' => ['red' => 'medium', 'black_tan' => 'dark', 'sesame' => 'medium'],
+        'newfoundland' => ['black' => 'dark', 'brown' => 'dark', 'white_black' => 'light'],
     ];
 
     /** @return array<string, int> */

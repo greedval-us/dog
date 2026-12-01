@@ -76,12 +76,18 @@ class Dog extends Model
 
     public function illustration(): ?string
     {
-        return in_array($this->breed, config('doglive.illustrated_breeds'), true) ? $this->breed : null;
+        return array_key_exists($this->breed, config('doglive.illustrated_breeds')) ? $this->breed : null;
+    }
+
+    /** @return list<string> */
+    public function rareCoatColors(): array
+    {
+        return config('doglive.breeding_rare_colors')[$this->breed] ?? [];
     }
 
     public function canBeAdopted(): bool
     {
-        return $this->is_starter && $this->coat_colors !== [];
+        return $this->is_starter && array_diff(array_keys($this->coat_colors), $this->rareCoatColors()) !== [];
     }
 
     /** @param Builder<Dog> $query */

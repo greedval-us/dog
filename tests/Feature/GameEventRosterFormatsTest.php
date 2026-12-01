@@ -98,6 +98,37 @@ test('a fully displaced legacy exhibition restores related dogs when players can
         ->and($show->entries()->where('is_npc', false)->where('status', 'registered')->count())->toBe(2);
 });
 
+test('registered huskies share canicross category one with virtual huskies', function () {
+    $this->freezeSecond();
+    $breed = Dog::factory()->create(['breed' => 'siberian_husky', 'size' => 'medium']);
+    $player = User::factory()->create(['coins' => 500]);
+    $pet = Pet::factory()->for($breed)->for($player)->create();
+    $gear = [];
+    foreach (['body', 'line', 'handler'] as $slot) {
+        $gear[] = InventoryItem::factory()->for($player)->create(['characteristics' => ['competition' => [
+            'slot' => $slot, 'phase' => 'performance', 'disciplines' => ['canicross'],
+            'sizes' => ['medium'], 'modifiers' => ['stamina' => 0.05],
+            'description' => ['ru' => 'Удобная посадка', 'en' => 'Comfortable fit'],
+        ]]])->id;
+    }
+    $event = scheduledRosterFormat('canicross', 'canicross', ['start', 'course', 'finish']);
+    $plan = ['sport_class' => 'canicross_open', 'handler_category' => 'open', 'stages' => array_fill(0, 3, 'balanced')];
+    openEventRoster($event);
+
+    $entry = app(RegisterGameEvent::class)->handle($player, $event->id, $pet->id, $plan, $gear, 25, (string) Str::uuid());
+    app(GameEventProcessor::class)->processDue($event->closes_at, limit: 1);
+
+    expect($pet->fresh()->event_profile['race_category'])->toBe('1');
+    expect($entry->fresh()->division)->toBe('canicross_open:1:open');
+    expect($entry->fresh()->snapshot['profile']['race_category'])->toBe('1');
+    $virtual = $event->entries()->where('is_npc', true)->get();
+    expect($virtual)->not->toBeEmpty();
+    foreach ($virtual as $runner) {
+        expect($runner->division)->toBe('canicross_open:1:open');
+        expect($runner->snapshot['profile']['race_category'])->toBe('1');
+    }
+});
+
 test('virtual canicross runners use a size-appropriate performance kit without wearing out player items', function (string $size, string $harness, float $stamina) {
     $this->freezeSecond();
     Dog::factory()->create(['size' => $size]);

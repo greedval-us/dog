@@ -109,6 +109,7 @@ const summaries = computed(() =>
                 v-for="group in awardGroups"
                 :key="group.kind"
                 :label="group.label"
+                :pet-id="petId"
                 :titles="group.entries"
             />
             <div
@@ -189,7 +190,18 @@ const summaries = computed(() =>
                             })
                         }}</span>
                         <Button as-child variant="secondary" size="sm"
-                            ><Link :href="show(result.eventId)"
+                            ><Link
+                                :href="
+                                    show(result.eventId, {
+                                        query: {
+                                            pet:
+                                                result.discipline ===
+                                                'conformation'
+                                                    ? petId
+                                                    : undefined,
+                                        },
+                                    })
+                                "
                                 >{{ t('View result')
                                 }}<ArrowRight
                                     :size="15"

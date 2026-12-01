@@ -88,7 +88,7 @@ final class PurchaseKennelPet
                 name: $name,
                 coatColors: array_keys($dog->coat_colors),
                 breedPotentials: $dog->only(array_map(fn (PetStat $stat): string => $stat->potentialColumn(), PetStat::cases())),
-                excludedCoatColors: config('doglive.breeding_rare_colors', []),
+                excludedCoatColors: $dog->rareCoatColors(),
             ));
             $pet->user()->associate($owner);
             $pet->born_at = now()->subDays($data->ageMonths);

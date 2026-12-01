@@ -11,7 +11,7 @@ class GameAssetSeeder extends Seeder
 {
     public function run(): void
     {
-        $originalCoats = ['german_shepherd' => 'black_tan', 'pit_bull' => 'fawn', 'dachshund' => 'red'];
+        $originalCoats = config('doglive.illustrated_breeds');
         $dogs = Dog::query()->whereIn('breed', array_keys($originalCoats))->get();
 
         foreach ($dogs as $dog) {

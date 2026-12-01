@@ -35,3 +35,16 @@ test('unknown or missing assets cannot expose private storage files', function (
     ['german_shepherd', 'secret'],
     ['..', 'portrait'],
 ]);
+
+test('new breeds expose their optimized portrait and icon through the authenticated route', function () {
+    Storage::forgetDisk('local');
+    $this->actingAs(User::factory()->create());
+
+    foreach (['border_collie', 'newfoundland'] as $breed) {
+        foreach (['portrait', 'icon'] as $variant) {
+            $this->get(route('breeds.image', compact('breed', 'variant')))
+                ->assertOk()
+                ->assertHeader('Content-Type', 'image/webp');
+        }
+    }
+});

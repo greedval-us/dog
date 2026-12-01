@@ -214,13 +214,103 @@ test('catalogue seeding fills each category and preserves existing changes on re
 
     $this->seed(ShopItemSeeder::class);
 
-    $this->assertDatabaseCount('items', 21);
-    $this->assertDatabaseCount('shop_offers', 21);
+    $this->assertDatabaseCount('items', 30);
+    $this->assertDatabaseCount('shop_offers', 30);
     expect(ShopOffer::query()->where('currency', '!=', 'coins')->exists())->toBeFalse();
-    expect(ItemCategory::query()->withCount('items')->get()->pluck('items_count')->all())->toBe(array_fill(0, 7, 3));
+    expect(ItemCategory::query()->withCount('items')->orderBy('sort_order')->get()->pluck('items_count', 'code')->all())->toBe([
+        'food' => 5, 'sports' => 4, 'clothing' => 4, 'collars' => 4, 'leashes' => 4, 'care' => 4, 'toys' => 5,
+    ]);
     $this->assertDatabaseHas('shop_offers', ['id' => $offer->id, 'price' => 123, 'stock' => 2, 'is_active' => false]);
     $this->assertDatabaseHas('items', ['id' => $offer->item_id, 'quality' => 9]);
 });
+
+test('rebalancing updates the default offers while keeping custom prices and completed purchases', function () {
+    $this->seed(ShopItemSeeder::class);
+    $prices = [
+        'training_cones' => [90, 60],
+        'agility_bar' => [150, 110],
+        'agility_tunnel' => [120, 165],
+        'leather_collar' => [100, 150],
+        'retractable_leash' => [120, 150],
+        'gentle_shampoo' => [70, 50],
+        'snuffle_mat' => [70, 90],
+    ];
+    $offers = ShopOffer::query()->with('item:id,code')
+        ->whereHas('item', fn ($query) => $query->whereIn('code', array_keys($prices)))
+        ->get()->keyBy('item.code');
+    foreach ($prices as $code => [$previousPrice, $price]) {
+        expect($offers[$code]->price)->toBe($price, $code);
+        $offers[$code]->update(['price' => $previousPrice]);
+    }
+
+    $cones = $offers['training_cones'];
+    $cones->update(['stock' => 3]);
+    $custom = ShopOffer::factory()->for($cones->item)->create(['price' => 77, 'stock' => 4]);
+    $player = User::factory()->create(['coins' => 300, 'locale' => 'en']);
+    $paid = shopPurchasePayload($cones);
+    $outdated = shopPurchasePayload($cones);
+    $this->actingAs($player)->from(route('shop.index'))->post(route('shop.store'), $paid)
+        ->assertSessionHasNoErrors();
+
+    $migration = require database_path('migrations/2026_12_01_183532_rebalance_everyday_shop_prices.php');
+    $migration->up();
+    $migration->up();
+
+    foreach ($prices as $code => [, $price]) {
+        expect($offers[$code]->fresh()->price)->toBe($price, $code);
+    }
+    $this->assertDatabaseHas('shop_offers', ['id' => $custom->id, 'price' => 77, 'stock' => 4]);
+    $this->assertDatabaseHas('shop_offers', ['id' => $cones->id, 'price' => 60, 'stock' => 2]);
+    $this->post(route('shop.store'), $paid)->assertSessionHasNoErrors();
+    $this->post(route('shop.store'), $outdated)
+        ->assertSessionHasErrors(['purchase' => 'The offer has changed. Refresh the shop before purchasing.']);
+    $this->assertDatabaseHas('item_purchases', ['user_id' => $player->id, 'price_paid' => 90]);
+    $this->assertDatabaseHas('inventory_items', ['user_id' => $player->id, 'item_id' => $cones->item_id, 'remaining_uses' => 20]);
+    $this->assertDatabaseHas('users', ['id' => $player->id, 'coins' => 210]);
+    $this->assertDatabaseCount('item_purchases', 1);
+    $this->assertDatabaseCount('currency_transactions', 1);
+});
+
+test('new shop items expose their purpose and keep their benefits after purchase', function (string $code, string $category, int $price, int $uses, array $bonuses, string $effect) {
+    $this->seed(ShopItemSeeder::class);
+    $item = Item::query()->where('code', $code)->sole();
+    $offer = $item->offers()->sole();
+    $player = User::factory()->create(['coins' => 150, 'locale' => 'ru']);
+    $shop = route('shop.index', ['category' => $item->item_category_id]);
+
+    $response = $this->actingAs($player)->get($shop)->assertOk();
+    $displayed = collect($response->inertiaProps('offers'))->sole('id', $offer->id);
+    expect($displayed['categoryCode'])->toBe($category)
+        ->and($displayed['name'])->toBe($item->name['ru'])
+        ->and($displayed['imageUrl'])->toBe(asset('images/items/'.$code.'.webp'))
+        ->and($displayed['price'])->toBe($price)
+        ->and($displayed['usageLimit'])->toBe($uses)
+        ->and($displayed['bonuses'])->toMatchArray($bonuses)
+        ->and(array_column($displayed['grantedEffects'], 'code'))->toContain($effect);
+    expect($item->name['en'])->not->toBeEmpty();
+
+    $this->from($shop)->post(route('shop.store'), shopPurchasePayload($offer))
+        ->assertRedirect($shop)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('users', ['id' => $player->id, 'coins' => 150 - $price]);
+    $this->getJson(route('care-items', ['category' => $category]))
+        ->assertOk()
+        ->assertJsonPath('items.0.name', $item->name['ru'])
+        ->assertJsonPath('items.0.imageUrl', $displayed['imageUrl'])
+        ->assertJsonPath('items.0.remainingUses', $uses);
+    $owned = $player->inventoryItems()->sole();
+    expect($owned->bonuses)->toMatchArray($bonuses)
+        ->and(array_column(array_column($owned->effect_rules, 'effect'), 'code'))->toContain($effect);
+})->with([
+    'chicken stew' => ['chicken_stew', 'food', 54, 7, ['hydration' => 14], 'balanced_fuel'],
+    'pumpkin bites' => ['pumpkin_bites', 'food', 49, 9, ['satiety' => 4, 'bond' => 4], 'food_motivation'],
+    'balance cushion' => ['balance_cushion', 'sports', 84, 18, ['energy' => 3, 'bond' => 5], 'muscle_memory'],
+    'cooling vest' => ['cooling_vest', 'clothing', 92, 22, ['hydration' => 7], 'easy_movement'],
+    'reflective collar' => ['reflective_collar', 'collars', 69, 24, ['mood' => 4, 'bond' => 3], 'familiar_scent'],
+    'two-handle leash' => ['two_handle_leash', 'leashes', 78, 24, ['bond' => 5], 'steady_rhythm'],
+    'paw wipes' => ['paw_wipes', 'care', 48, 7, ['cleanliness' => 13], 'silky_coat'],
+    'flying disc' => ['flying_disc', 'toys', 66, 20, ['mood' => 6], 'coordination'],
+    'slider puzzle' => ['slider_puzzle', 'toys', 79, 28, ['mood' => 2, 'bond' => 6], 'mental_map'],
+]);
 
 test('gem offers are hidden and cannot be purchased by spoofing their currency', function () {
     $player = User::factory()->create(['coins' => 100, 'gems' => 100]);
