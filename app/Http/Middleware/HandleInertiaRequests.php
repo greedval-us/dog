@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\QuestGuide;
 use App\Models\User;
-use App\Modules\Onboarding\QuestGuide;
 use App\Modules\Players\Queries\GetUnreadSystemNotificationCount;
 use Illuminate\Http\Request;
 use Inertia\Inertia;

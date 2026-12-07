@@ -1,10 +1,12 @@
 <?php
 
-namespace App\Modules\Onboarding;
+namespace App\Http;
 
 use App\Models\GameEvent;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Onboarding\QuestCatalog;
+use App\Modules\Onboarding\QuestJournal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Lang;
 

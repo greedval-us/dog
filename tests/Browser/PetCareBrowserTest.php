@@ -40,7 +40,8 @@ test('a new player can buy starter supplies, care for the dog and earn the daily
         ->click('[data-test="register-user-button"]')
         ->assertSeeIn('.topbar-greeting strong', $username)
         ->assertPresent('.wallet [title="Coins: 300"]')
-        ->click('Visit the kennel')
+        ->click('role=link[name="Visit the kennel"]')
+        ->assertPathIs('/kennel')
         ->click('.breed-choice:has(input[aria-label="German Shepherd"])')
         ->fill('#pet-name', 'Sunny')
         ->press('Take home for free')
@@ -92,7 +93,7 @@ test('a new player can buy starter supplies, care for the dog and earn the daily
         ->press('Start · 5 sec');
     $meal = $completeActivity('meal', 'A portion of food');
 
-    $page->click('[role="tab"]:text-is("Development")')
+    $page->click('role=tab[name="Development"]')
         ->click('#pet-training button:has-text("Precision exercises")')
         ->assertSeeIn('.pet-care-item-value', 'Training cones')
         ->press('Start · 5 sec');
@@ -100,7 +101,7 @@ test('a new player can buy starter supplies, care for the dog and earn the daily
     $training = $completeActivity('training:'.$precision->id, 'Precision exercises');
 
     $page->refresh()
-        ->click('[role="tab"]:text-is("History")')
+        ->click('role=tab[name="History"]')
         ->assertPresent('.pet-history-entry:has(.pet-history-stage.is-completed):has-text("Precision exercises")')
         ->click('.doglive-sidebar a[aria-label="Player card"]')
         ->assertSeeIn('.player-work-job', 'Shelter helper')

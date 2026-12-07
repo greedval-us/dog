@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\QuestGuide;
 use App\Models\User;
-use App\Modules\Onboarding\QuestGuide;
 use App\Modules\Onboarding\QuestJournal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;

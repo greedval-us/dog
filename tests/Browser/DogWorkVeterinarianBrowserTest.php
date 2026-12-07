@@ -114,7 +114,7 @@ test('each breed can earn a work reward and receive a checkup with both results 
         'balance_after' => 540,
     ]);
 
-    $historyTab = '[role="tab"]:text-is("History")';
+    $historyTab = 'role=tab[name="History"]';
     $completedWork = '.pet-history-entry:has(.pet-history-stage.is-completed):has-text("Lost items in the park")';
     $completedCheckup = '.pet-history-entry:has(h3:text-is("Veterinary checkup"))';
     $page->navigate($dashboard)
