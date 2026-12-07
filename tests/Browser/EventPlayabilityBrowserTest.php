@@ -243,7 +243,7 @@ test('a new breed can enter a show and agility and open both completed protocols
     $sportResult = '.pet-career-result-list li:has(h4:text-is("Agility"))';
     $page->navigate($dashboard)
         ->assertSeeIn('.pet-hero h1', $pet->name)
-        ->click('.pet-tab:text-is("Titles")')
+        ->click('role=tab[name="Titles"]')
         ->assertSee('Event results')
         ->assertSeeIn($showResult, $breed->localizedName('en'))
         ->assertSeeIn($showResult, $pet->name)
@@ -257,7 +257,7 @@ test('a new breed can enter a show and agility and open both completed protocols
         ->assertSeeIn('.event-replay', 'Performance replay — '.$pet->name)
         ->assertNoJavaScriptErrors();
     $page->navigate($dashboard)
-        ->click('.pet-tab:text-is("Titles")')
+        ->click('role=tab[name="Titles"]')
         ->click($sportResult.' a')
         ->assertSeeIn('.event-own-result-heading', $pet->name)
         ->assertPathIs($agilityPath)

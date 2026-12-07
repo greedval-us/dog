@@ -38,7 +38,8 @@ test('daily work supports a new player and their dog through the first week', fu
         ->fill('#password_confirmation', 'DogLive-FirstWeek-91!')
         ->click('[data-test="register-user-button"]')
         ->assertPresent('.wallet [title="Coins: 300"]')
-        ->click('Visit the kennel')
+        ->click('role=link[name="Visit the kennel"]')
+        ->assertPathIs('/kennel')
         ->click('.breed-choice:has(input[aria-label="German Shepherd"])')
         ->fill('#pet-name', 'Sunny')
         ->press('Take home for free')
@@ -128,7 +129,7 @@ test('daily work supports a new player and their dog through the first week', fu
         $replenish('Satiety', 70, 'meal');
         $replenish('Hydration', 70, 'water');
         $care('Walk', 'walk', 15);
-        $page->click('[role="tab"]:text-is("Development")')
+        $page->click('role=tab[name="Development"]')
             ->click('#pet-training button:has-text("Precision exercises")')
             ->press('Start · 5 sec');
         $finish('training:'.$precision->id);
