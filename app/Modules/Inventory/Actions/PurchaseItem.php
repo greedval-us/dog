@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Inventory\DTO\PurchaseItemData;
 use App\Modules\Inventory\Exceptions\ItemUnavailable;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerProgress;
@@ -22,7 +23,7 @@ use InvalidArgumentException;
 
 final class PurchaseItem
 {
-    public function __construct(private PlayerWallet $wallet, private CompetitionAmmunitionRules $ammunition, private PlayerProgress $progress) {}
+    public function __construct(private PlayerWallet $wallet, private CompetitionAmmunitionRules $ammunition, private PlayerProgress $progress, private QuestJournal $journal) {}
 
     /** One token identifies one purchase of one instance, including after its destruction. */
     public function handle(User $user, PurchaseItemData $data): ItemPurchase
@@ -113,6 +114,10 @@ final class PurchaseItem
             ]);
             if ($this->ammunition->metadata($snapshot['characteristics']) !== null) {
                 $this->progress->refreshAchievements($owner, [AchievementMetric::AmmunitionPurchases], notifyOnUnlock: true);
+            }
+
+            if ($category->code === 'food') {
+                $this->journal->record($owner, 'shop.food');
             }
 
             return $purchase;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useHttp } from '@inertiajs/vue3';
+import { router, useHttp } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
@@ -105,7 +105,24 @@ async function refresh(): Promise<void> {
     thoughts.cancel();
     thoughtsFailed.value = false;
     try {
-        await thoughts.post(store.url(props.pet.id));
+        await thoughts.post(store.url(props.pet.id), {
+            onSuccess: (_, response) => {
+                if (
+                    alive &&
+                    generation === refreshGeneration &&
+                    response.headers['x-doglive-thought-recorded'] === '1'
+                ) {
+                    router.reload({
+                        only: [
+                            'onboarding',
+                            'auth',
+                            'systemNotificationUnreadCount',
+                        ],
+                        headers: backgroundRequestHeaders,
+                    });
+                }
+            },
+        });
     } catch {
         if (alive && generation === refreshGeneration)
             thoughtsFailed.value = true;

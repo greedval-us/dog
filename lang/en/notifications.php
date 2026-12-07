@@ -2,6 +2,10 @@
 
 return [
     'participant' => 'Your dog',
+    'onboarding_chapter' => [
+        'title' => 'Quest chapter completed',
+        'message' => 'You earned :coins coins and the “:badge” badge for completing “:chapter”.',
+    ],
     'achievement' => [
         'title' => 'Achievement unlocked',
         'message' => 'You unlocked the achievement “:name”.',

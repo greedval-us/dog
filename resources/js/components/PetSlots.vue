@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 import { Check, Coins, Gem, LockKeyhole, PawPrint, Plus } from '@lucide/vue';
 import { computed, ref, useId } from 'vue';
@@ -98,6 +99,7 @@ function purchase() {
                 ><strong>{{ number(dogsInCare) }}</strong>
             </span>
         </header>
+        <QuestHintSlot anchors="pet-slots-title" />
         <div
             class="pet-slots-grid"
             tabindex="0"

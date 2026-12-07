@@ -9,6 +9,7 @@ use App\Models\CurrencyTransaction;
 use App\Models\Pet;
 use App\Models\Puppy;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Calculators\GameplayTiming;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Enums\PetSex;
@@ -30,7 +31,7 @@ use Random\Randomizer;
 
 final class StartBreeding
 {
-    public function __construct(private PetLifecycle $lifecycle, private BreedingEligibility $eligibility, private PuppyGenerator $generator, private PlayerWallet $wallet, private Randomizer $randomizer, private GetInheritedCoatWeights $coatWeights, private PetDecayCalculator $states, private PetEventReservation $reservations) {}
+    public function __construct(private PetLifecycle $lifecycle, private BreedingEligibility $eligibility, private PuppyGenerator $generator, private PlayerWallet $wallet, private Randomizer $randomizer, private GetInheritedCoatWeights $coatWeights, private PetDecayCalculator $states, private PetEventReservation $reservations, private QuestJournal $journal) {}
 
     public function handle(User $user, int $petId, string $kind, int $partnerId, int $expectedPrice, string $token): BreedingLitter
     {
@@ -173,6 +174,8 @@ final class StartBreeding
                 $other->breeding_available_at = $own->breeding_available_at;
                 $other->save();
             }
+
+            $this->journal->record($owner, 'breeding.started');
 
             return $litter;
         }, attempts: 3);

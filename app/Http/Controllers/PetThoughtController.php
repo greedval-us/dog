@@ -14,8 +14,8 @@ class PetThoughtController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $pet->user_id === $user->id, 404);
-        $thought->handle($user, $pet->id);
+        $entry = $thought->handle($user, $pet->id);
 
-        return response()->noContent();
+        return response()->noContent(headers: $entry === null ? [] : ['X-DogLive-Thought-Recorded' => '1']);
     }
 }

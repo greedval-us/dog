@@ -13,6 +13,7 @@ use App\Http\Controllers\GameImageController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KennelController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\PetAppearanceController;
 use App\Http\Controllers\PetCareController;
 use App\Http\Controllers\PetHistoryController;
@@ -50,6 +51,13 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::prefix('onboarding')->name('onboarding.')->controller(OnboardingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::patch('hints', 'hints')->name('hints');
+        Route::post('steps/{step}/skip', 'skip')->name('skip');
+        Route::post('steps/{step}/resume', 'resume')->name('resume');
+        Route::post('chapters/{chapter}/select', 'select')->name('select');
+    });
     Route::get('game-events', [GameEventController::class, 'index'])->name('game-events.index');
     Route::get('game-events/{gameEvent}', [GameEventController::class, 'show'])->whereNumber('gameEvent')->name('game-events.show');
     Route::post('game-events/{gameEvent}/register', [GameEventController::class, 'register'])->middleware('throttle:15,1')->name('game-events.register');

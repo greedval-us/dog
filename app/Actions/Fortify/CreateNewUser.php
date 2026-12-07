@@ -5,6 +5,7 @@ namespace App\Actions\Fortify;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -39,6 +40,7 @@ class CreateNewUser implements CreatesNewUsers
             ]);
 
             $user->locale = app()->getLocale();
+            $user->onboarding_journal = QuestJournal::initialState();
             $user->save();
 
             $this->wallet->change($user, 'coins', 300, 'registration:'.$user->id, 'registration_bonus');

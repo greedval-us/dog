@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ChevronDown,
@@ -120,6 +121,7 @@ function date(value: string) {
                     {{ number(clinic.health) }}%
                 </span>
             </div>
+            <QuestHintSlot anchors="vet-dog" />
             <OwnedDogSelector
                 v-if="clinic.dogs.length"
                 id="vet-dog"

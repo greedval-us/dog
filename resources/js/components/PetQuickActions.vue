@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Link } from '@inertiajs/vue3';
 import {
     Clock3,
@@ -157,6 +158,7 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                 /></Link>
             </div>
         </template>
+        <QuestHintSlot :anchors="trainingOnly ? 'pet-training' : 'pet-care'" />
         <div v-if="trainingOnly" class="pet-training-readiness">
             <span>{{ t('To start') }}</span>
             <span

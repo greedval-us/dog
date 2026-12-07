@@ -3,6 +3,7 @@ import { useI18n } from '@/composables/useI18n';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Backpack,
+    BookOpen,
     BriefcaseBusiness,
     House,
     Heart,
@@ -17,6 +18,7 @@ import { computed } from 'vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { dashboard } from '@/routes';
 import { index as kennel } from '@/routes/kennel';
+import { index as journal } from '@/routes/onboarding';
 import { index as dogMarket } from '@/routes/pet-market';
 import { index as shop } from '@/routes/shop';
 import { index as inventory } from '@/routes/inventory';
@@ -31,6 +33,12 @@ const { currentUrl, isCurrentUrl } = useCurrentUrl();
 const page = usePage();
 const items = computed(() => [
     { label: 'My dog', icon: PawPrint, href: dashboard(), settings: false },
+    {
+        label: 'Quest journal',
+        icon: BookOpen,
+        href: journal(),
+        settings: false,
+    },
     { label: 'Kennel', icon: House, href: kennel(), settings: false },
     { label: 'Dog market', icon: PawPrint, href: dogMarket(), settings: false },
     { label: 'Shop', icon: ShoppingBag, href: shop(), settings: false },

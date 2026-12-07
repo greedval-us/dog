@@ -2,7 +2,7 @@
 import { useI18n } from '@/composables/useI18n';
 import { usePage } from '@inertiajs/vue3';
 import { ChevronDown, Coins, Gem, Heart, Menu, X } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, shallowRef, watch } from 'vue';
 import DogLiveBrand from '@/components/DogLiveBrand.vue';
 import DogLiveFooter from '@/components/DogLiveFooter.vue';
 import DogLiveNavigation from '@/components/DogLiveNavigation.vue';
@@ -10,6 +10,8 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import SystemNotifications from '@/components/SystemNotifications.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import PlayerAvatar from '@/components/PlayerAvatar.vue';
+import QuestHint from '@/components/QuestHint.vue';
+import { questHintTarget } from '@/lib/questHint';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import {
@@ -19,6 +21,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 const page = usePage();
+const hintTarget = shallowRef<HTMLElement | null>(null);
+provide(questHintTarget, hintTarget);
+const questHint = computed(() => page.props.onboarding?.hint);
+const dismissedVisit = ref<string | null>(null);
+const visitNote = computed(() => {
+    const note = page.props.onboardingVisit;
+    return page.props.onboarding?.enabled &&
+        note &&
+        note.stepId !== dismissedVisit.value
+        ? note
+        : null;
+});
 const menuOpen = ref(false);
 function closeMenu() {
     menuOpen.value = false;
@@ -155,6 +169,19 @@ const { t, number } = useI18n();
                 />
             </Transition>
             <main id="main-content" class="doglive-content" tabindex="-1">
+                <QuestHint
+                    v-if="visitNote"
+                    :hint="visitNote"
+                    informational
+                    @dismiss="dismissedVisit = visitNote.stepId"
+                />
+                <Teleport
+                    v-else-if="questHint"
+                    :to="hintTarget ?? 'body'"
+                    :disabled="!hintTarget"
+                >
+                    <QuestHint :hint="questHint" />
+                </Teleport>
                 <slot />
             </main>
             <DogLiveFooter />

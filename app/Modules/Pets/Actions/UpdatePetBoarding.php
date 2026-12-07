@@ -3,6 +3,7 @@
 namespace App\Modules\Pets\Actions;
 
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PetLifecycle;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdatePetBoarding
 {
-    public function __construct(private PetLifecycle $lifecycle, private RecordPetOwnerActivity $activity) {}
+    public function __construct(private PetLifecycle $lifecycle, private RecordPetOwnerActivity $activity, private QuestJournal $journal) {}
 
     public function handle(User $user, PetBoardingPlan $plan): void
     {
@@ -28,6 +29,7 @@ final class UpdatePetBoarding
                 $owner->boarding_enabled_at = $plan === PetBoardingPlan::Off ? null : now();
                 $owner->save();
             }
+            $this->journal->record($owner, 'boarding.saved');
         }, attempts: 3);
     }
 }

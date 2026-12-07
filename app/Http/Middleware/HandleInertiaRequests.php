@@ -3,13 +3,15 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Modules\Onboarding\QuestGuide;
 use App\Modules\Players\Queries\GetUnreadSystemNotificationCount;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    public function __construct(private GetUnreadSystemNotificationCount $unreadNotifications) {}
+    public function __construct(private GetUnreadSystemNotificationCount $unreadNotifications, private QuestGuide $guide) {}
 
     /**
      * The root template that's loaded on the first page visit.
@@ -46,10 +48,15 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'locale' => app()->getLocale(),
             'locales' => config('localization.supported'),
+            'onboarding' => Inertia::always(fn (): array => [
+                'hint' => $user instanceof User ? $this->guide->contextualHint($user, $request) : null,
+                'enabled' => $user instanceof User && ($user->onboarding_journal['enabled'] ?? false),
+            ]),
+            'onboardingVisit' => fn () => $request->attributes->get('onboardingVisit'),
             'systemNotificationUnreadCount' => fn (): int => $user instanceof User
                 ? $this->unreadNotifications->handle($user)
                 : 0,
-            'auth' => [
+            'auth' => fn (): array => [
                 'user' => $user instanceof User ? [
                     'id' => $user->id,
                     'name' => $user->name,

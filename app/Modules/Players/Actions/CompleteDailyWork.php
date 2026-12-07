@@ -5,6 +5,7 @@ namespace App\Modules\Players\Actions;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Models\WorkType;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Players\DTO\DailyWorkQuote;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\WorkUnavailable;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 final class CompleteDailyWork
 {
-    public function __construct(private PlayerWallet $wallet) {}
+    public function __construct(private PlayerWallet $wallet, private QuestJournal $journal) {}
 
     public function handle(User $user, int $workTypeId, ?DailyWorkQuote $quote = null): WorkShift
     {
@@ -65,6 +66,8 @@ final class CompleteDailyWork
             if ($gems > 0) {
                 $this->wallet->change($owner, 'gems', $gems, $operation.':gems', 'daily_work_bonus');
             }
+
+            $this->journal->record($owner, 'player.daily-work');
 
             return $shift;
         }, attempts: 3);

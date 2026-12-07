@@ -17,6 +17,7 @@ const request = vi.hoisted(() => ({
     cancel: vi.fn(),
     processing: false,
 }));
+const reload = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', async () => {
     const actual =
         await vi.importActual<typeof import('@inertiajs/vue3')>(
@@ -24,6 +25,7 @@ vi.mock('@inertiajs/vue3', async () => {
         );
     return {
         ...actual,
+        router: { reload },
         useHttp: () => request,
         usePage: () => ({ props: { locale: 'en' } }),
     };
@@ -89,7 +91,10 @@ it('loads history passively after pet updates and generates thoughts on mount an
         period: 7,
     };
     request.get.mockResolvedValue(response);
-    request.post.mockResolvedValue(undefined);
+    request.post.mockImplementation((_url, options) => {
+        options.onSuccess(undefined, { headers: {} });
+        return Promise.resolve();
+    });
     const pet = ref(petFixture());
     const history = ref<{ refresh: () => Promise<void> }>();
     const HistoryLifecycle = Object.assign({}, PetHistory, {
@@ -118,7 +123,11 @@ it('loads history passively after pet updates and generates thoughts on mount an
     cleanup = () => app.unmount();
     await nextTick();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    expect(request.post).toHaveBeenCalledExactlyOnceWith('/pets/7/thoughts');
+    expect(request.post).toHaveBeenCalledExactlyOnceWith(
+        '/pets/7/thoughts',
+        expect.any(Object),
+    );
+    expect(reload).not.toHaveBeenCalled();
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/history?kind=action&period=7',
         undefined,
@@ -131,6 +140,7 @@ it('loads history passively after pet updates and generates thoughts on mount an
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     expect(request.post).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/history?kind=action&period=7',
         {
@@ -140,9 +150,22 @@ it('loads history passively after pet updates and generates thoughts on mount an
 
     request.get.mockClear();
     request.post.mockClear();
+    request.post.mockImplementationOnce((_url, options) => {
+        options.onSuccess(undefined, {
+            headers: { 'x-doglive-thought-recorded': '1' },
+        });
+        return Promise.resolve();
+    });
     await history.value?.refresh();
 
-    expect(request.post).toHaveBeenCalledExactlyOnceWith('/pets/7/thoughts');
+    expect(request.post).toHaveBeenCalledExactlyOnceWith(
+        '/pets/7/thoughts',
+        expect.any(Object),
+    );
+    expect(reload).toHaveBeenCalledExactlyOnceWith({
+        only: ['onboarding', 'auth', 'systemNotificationUnreadCount'],
+        headers: { 'X-DogLive-Background': '1' },
+    });
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/history?kind=action&period=7',
         undefined,

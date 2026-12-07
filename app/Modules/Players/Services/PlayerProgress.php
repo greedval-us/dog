@@ -3,6 +3,7 @@
 namespace App\Modules\Players\Services;
 
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Enums\AchievementMetric;
@@ -16,7 +17,7 @@ use InvalidArgumentException;
 /** Public cross-module operation for completed dog actions and lifetime player progress. */
 final class PlayerProgress
 {
-    public function __construct(private PlayerAchievements $achievements) {}
+    public function __construct(private PlayerAchievements $achievements, private QuestJournal $journal) {}
 
     /** @param list<AchievementMetric>|null $affectedMetrics */
     public function refreshAchievements(User $user, ?array $affectedMetrics = null, bool $notifyOnUnlock = false): void
@@ -89,6 +90,18 @@ final class PlayerProgress
             $completed->forceFill(['experience_awarded' => $experience])->save();
             $receipt->setAttribute('experience_awarded', $experience);
             $this->achievements->synchronize($owner, $onlyAffectedAchievements ? $this->affectedMetrics($fact) : null, notifyOnUnlock: true);
+            $questEvent = match ($code) {
+                'care.attention', 'care.toy' => 'care.play',
+                'care.nap', 'care.sleep' => 'care.rest',
+                'care.wash', 'care.care' => 'care.groom',
+                'veterinary.checkup', 'veterinary.vaccination', 'veterinary.treatment' => 'veterinary.visit',
+                'competition', 'exhibition' => 'event.result',
+                'care.meal', 'care.water', 'care.walk', 'training', 'skill_training', 'work' => $code,
+                default => null,
+            };
+            if ($questEvent !== null) {
+                $this->journal->record($owner, $questEvent);
+            }
 
             return $experience;
         }, attempts: 3);

@@ -9,6 +9,7 @@ use App\Models\PetHistoryEntry;
 use App\Models\PetSaleListing;
 use App\Models\PetSalePurchase;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\PetOwnershipEligibility;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
 
 final class PurchasePetSale
 {
-    public function __construct(private PetLifecycle $lifecycle, private PetOwnershipEligibility $eligibility, private PlayerWallet $wallet, private PetDecayCalculator $decay, private PlayerNotifications $notifications) {}
+    public function __construct(private PetLifecycle $lifecycle, private PetOwnershipEligibility $eligibility, private PlayerWallet $wallet, private PetDecayCalculator $decay, private PlayerNotifications $notifications, private QuestJournal $journal) {}
 
     public function handle(User $user, int $listingId, int $expectedPrice, string $token): PetSalePurchase
     {
@@ -95,6 +96,7 @@ final class PurchasePetSale
                 'occurred_at' => now(),
             ]);
             $this->notifications->petSold($seller, $pet->id, $pet->name, $listing->price);
+            $this->journal->record($buyer, 'dog.acquired');
 
             return $receipt;
         }, attempts: 3);

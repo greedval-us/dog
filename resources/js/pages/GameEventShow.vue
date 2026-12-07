@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import {
     ArrowLeft,
@@ -299,7 +300,9 @@ const groupDescription = computed(() =>
             </details>
         </template>
         <template v-else>
+            <QuestHintSlot anchors="quest-event-entry" />
             <GameEventEntryForm
+                id="quest-event-entry"
                 :event="event"
                 :server-now="serverNow"
                 :dogs="dogs"

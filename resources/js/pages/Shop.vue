@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { House, LoaderCircle, Package } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
@@ -156,7 +157,9 @@ function buy() {
             </div>
         </div>
 
+        <QuestHintSlot anchors="quest-shop" />
         <CategoryTabs
+            id="quest-shop"
             :categories="categories"
             :selected-category="selectedCategory"
             :category-link="categoryLink"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import { CalendarDays, ChevronDown, LoaderCircle } from '@lucide/vue';
 import { useDocumentVisibility } from '@vueuse/core';
@@ -164,7 +165,8 @@ function filter() {
             />
         </div>
 
-        <div class="event-calendar-tools">
+        <QuestHintSlot anchors="quest-event-entry" />
+        <div id="quest-event-entry" class="event-calendar-tools">
             <nav
                 class="calendar-views"
                 :aria-label="t('Event calendar')"

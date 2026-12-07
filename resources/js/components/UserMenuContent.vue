@@ -43,7 +43,7 @@ const { t } = useI18n();
             </Link>
         </DropdownMenuItem>
         <DropdownMenuItem :as-child="true">
-            <Link class="block w-full cursor-pointer" :href="edit()" prefetch>
+            <Link class="block w-full cursor-pointer" :href="edit()">
                 <Settings class="mr-2 h-4 w-4" /> {{ t('Settings') }}
             </Link>
         </DropdownMenuItem>

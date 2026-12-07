@@ -6,6 +6,7 @@ use App\Models\PetHistoryEntry;
 use App\Models\PetHistoryEvent;
 use App\Models\PetThoughtState;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetThoughtRules;
 use App\Modules\Pets\Services\PetLifecycleSynchronization;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 final class RecordPetThought
 {
-    public function __construct(private PetDecayCalculator $decay, private PetThoughtRules $rules, private PetLifecycleSynchronization $lifecycle) {}
+    public function __construct(private PetDecayCalculator $decay, private PetThoughtRules $rules, private PetLifecycleSynchronization $lifecycle, private QuestJournal $journal) {}
 
     public function handle(User $user, int $petId, ?CarbonImmutable $at = null): ?PetHistoryEntry
     {
@@ -71,6 +72,8 @@ final class RecordPetThought
                 PetThoughtState::query()->updateOrCreate(['pet_id' => $pet->id, 'pet_history_event_id' => $event->id], [
                     'pet_history_phrase_id' => $phrase->id, 'last_occurred_at' => $at,
                 ]);
+
+                $this->journal->record($owner, 'thought.recorded');
 
                 return $entry;
             }

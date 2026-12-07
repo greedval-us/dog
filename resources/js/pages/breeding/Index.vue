@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { Coins, Heart, LockKeyhole } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -193,7 +194,9 @@ function listingPageLink(cursor: string): string {
             ><template #icon><LockKeyhole aria-hidden="true" /></template
         ></EmptyState>
         <template v-else>
+            <QuestHintSlot anchors="quest-breeding" />
             <BreedingDogSelection
+                id="quest-breeding"
                 :dogs="dogs"
                 :selected-pet-id="selection.petId"
                 :selected-dog="selectedDog"

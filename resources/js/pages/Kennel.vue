@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import {
     ArrowRight,
@@ -134,7 +135,9 @@ function submit() {
             @submit.prevent="submit"
             :aria-busy="form.processing"
         >
+            <QuestHintSlot anchors="kennel-breeds" />
             <fieldset
+                id="kennel-breeds"
                 class="breed-picker"
                 :disabled="form.processing"
                 :aria-describedby="

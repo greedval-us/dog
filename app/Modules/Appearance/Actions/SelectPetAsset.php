@@ -6,12 +6,13 @@ use App\Models\GameAsset;
 use App\Models\User;
 use App\Modules\Appearance\Exceptions\AppearanceUnavailable;
 use App\Modules\Appearance\Services\AssetAvailability;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Services\PetLifecycle;
 use Illuminate\Support\Facades\DB;
 
 final class SelectPetAsset
 {
-    public function __construct(private AssetAvailability $availability, private PetLifecycle $lifecycle) {}
+    public function __construct(private AssetAvailability $availability, private PetLifecycle $lifecycle, private QuestJournal $journal) {}
 
     public function handle(User $user, int $petId, int $assetId): void
     {
@@ -34,6 +35,7 @@ final class SelectPetAsset
 
             $pet->setAttribute($asset->kind->petColumn(), $asset->id);
             $pet->save();
+            $this->journal->record($owner, 'appearance.applied');
         }, 3);
     }
 }

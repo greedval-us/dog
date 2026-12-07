@@ -18,6 +18,7 @@ use Illuminate\Notifications\Notifiable;
 
 /**
  * @phpstan-import-type BoardingPeriod from \App\Modules\Pets\Calculators\PetBoardingRules
+ * @phpstan-import-type JournalState from \App\Modules\Onboarding\QuestJournal
  *
  * @property int $id
  * @property string $name
@@ -46,6 +47,7 @@ use Illuminate\Notifications\Notifiable;
  * @property CarbonImmutable|null $boarding_enabled_at
  * @property list<BoardingPeriod>|null $boarding_absences
  * @property CarbonImmutable|null $tutorial_completed_at
+ * @property JournalState|null $onboarding_journal
  * @property CarbonImmutable|null $starter_pet_claimed_at
  * @property string $email
  * @property CarbonImmutable|null $email_verified_at
@@ -58,7 +60,7 @@ use Illuminate\Notifications\Notifiable;
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['name', 'username', 'email', 'password', 'bio'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'avatar_path'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'avatar_path', 'onboarding_journal'])]
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
@@ -145,6 +147,7 @@ class User extends Authenticatable implements HasLocalePreference
             'boarding_enabled_at' => 'immutable_datetime',
             'boarding_absences' => 'array',
             'tutorial_completed_at' => 'datetime',
+            'onboarding_journal' => 'array',
             'starter_pet_claimed_at' => 'datetime',
         ];
     }

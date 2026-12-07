@@ -3,6 +3,7 @@
 namespace App\Modules\Pets\Actions;
 
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\DTO\PurchasePetSlotData;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Players\Exceptions\InsufficientFunds;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 final class PurchasePetSlot
 {
-    public function __construct(private PlayerWallet $wallet) {}
+    public function __construct(private PlayerWallet $wallet, private QuestJournal $journal) {}
 
     public function handle(User $user, PurchasePetSlotData $data): void
     {
@@ -43,6 +44,7 @@ final class PurchasePetSlot
             }
 
             User::query()->whereKey($owner->id)->update(['pet_slots' => $data->slot]);
+            $this->journal->record($owner, 'slot.unlocked');
         }, 3);
     }
 }

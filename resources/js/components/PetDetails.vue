@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import {
     BookOpen,
     GitBranch,
@@ -71,6 +72,9 @@ const tabs = [
 
 <template>
     <TabsRoot v-model="selectedTab" class="pet-details">
+        <QuestHintSlot
+            anchors="quest-tab-attributes quest-tab-skills quest-tab-history quest-tab-titles"
+        />
         <TabsList class="pet-tabs" :aria-label="t('Pet sections')">
             <TabsTrigger
                 v-for="tab in tabs"
@@ -78,9 +82,10 @@ const tabs = [
                 :value="tab.value"
                 class="pet-tab"
             >
-                <component :is="tab.icon" :size="17" aria-hidden="true" />{{
-                    t(tab.label)
-                }}
+                <component :is="tab.icon" :size="17" aria-hidden="true" /><span
+                    :id="'quest-tab-' + tab.value"
+                    >{{ t(tab.label) }}</span
+                >
             </TabsTrigger>
         </TabsList>
         <TabsContent value="overview" class="pet-tab-panel"

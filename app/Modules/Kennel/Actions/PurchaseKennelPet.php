@@ -11,6 +11,7 @@ use App\Modules\Kennel\Enums\KennelPetAge;
 use App\Modules\Kennel\Exceptions\AdoptionUnavailable;
 use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Generators\StarterPetGenerator;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
 
 final class PurchaseKennelPet
 {
-    public function __construct(private StarterPetGenerator $generator, private PlayerWallet $wallet, private PetLifecycle $lifecycle, private PlayerProgress $progress) {}
+    public function __construct(private StarterPetGenerator $generator, private PlayerWallet $wallet, private PetLifecycle $lifecycle, private PlayerProgress $progress, private QuestJournal $journal) {}
 
     public function handle(User $user, PurchaseKennelPetData $data): KennelPurchase
     {
@@ -108,6 +109,7 @@ final class PurchaseKennelPet
                 'currency_transaction_id' => $entry->id,
             ]);
             $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+            $this->journal->record($owner, 'dog.acquired');
 
             return $purchase;
         }, attempts: 3);

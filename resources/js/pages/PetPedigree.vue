@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft, GitBranch, MoveHorizontal } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -87,6 +88,7 @@ watch(
             class="pedigree-surface"
             :data-generations="visibleGenerations"
         >
+            <QuestHintSlot anchors="pedigree-generations" />
             <div class="pedigree-guide">
                 <p>
                     <GitBranch :size="18" aria-hidden="true" />{{

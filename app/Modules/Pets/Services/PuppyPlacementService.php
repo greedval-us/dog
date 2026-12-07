@@ -6,6 +6,7 @@ use App\Models\Dog;
 use App\Models\Puppy;
 use App\Models\PuppyPlacement;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\DTO\NewPetData;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Exceptions\PetUnavailable;
@@ -15,7 +16,7 @@ use App\Modules\Players\Services\PlayerProgress;
 
 final class PuppyPlacementService
 {
-    public function __construct(private PlayerProgress $progress, private PlayerNotifications $notifications) {}
+    public function __construct(private PlayerProgress $progress, private PlayerNotifications $notifications, private QuestJournal $journal) {}
 
     public function replay(User $owner, int $puppyId, string $name, string $token, string $kind, int $price): ?PuppyPlacement
     {
@@ -51,6 +52,8 @@ final class PuppyPlacementService
             'operation_token' => $token, 'kind' => $kind, 'price' => $price, 'name' => $name,
         ]);
         $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+        $this->journal->record($owner, 'dog.acquired');
+        $this->journal->record($owner, 'puppy.placed');
         if ($sellerId !== null && $sellerId !== $owner->id) {
             $seller = User::query()->findOrFail($sellerId);
             $this->progress->refreshAchievements($seller, [AchievementMetric::PuppiesSold], notifyOnUnlock: true);

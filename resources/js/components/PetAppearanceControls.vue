@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import {
     Check,
@@ -149,7 +150,11 @@ function priceLabel(price: AssetPrice) {
 </script>
 
 <template>
-    <details class="pet-gallery pet-appearance-disclosure">
+    <QuestHintSlot anchors="quest-appearance" />
+    <details
+        id="quest-appearance"
+        class="pet-gallery pet-appearance-disclosure"
+    >
         <summary>
             <Palette :size="17" aria-hidden="true" />
             <span>{{ t('Appearance') }}</span>

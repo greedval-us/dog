@@ -49,6 +49,7 @@ const icons = {
     password_reset: ShieldCheck,
     site_update: Sparkles,
     achievement: Award,
+    onboarding_chapter: Award,
     pet_death: HeartCrack,
     show_result: Trophy,
     competition_result: Trophy,

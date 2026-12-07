@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link, router, useForm, usePoll } from '@inertiajs/vue3';
 import {
     BriefcaseBusiness,
@@ -160,6 +161,7 @@ function countdown(seconds: number) {
                     )
                 }}
             </p>
+            <QuestHintSlot anchors="work-dog" />
             <OwnedDogSelector
                 v-if="board.dogs.length"
                 id="work-dog"

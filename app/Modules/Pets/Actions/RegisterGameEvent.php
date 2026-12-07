@@ -7,6 +7,7 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
@@ -24,7 +25,7 @@ use Illuminate\Support\Str;
 
 final class RegisterGameEvent
 {
-    public function __construct(private GameEventAdmission $admission, private PetLifecycle $lifecycle, private PlayerWallet $wallet, private PetEventReservation $reservations, private GetGameEventParticipation $participation, private GameEventRoster $roster) {}
+    public function __construct(private GameEventAdmission $admission, private PetLifecycle $lifecycle, private PlayerWallet $wallet, private PetEventReservation $reservations, private GetGameEventParticipation $participation, private GameEventRoster $roster, private QuestJournal $journal) {}
 
     /**
      * @param  array<string, mixed>  $plan
@@ -103,6 +104,7 @@ final class RegisterGameEvent
                 'status' => 'registered', 'fee' => $expectedFee, 'plan' => $preparation->plan, 'gear_ids' => $gearIds,
             ]);
             $this->roster->synchronize($event);
+            $this->journal->record($owner, 'event.registered');
 
             return $entry;
         }, attempts: 3);

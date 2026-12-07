@@ -93,8 +93,10 @@ test('thoughts use projected needs without saving decay and respect priority and
     $lower = PetHistoryEvent::factory()->thought()->create(['priority' => 1]);
     PetHistoryPhrase::factory()->create(['pet_history_event_id' => $lower->id]);
 
-    $this->actingAs($pet->user)->postJson(route('pets.thoughts.store', $pet))->assertNoContent();
-    $this->postJson(route('pets.thoughts.store', $pet))->assertNoContent();
+    $this->actingAs($pet->user)->postJson(route('pets.thoughts.store', $pet))
+        ->assertNoContent()->assertHeader('X-DogLive-Thought-Recorded', '1');
+    $this->postJson(route('pets.thoughts.store', $pet))
+        ->assertNoContent()->assertHeaderMissing('X-DogLive-Thought-Recorded');
 
     $this->assertDatabaseCount('pet_history_entries', 1);
     $this->assertDatabaseHas('pet_history_entries', ['pet_history_event_id' => $event->id]);

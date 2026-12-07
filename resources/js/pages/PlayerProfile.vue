@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowRight, Flower2, Package, PawPrint, Pencil } from '@lucide/vue';
 import GameAssetArtwork from '@/components/GameAssetArtwork.vue';
@@ -62,7 +63,8 @@ const { t, number } = useI18n();
                 </template>
             </template>
             <template v-if="isOwner && dailyWork" #daily-work>
-                <PlayerDailyWork :work="dailyWork" />
+                <QuestHintSlot anchors="quest-daily-work" />
+                <PlayerDailyWork id="quest-daily-work" :work="dailyWork" />
                 <Button as-child variant="secondary">
                     <Link :href="dogWork()"
                         ><PawPrint aria-hidden="true" />{{

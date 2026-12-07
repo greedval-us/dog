@@ -2,6 +2,10 @@
 
 return [
     'participant' => 'Твой питомец',
+    'onboarding_chapter' => [
+        'title' => 'Глава обучения пройдена',
+        'message' => 'За главу «:chapter» ты получаешь :coins монет и значок «:badge».',
+    ],
     'achievement' => [
         'title' => 'Достижение получено',
         'message' => 'Ты получил достижение «:name».',

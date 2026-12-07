@@ -6,6 +6,7 @@ export interface SystemNotification {
         | 'password_reset'
         | 'site_update'
         | 'achievement'
+        | 'onboarding_chapter'
         | 'pet_death'
         | 'show_result'
         | 'competition_result'

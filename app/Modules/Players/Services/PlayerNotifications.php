@@ -9,6 +9,16 @@ use Illuminate\Support\Facades\Lang;
 /** Public notification writer; callers commit it alongside a newly completed gameplay fact. */
 final class PlayerNotifications
 {
+    public function questChapterCompleted(User $owner, string $chapter, string $badge, int $coins): void
+    {
+        $russian = Lang::get('onboarding', [], 'ru');
+        $russian = is_array($russian) ? $russian : [];
+        $owner->notify(SystemNotification::gameplay('onboarding_chapter', [
+            'ru' => ['chapter' => $russian[$chapter] ?? $chapter, 'badge' => $russian[$badge] ?? $badge, 'coins' => (string) $coins],
+            'en' => ['chapter' => $chapter, 'badge' => $badge, 'coins' => (string) $coins],
+        ], route('onboarding.index', absolute: false)));
+    }
+
     /** @param array<string, string> $name */
     public function achievementUnlocked(User $owner, array $name): void
     {

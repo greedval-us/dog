@@ -11,6 +11,7 @@ use App\Modules\Kennel\Exceptions\AdoptionUnavailable;
 use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Exceptions\StarterPetAlreadyClaimed;
 use App\Modules\Kennel\Generators\StarterPetGenerator;
+use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 final class AdoptStarterPet
 {
-    public function __construct(private StarterPetGenerator $generator, private PetLifecycle $lifecycle, private PlayerProgress $progress) {}
+    public function __construct(private StarterPetGenerator $generator, private PetLifecycle $lifecycle, private PlayerProgress $progress, private QuestJournal $journal) {}
 
     public function handle(User $user, AdoptStarterPetData $data): Pet
     {
@@ -64,6 +65,7 @@ final class AdoptStarterPet
             $pet->born_at = now()->subDays($data->ageMonths);
             $pet->save();
             $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+            $this->journal->record($owner, 'dog.acquired');
 
             return $pet;
         }, attempts: 3);

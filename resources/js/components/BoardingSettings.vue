@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QuestHintSlot from '@/components/QuestHintSlot.vue';
 import { Form } from '@inertiajs/vue3';
 import FormActions from '@/components/FormActions.vue';
 import FormField from '@/components/FormField.vue';
@@ -12,6 +13,7 @@ const { t, number } = useI18n();
 
 <template>
     <SurfaceCard :title="t('Boarding while you are away')">
+        <QuestHintSlot anchors="boarding-plan" />
         <Form
             v-bind="update.form()"
             :options="{ preserveScroll: true }"

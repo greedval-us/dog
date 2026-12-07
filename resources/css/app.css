@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './onboarding.css';
 
 /* Shared compact headings and help, available with mouse, keyboard and touch. */
 .page-heading-with-help,

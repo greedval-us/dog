@@ -43,7 +43,7 @@ class SystemNotification extends Notification
     }
 
     /**
-     * @param  'achievement'|'pet_death'|'show_result'|'competition_result'|'breeding_success'|'pet_sold'  $kind
+     * @param  'achievement'|'onboarding_chapter'|'pet_death'|'show_result'|'competition_result'|'breeding_success'|'pet_sold'  $kind
      * @param  array{ru: array<string, string>, en: array<string, string>}  $replacements
      */
     public static function gameplay(string $kind, array $replacements, string $actionUrl): self
