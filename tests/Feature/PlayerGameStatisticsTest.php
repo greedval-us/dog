@@ -137,6 +137,27 @@ test('incomplete malformed and eliminated receipts never become wins podiums or 
     expect($statistics->eventFeesCoins)->toBe(75);
 });
 
+test('unplaced regulated starts require a completed protocol and cannot contribute prize money', function () {
+    $owner = User::factory()->create();
+    $pet = Pet::factory()->for($owner)->create();
+    $results = [
+        ['version' => 3, 'eliminated' => false, 'qualified' => false],
+        ['version' => 3, 'eliminated' => false],
+        ['version' => 3, 'eliminated' => 'false', 'qualified' => false],
+    ];
+    foreach ($results as $result) {
+        $entry = recordedPlayerEvent($owner, $pet, 'conformation', 'weekly', 1, 100, 500);
+        $entry->event->update(['rules' => [...$entry->event->rules, 'version' => 3]]);
+        $entry->update(['rank' => null, 'result' => $result]);
+    }
+
+    $statistics = app(GetPlayerGameStatistics::class)->handle($owner);
+
+    expect($statistics->exhibitionStarts)->toBe(1);
+    expect($statistics->eventFeesCoins)->toBe(100);
+    expect($statistics->eventPrizeCoins)->toBe(0);
+});
+
 test('breeding and puppy trade statistics follow initiator and placement receipts across later handoffs', function () {
     $owner = User::factory()->create();
     $buyer = User::factory()->create();

@@ -15,9 +15,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call([DogCatalogueSeeder::class, CharacterTraitSeeder::class, ShopItemSeeder::class, AmmunitionSeeder::class, ItemEffectRuleSeeder::class, WorkTypeSeeder::class, TrainingSeeder::class, DogWorkTypeSeeder::class, DiseaseSeeder::class, PetHistorySeeder::class, AchievementSeeder::class]);
-
-        // User::factory(10)->create();
+        $this->call(GameCatalogueSeeder::class);
 
         User::factory()->create([
             'name' => 'Test User',

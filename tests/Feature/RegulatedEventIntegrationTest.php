@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Achievement;
 use App\Models\Dog;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
@@ -18,6 +19,8 @@ use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventProcessor;
 use App\Modules\Pets\Services\GameEventRoster;
 use App\Modules\Pets\Services\GameEventSchedule;
+use App\Modules\Players\Queries\GetPlayerGameStatistics;
+use Database\Seeders\AchievementSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -369,6 +372,7 @@ test('agility qualification advances through clear agility runs while jumping do
 
 test('an odor test records qualification without a placement and unlocks a beginner search', function () {
     $this->freezeSecond();
+    $this->seed(AchievementSeeder::class);
     $pet = Pet::factory()->create(['born_at' => now()->subDays(6)]);
     $event = regulatedIntegrationEvent('nosework', ['format' => 'odor_test']);
     $entry = regulatedClearFrozenEntry($event, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'birch']);
@@ -383,6 +387,16 @@ test('an odor test records qualification without a placement and unlocks a begin
     $career = app(GetPetCareer::class)->handle($pet->user, $pet->id, 'en');
     expect($career['results']['entries'][0]['rank'])->toBeNull();
     expect($career['titles'][0]['kind'])->toBe('qualification');
+    $statistics = app(GetPlayerGameStatistics::class)->handle($pet->user);
+    expect($statistics->achievementMetrics()['competition_starts'])->toBe(1);
+    expect($statistics->eventFeesCoins)->toBe($entry->fee);
+    expect($statistics->competitionPodiums)->toBe(0);
+    expect($statistics->competitionWins)->toBe(0);
+    expect($statistics->eventPrizeCoins)->toBe(0);
+    $this->assertDatabaseHas('player_achievements', [
+        'user_id' => $pet->user_id, 'achievement_id' => Achievement::query()->where('code', 'first-competition')->valueOrFail('id'),
+        'progress' => 1, 'unlocked_at' => $event->ends_at,
+    ]);
     $search = regulatedIntegrationEvent('nosework');
     $options = app(GetGameEvents::class)->registrationDogs($pet->user, 'en', $search)[0]['entryOptions'];
     expect(collect($options)->firstWhere('key', 'nw_0:pr1')['eligible'])->toBeTrue();
@@ -457,4 +471,25 @@ test('nosework records the podium of each qualified search category separately f
     expect($entry->fresh()->result['standings'])->toHaveCount(5);
     expect($entry->titles()->where('kind', 'placement')->where('code', 'like', 'NW_CATEGORY_%')->count())->toBe(4);
     expect($entry->titles()->where('code', 'PLACE_1')->count())->toBe(1);
+});
+
+test('settling a qualification reads its credential history once when no championship is issued', function () {
+    $this->freezeSecond();
+    $pet = Pet::factory()->create(['born_at' => now()->subDays(6)]);
+    $event = regulatedIntegrationEvent('nosework', ['version' => 2, 'format' => 'odor_test']);
+    $entry = regulatedClearFrozenEntry($event, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'birch']);
+    $this->travelTo($event->ends_at);
+
+    DB::enableQueryLog();
+    try {
+        app(GameEventProcessor::class)->processDue();
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($entry->titles()->pluck('code')->all())->toBe(['NW_ODOR_TEST']);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_titles"')
+        && str_contains($sql, '"regulation_version" in')))->toHaveCount(1);
 });

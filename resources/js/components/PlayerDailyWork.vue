@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import { BriefcaseBusiness, Check, CircleCheck, Coins, Gem } from '@lucide/vue';
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
+import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
 import { useI18n } from '@/composables/useI18n';
-import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
 import { store } from '@/routes/daily-work';
 import type { DailyWork } from '@/types/player';
 
@@ -22,28 +22,12 @@ const resetTime = computed(() =>
         timeZoneName: 'short',
     }).format(new Date(props.work.resetsAt)),
 );
-let refreshTimer: ReturnType<typeof setInterval> | undefined;
-let refreshing = false;
-
-onMounted(() => {
-    refreshTimer = setInterval(() => {
-        if (
-            !refreshing &&
-            !form.processing &&
-            Date.now() >= Date.parse(props.work.resetsAt)
-        ) {
-            refreshing = true;
-            router.reload({
-                only: ['dailyWork'],
-                headers: backgroundRequestHeaders,
-                onFinish: () => {
-                    refreshing = false;
-                },
-            });
-        }
-    }, 30000);
-});
-onUnmounted(() => clearInterval(refreshTimer));
+useDeadlineRefresh(
+    () => props.work.serverNow,
+    () => [props.work.resetsAt],
+    ['dailyWork'],
+    () => form.processing,
+);
 
 function workShift(id: number) {
     form.work_type_id = id;

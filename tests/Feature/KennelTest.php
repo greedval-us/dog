@@ -14,6 +14,7 @@ use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerWallet;
 use Database\Seeders\DogSeeder;
+use Database\Seeders\GameCatalogueSeeder;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -29,6 +30,26 @@ test('guests cannot open the kennel or claim a dog', function () {
     $this->post(route('kennel.store'), ['dog_id' => 1, 'age_months' => 3, 'name' => 'Рэй'])->assertRedirect(route('login'));
 
     $this->assertDatabaseCount('pets', 0);
+});
+
+test('installing the game catalogues opens the kennel and preserves an adopted dog on reseeding', function () {
+    $this->artisan('migrate --seed --seeder=GameCatalogueSeeder --force --no-interaction')->assertSuccessful();
+    $this->assertDatabaseEmpty('users');
+
+    $player = User::factory()->create();
+    $breed = Dog::query()->where('breed', 'german_shepherd')->sole();
+    $this->actingAs($player)->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('canClaimStarterPet', true)
+        ->where('breeds.0.id', $breed->id));
+    $this->post(route('kennel.store'), ['dog_id' => $breed->id, 'name' => 'Рэй', 'age_months' => 3])
+        ->assertSessionHasNoErrors()->assertRedirect(route('dashboard'));
+    $pet = $player->pets()->sole();
+
+    $this->seed(GameCatalogueSeeder::class);
+
+    $this->assertDatabaseCount('users', 1);
+    $this->assertDatabaseHas('pets', ['id' => $pet->id, 'user_id' => $player->id, 'dog_id' => $breed->id]);
+    $this->assertDatabaseCount(Dog::class, 13);
 });
 
 test('kennel shows only available starter breeds in the player language', function (string $locale, string $name) {

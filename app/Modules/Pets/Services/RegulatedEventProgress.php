@@ -47,12 +47,13 @@ final class RegulatedEventProgress
         $disciplines = $event->discipline === 'conformation' ? ['conformation', 'agility'] : [$event->discipline];
         foreach ($disciplines as $discipline) {
             do {
-                $credentials = $this->credentials($pet, $event, $policy);
+                $credentials ??= $this->credentials($pet, $event, $policy);
                 $profile['championships'] = $pet->titles()->where('kind', 'championship')->where('discipline', $discipline)->pluck('code')->all();
                 $awards = $this->championships($discipline, $profile, $credentials, $event->ends_at->getTimestamp(), $policy);
                 $created = false;
                 foreach ($awards as $award) {
                     $title = $this->titles->record($event, $entry, $pet, $award, $discipline);
+                    $credentials = null;
                     $created = $created || $title->wasRecentlyCreated;
                 }
             } while ($policy >= 2 && $created);

@@ -33,7 +33,7 @@ final class GetPlayerGameStatistics
                 ->selectRaw('count(*) AS starts')
                 ->selectRaw("count(CASE WHEN entries.rank BETWEEN 1 AND 3 AND {$successful} THEN 1 END) AS podiums")
                 ->selectRaw("count(CASE WHEN entries.rank = 1 AND {$successful} THEN 1 END) AS wins")
-                ->selectRaw("COALESCE(sum(CASE WHEN {$successful} THEN entries.prize ELSE 0 END), 0) AS prize_coins")
+                ->selectRaw("COALESCE(sum(CASE WHEN entries.rank > 0 AND {$successful} THEN entries.prize ELSE 0 END), 0) AS prize_coins")
                 ->selectRaw('COALESCE(sum(entries.fee), 0) AS fee_coins')
                 ->groupBy('events.discipline', 'events.frequency')->get();
             $competitionWins = 0;
@@ -120,7 +120,11 @@ final class GetPlayerGameStatistics
         return DB::table('game_event_entries AS entries')->join('game_events AS events', 'events.id', '=', 'entries.game_event_id')
             ->where('entries.is_npc', false)->whereNotNull('entries.user_id')
             ->where('entries.status', 'completed')->whereNotNull('entries.completed_at')
-            ->whereNotNull('entries.result')->where('entries.rank', '>', 0)
+            ->whereNotNull('entries.result')
+            ->where(fn (Builder $query) => $query->where('entries.rank', '>', 0)
+                ->orWhere(fn (Builder $unplaced) => $unplaced->whereNull('entries.rank')
+                    ->where('events.rules->version', 3)->where('entries.result->version', 3)
+                    ->whereRaw("json_typeof(entries.result->'qualified') = 'boolean' AND json_typeof(entries.result->'eliminated') = 'boolean'")))
             ->where('events.status', '<>', 'cancelled');
     }
 

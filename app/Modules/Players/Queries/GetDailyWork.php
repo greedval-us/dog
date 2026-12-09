@@ -11,12 +11,13 @@ use Carbon\CarbonImmutable;
 final class GetDailyWork
 {
     /**
-     * @return array{completedToday: bool, canWork: bool, progress: int, streakLength: int, resetsAt: string, timezone: string, earnedCoins: int, earnedGems: int, jobs: list<array{id: int, name: string, description: string, coins: int, gems: int}>}
+     * @return array{completedToday: bool, canWork: bool, progress: int, streakLength: int, serverNow: string, resetsAt: string, timezone: string, earnedCoins: int, earnedGems: int, jobs: list<array{id: int, name: string, description: string, coins: int, gems: int}>}
      */
     public function handle(User $user, string $locale): array
     {
         $timezone = config('doglive.work_timezone');
-        $today = CarbonImmutable::now($timezone)->startOfDay();
+        $now = CarbonImmutable::now($timezone);
+        $today = $now->startOfDay();
         $latest = WorkShift::query()->whereBelongsTo($user)->orderByDesc('worked_on')->first();
         $completed = $latest !== null && $latest->worked_on->toDateString() >= $today->toDateString();
 
@@ -25,6 +26,7 @@ final class GetDailyWork
             'canWork' => $user->status === PlayerStatus::Active && ! $completed,
             'progress' => $completed ? $latest->streak_day : ($latest?->nextStreakDay($today) ?? 1) - 1,
             'streakLength' => WorkShift::STREAK_LENGTH,
+            'serverNow' => $now->toIso8601String(),
             'resetsAt' => $today->addDay()->toIso8601String(),
             'timezone' => $timezone,
             'earnedCoins' => $completed ? $latest->coins_reward : 0,

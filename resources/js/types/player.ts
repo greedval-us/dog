@@ -92,6 +92,7 @@ export type DailyWork = {
     canWork: boolean;
     progress: number;
     streakLength: number;
+    serverNow: string;
     resetsAt: string;
     timezone: string;
     earnedCoins: number;

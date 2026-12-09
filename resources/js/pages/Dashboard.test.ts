@@ -1,6 +1,14 @@
-import { App } from '@inertiajs/vue3';
+import { App, router } from '@inertiajs/vue3';
 import { renderToString } from '@vue/server-renderer';
-import { createSSRApp, defineComponent, h } from 'vue';
+import {
+    createRenderer,
+    createSSRApp,
+    defineComponent,
+    h,
+    nextTick,
+    ref,
+    ssrContextKey,
+} from 'vue';
 import type { DefineComponent } from 'vue';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from './Dashboard.vue';
@@ -88,6 +96,7 @@ async function renderDashboard(
     locale: string,
     state: {
         pet?: PlayerPet;
+        dashboardPetId?: number | null;
         slots?: PetSlot[];
         care?: PetCare;
         ownership?: PetOwnership;
@@ -96,6 +105,8 @@ async function renderDashboard(
     },
 ) {
     const props = {
+        dashboardSelection: { petId: state.pet?.id ?? 1, url: '/dashboard' },
+        dashboardPetId: state.pet?.id ?? 1,
         pet: petFixture(),
         slots: [],
         canClaimStarterPet: false,
@@ -275,3 +286,105 @@ it('enables home options after polling refreshes a dog that finished care', asyn
     expect(saleButton).toBeDefined();
     expect(saleButton).not.toContain(' disabled');
 });
+
+it('hides the old portrait, slots and controls while restoring a mixed snapshot', async () => {
+    const html = await renderDashboard('en', {
+        dashboardPetId: 2,
+        appearance: { assets: [], portraitId: 105, backgroundId: 106 },
+        care: careFixture(),
+    });
+
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('/assets/105/');
+    expect(html).not.toContain('/assets/106/');
+    expect(html).not.toContain('id="pet-care"');
+    expect(html).not.toContain('id="pet-slots-title"');
+    expect(html).not.toContain('Rey');
+});
+
+it.each([
+    { name: 'a replacement dog', selectedId: 2, petId: 2, fullVisit: false },
+    {
+        name: 'the last dog leaving',
+        selectedId: null,
+        petId: null,
+        fullVisit: false,
+    },
+    {
+        name: 'a deferred response without the pet prop',
+        selectedId: 2,
+        petId: 1,
+        fullVisit: false,
+    },
+    {
+        name: 'a complete surrender redirect',
+        selectedId: 2,
+        petId: 2,
+        fullVisit: true,
+    },
+])(
+    'keeps a consistent dashboard after $name',
+    async ({ selectedId, petId, fullVisit }) => {
+        const pet = ref<PlayerPet | null>(petFixture());
+        const dashboardPetId = ref<number | null>(1);
+        const selection = ref({ petId: 1 as number | null, url: '/dashboard' });
+        const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+        const renderer = createRenderer<object, object>({
+            createComment: () => ({}),
+            createElement: () => ({}),
+            createText: () => ({}),
+            insert: () => {},
+            remove: () => {},
+            patchProp: () => {},
+            setElementText: () => {},
+            setText: () => {},
+            parentNode: () => null,
+            nextSibling: () => null,
+        });
+        const panel = Object.assign({}, Dashboard, { render: () => null });
+        const app = renderer.createApp({
+            setup: () => () =>
+                h(panel, {
+                    dashboardSelection: selection.value,
+                    dashboardPetId: dashboardPetId.value,
+                    pet: pet.value,
+                    slots: [],
+                    canClaimStarterPet: false,
+                }),
+        });
+        app.provide(ssrContextKey, {});
+        try {
+            app.mount({});
+            pet.value = { ...petFixture(), name: 'Updated name' };
+            await nextTick();
+            expect(visit).not.toHaveBeenCalled();
+
+            dashboardPetId.value = selectedId;
+            pet.value = petId === null ? null : { ...petFixture(), id: petId };
+            if (fullVisit) selection.value = { petId, url: '/dashboard' };
+            await nextTick();
+            if (fullVisit) {
+                expect(visit).not.toHaveBeenCalled();
+                return;
+            }
+            expect(visit).toHaveBeenCalledExactlyOnceWith('/dashboard', {
+                replace: true,
+                preserveScroll: true,
+                headers: { 'X-DogLive-Background': '1' },
+                onStart: expect.any(Function),
+                onFinish: expect.any(Function),
+                onHttpException: expect.any(Function),
+                onNetworkError: expect.any(Function),
+            });
+            // An older deferred response must not reactivate the mixed view.
+            dashboardPetId.value = 1;
+            await nextTick();
+            dashboardPetId.value = selectedId;
+            await nextTick();
+            expect(visit).toHaveBeenCalledTimes(1);
+        } finally {
+            app.unmount();
+            visit.mockRestore();
+        }
+    },
+);

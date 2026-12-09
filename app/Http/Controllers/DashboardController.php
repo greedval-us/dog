@@ -52,6 +52,8 @@ class DashboardController extends Controller
         }
 
         return Inertia::render('Dashboard', [
+            'dashboardSelection' => ['petId' => $petId, 'url' => $request->getRequestUri()],
+            'dashboardPetId' => Inertia::always($petId),
             'canClaimStarterPet' => fn () => $user->canClaimStarterPet(),
             'slots' => fn () => $getSlots->handle($user),
             'pet' => fn () => $petId === null ? null : $getPrimaryPet->handle($user, app()->getLocale(), $petId)?->toArray(),

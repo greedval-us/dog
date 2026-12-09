@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Pet;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Models\WorkType;
@@ -9,6 +10,7 @@ use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\WorkUnavailable;
 use Carbon\CarbonImmutable;
 use Database\Seeders\WorkTypeSeeder;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -218,4 +220,27 @@ test('the starter work seeder is repeatable and preserves adjusted rewards', fun
 
     $this->assertDatabaseCount('work_types', 1);
     $this->assertDatabaseHas('work_types', ['code' => 'shelter_helper', 'coins_reward' => 75]);
+});
+
+test('refreshing the daily shift reads its catalogue without loading the profile, dogs or inventory', function () {
+    $pet = Pet::factory()->create();
+    $user = $pet->user;
+    $url = route('players.show', $user->username);
+    $initial = $this->actingAs($user)->get($url)->assertOk();
+
+    DB::enableQueryLog();
+    try {
+        $this->get($url, [
+            'X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'PlayerProfile', 'X-Inertia-Partial-Data' => 'dailyWork',
+            'X-Inertia-Version' => $initial->viewData('page')['version'], 'X-DogLive-Background' => '1',
+        ])->assertOk()->assertJsonPath('props.dailyWork.serverNow', '2026-09-27T12:00:00+03:00')
+            ->assertJsonPath('props.dailyWork.resetsAt', '2026-09-28T00:00:00+03:00')
+            ->assertJsonMissingPath('props.player')->assertJsonMissingPath('props.dogs')->assertJsonMissingPath('props.inventoryCount');
+        $queries = implode(' ', array_column(DB::getQueryLog(), 'query'));
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($queries)->toContain('work_types')->not->toContain('breeding_litters', 'game_assets', 'inventory_items');
 });

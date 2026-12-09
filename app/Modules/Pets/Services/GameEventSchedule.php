@@ -9,11 +9,31 @@ use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 final class GameEventSchedule
 {
     public function __construct(private RegulatedEventRules $rules, private GameEventCalendar $calendar, private GameEventRoster $roster) {}
+
+    public function refreshUpcomingIfNeeded(): void
+    {
+        $at = CarbonImmutable::now(config('game-events.timezone'));
+        $breeds = Dog::query()->where('event_profile->recognized_rkf', true)->orderBy('id')
+            ->toBase()->get(['id', 'breed', 'size', 'event_profile'])->all();
+        $fingerprint = hash('sha256', serialize([
+            $at->toDateString(), $breeds, RegulatedEventSimulator::VERSION, GameEventRoster::SHOW_FAMILY_VERSION,
+            config('game-events'), config('event_regulations'), config('event_breeds'),
+            config('sport_titles.minimum_participants'), config('special_exhibitions.sources'),
+        ]));
+        $key = 'game-events:upcoming-calendar';
+        if (Cache::get($key) === $fingerprint && GameEvent::query()->where('closes_at', '>', $at->utc())->exists()) {
+            return;
+        }
+
+        $this->ensureUpcoming($at);
+        Cache::put($key, $fingerprint, $at->addDay());
+    }
 
     public function ensureUpcoming(?CarbonImmutable $at = null): void
     {

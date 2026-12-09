@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Deferred, Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { computed, onMounted, ref, watch } from 'vue';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
 import { ArrowRight } from '@lucide/vue';
 import GameAssetArtwork from '@/components/GameAssetArtwork.vue';
@@ -24,7 +25,9 @@ import type { PetSkills } from '@/types/pet-skill';
 import type { PetCareer } from '@/types/pet-career';
 import type { PetOwnership } from '@/types/pet-market';
 
-defineProps<{
+const props = defineProps<{
+    dashboardSelection: { petId: number | null; url: string };
+    dashboardPetId: number | null;
     pet: PlayerPet | null;
     canClaimStarterPet: boolean;
     appearance?: PetAppearance | null;
@@ -35,6 +38,46 @@ defineProps<{
     ownership?: PetOwnership | null;
 }>();
 const { t } = useI18n();
+const matchesSelection = computed(
+    () =>
+        props.dashboardPetId === props.dashboardSelection.petId &&
+        (props.pet?.id ?? null) === props.dashboardSelection.petId,
+);
+const selectionChanged = ref(!matchesSelection.value);
+const reloadingSelection = ref(false);
+
+function reloadSelection() {
+    if (reloadingSelection.value) return;
+    router.visit(props.dashboardSelection.url, {
+        replace: true,
+        preserveScroll: true,
+        headers: backgroundRequestHeaders,
+        onStart: () => {
+            reloadingSelection.value = true;
+        },
+        onHttpException: () => false,
+        onNetworkError: () => false,
+        onFinish: () => {
+            reloadingSelection.value = false;
+        },
+    });
+}
+
+onMounted(() => {
+    if (selectionChanged.value) reloadSelection();
+});
+watch(
+    [matchesSelection, () => props.dashboardSelection],
+    ([matches, selection], [, previousSelection]) => {
+        if (matches) {
+            if (selection !== previousSelection) selectionChanged.value = false;
+        } else if (!selectionChanged.value) {
+            // Keep mixed partial responses hidden until a complete selection arrives.
+            selectionChanged.value = true;
+            reloadSelection();
+        }
+    },
+);
 
 usePoll(60_000, {
     only: ['pet', 'care', 'skills', 'ownership'],
@@ -46,12 +89,21 @@ usePoll(60_000, {
     <div class="my-dog-page">
         <Head :title="t('My dog')" />
         <PetSlots
+            v-if="!selectionChanged"
+            :key="'slots-' + dashboardSelection.petId"
             :slots="slots"
             :selected-pet-id="pet?.id ?? null"
             :selected-portrait-id="appearance?.portraitId ?? null"
             :can-claim-starter-pet="canClaimStarterPet"
         />
-        <template v-if="!pet">
+        <div v-if="selectionChanged" role="status">
+            <p v-if="reloadingSelection">{{ t('Loading...') }}</p>
+            <template v-else>
+                <p>{{ t('Could not load data. Please retry.') }}</p>
+                <Button @click="reloadSelection">{{ t('Retry') }}</Button>
+            </template>
+        </div>
+        <template v-else-if="!pet">
             <Heading
                 :title="t('My dog')"
                 :description="t('A place for your future best friend.')"
@@ -72,7 +124,7 @@ usePoll(60_000, {
                 ></Button>
             </EmptyState>
         </template>
-        <div v-else class="pet-dossier pet-dossier-compact">
+        <div v-else :key="pet.id" class="pet-dossier pet-dossier-compact">
             <img
                 v-if="appearance?.backgroundId"
                 class="pet-profile-scene"
