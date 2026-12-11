@@ -25,6 +25,7 @@ const props = defineProps<{
     openEventPreviews?: GameEventSummary[];
     filters?: GameEventFilters;
     serverNow?: string;
+    calendarRefreshing?: boolean;
     nextCursor?: string | null;
     previousCursor?: string | null;
 }>();
@@ -100,13 +101,24 @@ const { now } = useServerClock(
     30_000,
 );
 const visibility = useDocumentVisibility();
+const waitingForCalendar = computed(
+    () =>
+        !mine.value &&
+        (props.calendarRefreshing ||
+            (!calendarEvents.value.length &&
+                !frequency.value &&
+                !kind.value &&
+                !props.previousCursor &&
+                !props.nextCursor)),
+);
 const shouldPoll = computed(
     () =>
         visibility.value === 'visible' &&
         !loading.value &&
-        showsWithPendingFinals.value.some(
-            (event) => Date.parse(event.startsAt) <= now.value,
-        ),
+        (waitingForCalendar.value ||
+            showsWithPendingFinals.value.some(
+                (event) => Date.parse(event.startsAt) <= now.value,
+            )),
 );
 const poll = usePoll(
     30_000,
@@ -117,6 +129,7 @@ const poll = usePoll(
             'nextCursor',
             'previousCursor',
             'serverNow',
+            'calendarRefreshing',
         ],
         headers: backgroundRequestHeaders,
     },
@@ -277,9 +290,12 @@ function filter() {
                     />
                 </details>
             </section>
-            <SurfaceCard v-if="!events.length" class="events-empty">
+            <SurfaceCard v-if="!calendarEvents.length" class="events-empty">
                 <CalendarDays :size="36" aria-hidden="true" />
-                <h2>
+                <h2 v-if="waitingForCalendar" role="status">
+                    {{ t('Updating the event calendar…') }}
+                </h2>
+                <h2 v-else>
                     {{
                         mine
                             ? t('No entries match these filters')
@@ -292,7 +308,9 @@ function filter() {
                     class="text-link"
                     >{{ t('View event calendar') }}</Link
                 >
-                <p v-else>{{ t('Try another frequency or event type.') }}</p>
+                <p v-else-if="!waitingForCalendar">
+                    {{ t('Try another frequency or event type.') }}
+                </p>
             </SurfaceCard>
             <CursorPagination
                 :previous-cursor="previousCursor ?? null"

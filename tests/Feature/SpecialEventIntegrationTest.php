@@ -9,10 +9,10 @@ use App\Models\PetTitleConsumption;
 use App\Models\User;
 use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
+use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\EventTitleRecorder;
 use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventProcessor;
-use App\Modules\Pets\Services\GameEventSchedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 

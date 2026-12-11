@@ -14,6 +14,7 @@ use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
+use App\Modules\Pets\Services\Events\GameEventMaintenance;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,11 @@ class GameEventController extends Controller
             'cursor' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        return Inertia::render('GameEvents', [...$events->index($user, $filters), 'serverNow' => now()->toIso8601String()]);
+        return Inertia::render('GameEvents', [
+            ...$events->index($user, $filters),
+            'serverNow' => now()->toIso8601String(),
+            'calendarRefreshing' => GameEventMaintenance::needsRecovery(),
+        ]);
     }
 
     public function show(Request $request, GameEvent $gameEvent, GetGameEvents $events): Response

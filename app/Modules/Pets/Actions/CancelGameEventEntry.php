@@ -6,7 +6,7 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\User;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
-use App\Modules\Pets\Services\GameEventRoster;
+use App\Modules\Pets\Services\Events\GameEventRoster;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 

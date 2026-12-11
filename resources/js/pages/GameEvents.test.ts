@@ -71,6 +71,7 @@ async function renderCalendar(
     nextCursor?: string,
     openEventPreviews: GameEventSummary[] = [],
     serverNow?: string,
+    calendarRefreshing = false,
 ) {
     const panel = defineComponent({
         setup: () => () =>
@@ -80,6 +81,7 @@ async function renderCalendar(
                 nextCursor,
                 openEventPreviews,
                 serverNow,
+                calendarRefreshing,
             }),
     });
 
@@ -178,6 +180,50 @@ it('adds open starts from beyond the current page without repeating an event', a
     expect(html.match(/href="\/game-events\/31"/g)).toHaveLength(1);
     expect(html).not.toContain('class="calendar-other-dates"');
 });
+
+it.each([
+    { empty: true, refreshing: false, active: true },
+    { empty: false, refreshing: true, active: true },
+    { empty: false, refreshing: false, active: false },
+])(
+    'polls an empty or recovering public calendar ($empty, $refreshing)',
+    async ({ empty, refreshing, active }) => {
+        pollConfig.mockClear();
+        const html = await renderCalendar(
+            empty ? [] : [eventFixture()],
+            'ru',
+            undefined,
+            undefined,
+            [],
+            undefined,
+            refreshing,
+        );
+        expect(pollConfig).toHaveBeenCalledWith(
+            30_000,
+            expect.objectContaining({
+                only: expect.arrayContaining(['calendarRefreshing', 'events']),
+            }),
+            { mode: 'rest', autoStart: active },
+        );
+        if (empty) expect(html).toContain('Обновляем календарь соревнований');
+    },
+);
+
+it.each([true, false])(
+    'does not poll a regular empty filtered list (mine: %s)',
+    async (mine) => {
+        pollConfig.mockClear();
+        await renderCalendar([], 'en', {
+            mine,
+            frequency: 'weekly',
+            kind: null,
+        });
+        expect(pollConfig).toHaveBeenCalledWith(30_000, expect.anything(), {
+            mode: 'rest',
+            autoStart: false,
+        });
+    },
+);
 
 it('links an empty personal calendar back to events with the same filters', async () => {
     const html = await renderCalendar([], 'en', {
@@ -357,6 +403,7 @@ it.each([
                     'nextCursor',
                     'previousCursor',
                     'serverNow',
+                    'calendarRefreshing',
                 ],
                 headers: { 'X-DogLive-Background': '1' },
             },

@@ -30,6 +30,38 @@ test('registration enables the journal while existing players opt in explicitly'
         ->and($journal->journal($newPlayer)['completed'])->toBe([]);
 });
 
+test('enrolling credits an already unlocked dog slot without another purchase', function (int $slots, bool $completed) {
+    $player = User::factory()->create(['pet_slots' => $slots, 'coins' => 0]);
+    $journal = app(QuestJournal::class);
+    $journal->setHints($player, true);
+
+    expect(in_array('unlock-slot', $player->fresh()->onboarding_journal['completed'], true))->toBe($completed);
+    $this->assertDatabaseCount('currency_transactions', 0);
+})->with([[1, false], [2, true], [9, true]]);
+
+test('opening an existing journal repairs a skipped slot and awards the chapter only once', function () {
+    $player = User::factory()->create([
+        'pet_slots' => 9, 'coins' => 0,
+        'onboarding_journal' => [
+            ...QuestJournal::initialState(false),
+            'completed' => ['inspect-market', 'inspect-achievements'],
+            'skipped' => ['unlock-slot'],
+        ],
+    ]);
+
+    $this->actingAs($player)->get(route('onboarding.index'))->assertOk();
+    $this->get(route('onboarding.index'))->assertOk();
+
+    $state = $player->refresh()->onboarding_journal;
+    expect($state['completed'])->toContain('unlock-slot')
+        ->and($state['skipped'])->toBe([])
+        ->and($state['earned'])->toBe(['kennel-management'])
+        ->and($state['enabled'])->toBeFalse()
+        ->and($player->coins)->toBe(25)
+        ->and($player->notifications()->count())->toBe(1);
+    $this->assertDatabaseCount('currency_transactions', 1);
+});
+
 test('skipped steps can be resumed and hiding tips preserves a players progress', function () {
     $journal = app(QuestJournal::class);
     $user = User::factory()->create(['coins' => 0]);

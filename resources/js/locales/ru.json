@@ -1030,6 +1030,7 @@
     "Prepare for this event": "Подготовиться",
     "View event": "Открыть событие",
     "No events match these filters": "Подходящих событий пока нет",
+    "Updating the event calendar…": "Обновляем календарь соревнований…",
     "Try another frequency or event type.": "Выбери другую периодичность или тип события.",
     "More events": "Следующие события",
     "Place {rank}: {amount} coins": "{rank} место: {amount} монет",

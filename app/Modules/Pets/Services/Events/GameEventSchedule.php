@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Pets\Services;
+namespace App\Modules\Pets\Services\Events;
 
 use App\Models\Dog;
 use App\Models\GameEvent;
@@ -9,14 +9,20 @@ use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use Carbon\CarbonImmutable;
+use Closure;
+use Generator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 final class GameEventSchedule
 {
+    private const RECOVERY_BATCH = 16;
+
+    private const PROGRESS_KEY = 'game-events:calendar-progress';
+
     public function __construct(private RegulatedEventRules $rules, private GameEventCalendar $calendar, private GameEventRoster $roster) {}
 
-    public function refreshUpcomingIfNeeded(): void
+    public function refreshUpcomingIfNeeded(bool $incremental = false): bool
     {
         $at = CarbonImmutable::now(config('game-events.timezone'));
         $breeds = Dog::query()->where('event_profile->recognized_rkf', true)->orderBy('id')
@@ -27,49 +33,111 @@ final class GameEventSchedule
             config('sport_titles.minimum_participants'), config('special_exhibitions.sources'),
         ]));
         $key = 'game-events:upcoming-calendar';
-        if (Cache::get($key) === $fingerprint && GameEvent::query()->where('closes_at', '>', $at->utc())->exists()) {
-            return;
+        if (Cache::get($key) === $fingerprint) {
+            if (GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at->utc())->exists()) {
+                return true;
+            }
+            Cache::forget($key);
         }
 
-        $this->ensureUpcoming($at);
+        if (! $this->prepareCalendar($at, $incremental ? $fingerprint : null)) {
+            return false;
+        }
+
         Cache::put($key, $fingerprint, $at->addDay());
+        Cache::forget(self::PROGRESS_KEY);
+
+        return true;
     }
 
     public function ensureUpcoming(?CarbonImmutable $at = null): void
     {
-        $at = ($at ?? CarbonImmutable::now())->setTimezone(config('game-events.timezone'));
+        $this->prepareCalendar(($at ?? CarbonImmutable::now())->setTimezone(config('game-events.timezone')), null);
+        Cache::forget(self::PROGRESS_KEY);
+    }
+
+    private function prepareCalendar(CarbonImmutable $at, ?string $fingerprint): bool
+    {
+        // Slot order is stable for one fingerprint. Roster repair uses IDs because registrations can close between requests.
+        $progress = $fingerprint === null ? null : Cache::get(self::PROGRESS_KEY);
+        if (($progress['fingerprint'] ?? null) !== $fingerprint) {
+            $progress = null;
+        }
+
+        $afterId = $progress['afterId'] ?? null;
+        if ($afterId === null) {
+            $offset = $progress['offset'] ?? 0;
+            foreach ($this->calendarSlots($at) as $index => $create) {
+                if ($index < $offset) {
+                    continue;
+                }
+                if ($fingerprint !== null && $index >= $offset + self::RECOVERY_BATCH) {
+                    Cache::put(self::PROGRESS_KEY, ['fingerprint' => $fingerprint, 'offset' => $index], $at->addDay());
+
+                    return false;
+                }
+                $create();
+            }
+
+            $this->cancelLegacyRings($at);
+            $afterId = 0;
+            if ($fingerprint !== null) {
+                Cache::put(self::PROGRESS_KEY, ['fingerprint' => $fingerprint, 'afterId' => 0], $at->addDay());
+
+                return false;
+            }
+        }
+
+        $events = GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at->utc())
+            ->where('id', '>', $afterId)->lazyById($fingerprint === null ? 500 : self::RECOVERY_BATCH);
+        $processed = 0;
+        foreach ($events as $event) {
+            if ($event->discipline === 'conformation' && ($event->rules['version'] ?? null) === RegulatedEventSimulator::VERSION) {
+                $this->groupRings($event, $at);
+            }
+            $this->ensureRoster($event, $at);
+            $processed++;
+            if ($fingerprint !== null && $processed === self::RECOVERY_BATCH) {
+                Cache::put(self::PROGRESS_KEY, ['fingerprint' => $fingerprint, 'afterId' => $event->id], $at->addDay());
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @return Generator<int, Closure> */
+    private function calendarSlots(CarbonImmutable $at): Generator
+    {
         foreach (config('game-events.disciplines') as $discipline => $settings) {
             $discipline = GameEventDiscipline::from($discipline)->value;
             if ($discipline === 'progeny') {
                 continue;
             }
             foreach (range(0, 7) as $offset) {
-                $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time']), $at, $settings);
+                yield fn () => $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time']), $at, $settings);
                 if ($discipline === 'nosework') {
-                    $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time'])
+                    yield fn () => $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time'])
                         ->subHours(config('game-events.regulation_calendar.odor_test_lead_hours')), $at, $settings, odorTest: true);
                 }
                 if ($discipline === 'conformation') {
-                    $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time'])
+                    yield fn () => $this->create($discipline, 'daily', $at->startOfDay()->addDays($offset)->setTimeFromTimeString($settings['daily_time'])
                         ->addHours(config('game-events.regulation_calendar.specialty_delay_hours')), $at, $settings, specialty: true);
                 }
             }
             $sunday = $at->startOfWeek()->addDays(6)->setTime(20, 0);
             foreach ([$sunday, $sunday->addWeek()] as $date) {
-                $this->create($discipline, 'weekly', $date, $at, $settings);
+                yield fn () => $this->create($discipline, 'weekly', $date, $at, $settings);
             }
             $monthEnd = $at->endOfMonth()->setTime(20, 30);
             foreach ([$monthEnd, $at->startOfMonth()->addMonth()->endOfMonth()->setTime(20, 30)] as $date) {
-                $this->create($discipline, 'monthly', $date, $at, $settings);
+                yield fn () => $this->create($discipline, 'monthly', $date, $at, $settings);
             }
         }
-        $this->specialExhibitions($at);
-        $this->groupRings($at);
-        // Keep roster repair aligned with needsInitialization, including malformed legacy counts.
-        GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at->utc())
-            ->eachById(function (GameEvent $event) use ($at): void {
-                $this->ensureRoster($event, $at);
-            });
+        foreach ($this->specialExhibitions($at) as $create) {
+            yield $create;
+        }
     }
 
     public function ensureRoster(GameEvent $event, ?CarbonImmutable $at = null): void
@@ -88,27 +156,29 @@ final class GameEventSchedule
         }, attempts: 3);
     }
 
-    private function groupRings(CarbonImmutable $at): void
+    private function cancelLegacyRings(CarbonImmutable $at): void
     {
         GameEvent::query()->where('discipline', 'progeny')->where('status', 'registration')->where('closes_at', '>', $at->utc())
             ->where(fn ($query) => $query->whereNull('rules->regulation->format')->orWhere('rules->regulation->format', '!=', 'progeny_ring'))
             ->whereDoesntHave('entries')->update(['status' => 'cancelled']);
-        foreach (GameEvent::query()->where('discipline', 'conformation')->where('status', 'registration')->where('closes_at', '>', $at->utc())
-            ->where('rules->version', RegulatedEventSimulator::VERSION)->orderBy('id')->get() as $show) {
-            $freezeAt = $show->ends_at;
-            foreach (config('game-events.progeny_ring.disciplines', ['progeny', 'couple', 'breeders']) as $discipline) {
-                $startsAt = $freezeAt->addMinutes(config('game-events.progeny_ring.delay_minutes', 10));
-                $endsAt = $startsAt->addMinutes(config('game-events.duration_minutes', 10));
-                $rules = ['version' => RegulatedEventSimulator::VERSION, 'fee' => $show->rules['fee'], 'prizes' => $show->rules['prizes'],
-                    'energy_cost' => config('game-events.progeny_ring.energy_cost', 5), 'field_size' => $show->rules['field_size'], 'starting_npc_count' => 0, 'linked_show_id' => $show->id,
-                    'group_freezes_at' => $freezeAt->utc()->toIso8601String(), 'stages' => ['type', 'uniformity', 'movement'],
-                    'regulation' => [...$show->rules['regulation'], 'rank' => $discipline, 'format' => $discipline.'_ring']];
-                GameEvent::query()->firstOrCreate(['discipline' => $discipline, 'frequency' => $show->frequency, 'starts_at' => $startsAt], [
-                    'status' => 'registration', 'registration_opens_at' => $show->registration_opens_at, 'closes_at' => $show->closes_at,
-                    'ends_at' => $endsAt, 'rules' => $rules, 'seed' => bin2hex(random_bytes(16)),
-                ]);
-                $freezeAt = $endsAt;
-            }
+    }
+
+    private function groupRings(GameEvent $show, CarbonImmutable $at): void
+    {
+        $freezeAt = $show->ends_at;
+        foreach (config('game-events.progeny_ring.disciplines', ['progeny', 'couple', 'breeders']) as $discipline) {
+            $startsAt = $freezeAt->addMinutes(config('game-events.progeny_ring.delay_minutes', 10));
+            $endsAt = $startsAt->addMinutes(config('game-events.duration_minutes', 10));
+            $rules = ['version' => RegulatedEventSimulator::VERSION, 'fee' => $show->rules['fee'], 'prizes' => $show->rules['prizes'],
+                'energy_cost' => config('game-events.progeny_ring.energy_cost', 5), 'field_size' => $show->rules['field_size'], 'starting_npc_count' => 0, 'linked_show_id' => $show->id,
+                'group_freezes_at' => $freezeAt->utc()->toIso8601String(), 'stages' => ['type', 'uniformity', 'movement'],
+                'regulation' => [...$show->rules['regulation'], 'rank' => $discipline, 'format' => $discipline.'_ring']];
+            $ring = GameEvent::query()->firstOrCreate(['discipline' => $discipline, 'frequency' => $show->frequency, 'starts_at' => $startsAt], [
+                'status' => 'registration', 'registration_opens_at' => $show->registration_opens_at, 'closes_at' => $show->closes_at,
+                'ends_at' => $endsAt, 'rules' => $rules, 'seed' => bin2hex(random_bytes(16)),
+            ]);
+            $this->upgradeEmptyRegistration($ring, $rules, $at);
+            $freezeAt = $endsAt;
         }
     }
 
@@ -155,6 +225,12 @@ final class GameEventSchedule
 
             return;
         }
+        $this->upgradeEmptyRegistration($event, $rules, $at);
+    }
+
+    /** @param  array<string, mixed>  $rules */
+    private function upgradeEmptyRegistration(GameEvent $event, array $rules, CarbonImmutable $at): void
+    {
         if ($this->needsUpgrade($event, $rules)) {
             DB::transaction(function () use ($event, $rules, $at): void {
                 $locked = GameEvent::query()->lockForUpdate()->findOrFail($event->id);
@@ -164,13 +240,17 @@ final class GameEventSchedule
                     $locked->update(['rules' => $rules]);
                     $this->roster->initialize($locked);
                 }
-            });
+            }, attempts: 3);
         }
     }
 
     /** @param array<string, mixed> $rules */
     private function needsUpgrade(GameEvent $event, array $rules): bool
     {
+        if (isset($rules['linked_show_id'])) {
+            return ($event->rules['linked_show_id'] ?? null) === $rules['linked_show_id'] && $event->rules != $rules;
+        }
+
         return ($event->rules['version'] ?? 0) !== $rules['version']
             || ($event->rules['regulation']['version'] ?? 0) !== ($rules['regulation']['version'] ?? 0);
     }
@@ -231,11 +311,16 @@ final class GameEventSchedule
         return $regulation;
     }
 
-    private function specialExhibitions(CarbonImmutable $at): void
+    /** @return Generator<int, Closure> */
+    private function specialExhibitions(CarbonImmutable $at): Generator
     {
         $calendar = config('game-events.special_calendar');
         $settings = config('game-events.disciplines.conformation');
         $breeds = Dog::query()->where('event_profile->recognized_rkf', true)->orderBy('id')->get();
+        $existing = GameEvent::query()->where('discipline', 'conformation')->where('frequency', 'monthly')
+            ->whereBetween('starts_at', [$at->startOfDay()->utc(), $at->addDays($calendar['days_ahead'])->endOfDay()->utc()])
+            ->orderBy('starts_at')->get(['starts_at', 'rules->regulation->breedId as breed_id', 'rules->regulation->specialShow as special_show'])
+            ->groupBy(fn (GameEvent $event): string => $event->starts_at->setTimezone($at->timezone)->toDateString());
         foreach (range(0, $calendar['days_ahead']) as $offset) {
             $date = $at->startOfDay()->addDays($offset);
             $edition = $this->calendar->editionAt($date);
@@ -244,7 +329,7 @@ final class GameEventSchedule
                 $judges = config('game-events.regulation_calendar.judges');
                 $judge = $judges[($edition['monthIndex'] + $showIndex) % count($judges)];
                 $source = config('special_exhibitions.sources.'.(in_array($show['specialShow'], ['eurasia', 'russia'], true) ? $show['specialShow'] : 'titles'));
-                $this->create('conformation', 'monthly', $startsAt, $at, $settings, overrides: [
+                yield fn () => $this->create('conformation', 'monthly', $startsAt, $at, $settings, overrides: [
                     'system' => 'rkf', 'country' => 'RU', 'region' => 'moscow', 'rank' => 'cac_rkf_special', 'format' => 'conformation',
                     'specialShow' => $show['specialShow'], 'showLeg' => $show['showLeg'],
                     'judgeId' => $judge['id'], 'judgeName' => $judge['name'],
@@ -254,16 +339,28 @@ final class GameEventSchedule
                 ]);
             }
             $reservedTimes = array_fill_keys([...array_column($calendar['events'], 'time'), ...$calendar['reserved_times']], true);
+            $assigned = [];
+            foreach ($existing->get($date->toDateString(), []) as $show) {
+                $start = $show->starts_at->setTimezone($at->timezone);
+                $reservedTimes[$start->format('H:i')] = true;
+                $breedId = $show->getAttribute('breed_id');
+                if ($breedId !== null && in_array($show->getAttribute('special_show'), ['national_club', 'national_breed'], true)) {
+                    $assigned[$breedId] ??= $start;
+                }
+            }
             $breedStartsAt = $date->setTimeFromTimeString($calendar['breed_time']);
             foreach ($breeds as $breed) {
                 $profile = $breed->eventProfileDefaults();
                 $series = $profile['club_system'] === 'nkp' ? 'national_club' : 'national_breed';
-                while (isset($reservedTimes[$breedStartsAt->format('H:i')])) {
+                $startsAt = $assigned[$breed->id] ?? null;
+                if ($startsAt === null) {
+                    while (isset($reservedTimes[$breedStartsAt->format('H:i')])) {
+                        $breedStartsAt = $breedStartsAt->addMinutes($calendar['breed_interval_minutes']);
+                    }
+                    $startsAt = $breedStartsAt;
                     $breedStartsAt = $breedStartsAt->addMinutes($calendar['breed_interval_minutes']);
                 }
-                $startsAt = $breedStartsAt;
-                $breedStartsAt = $breedStartsAt->addMinutes($calendar['breed_interval_minutes']);
-                $this->create('conformation', 'monthly', $startsAt, $at, $settings, overrides: [
+                yield fn () => $this->create('conformation', 'monthly', $startsAt, $at, $settings, overrides: [
                     'system' => 'rkf', 'country' => 'RU', 'rank' => 'specialty', 'format' => 'conformation', 'breedId' => $breed->id,
                     'specialShow' => $series, 'showLeg' => '', 'showYear' => $edition['showYear'], 'showEdition' => $edition['showEdition'],
                     'sourceUrl' => config('special_exhibitions.sources.shows'),

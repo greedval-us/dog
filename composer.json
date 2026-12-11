@@ -51,6 +51,7 @@
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
             "@php artisan migrate --seed --seeder=GameCatalogueSeeder --force --no-interaction",
+            "@php artisan events:process --no-interaction",
             "npm install",
             "npm run build"
         ],

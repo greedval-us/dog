@@ -36,6 +36,16 @@ final class GameEventProcessor
         return $count;
     }
 
+    public function drainDue(CarbonImmutable $at): int
+    {
+        $processed = 0;
+        do {
+            $processed += $this->processDue($at);
+        } while ($this->hasDueEvents($at));
+
+        return $processed;
+    }
+
     public function processForOwner(User $user, ?CarbonImmutable $at = null): int
     {
         return $this->processDue($at, $user);

@@ -2,6 +2,8 @@
 
 use App\Modules\Inventory\Services\InventoryConsumption;
 use App\Modules\Pets\Services\DogWorkCompletion;
+use App\Modules\Pets\Services\Events\GameEventRoster;
+use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventFreezing;
 use App\Modules\Pets\Services\GameEventSettlement;
@@ -47,8 +49,8 @@ arch('public lifecycle operation hides locked persistence and care receipt detai
     ->expect(PetLifecycle::class)
     ->not->toHavePublicMethodsBesides(['__construct', 'synchronizeOwner', 'assertCanAdvance']);
 
-arch('HTTP and console entry points do not bypass Pets scenario transaction owners')
-    ->expect(['App\Http', 'App\Console'])
+arch('HTTP, console and jobs do not bypass Pets scenario transaction owners')
+    ->expect(['App\Http', 'App\Console', 'App\Jobs'])
     ->not->toUse([
         PetLifecycleSynchronization::class,
         PetStateSynchronizer::class,
@@ -62,6 +64,8 @@ arch('HTTP and console entry points do not bypass Pets scenario transaction owne
         PetHistoryRecorder::class,
         PetEventReservation::class,
         GameEventAdmission::class,
+        GameEventSchedule::class,
+        GameEventRoster::class,
         GameEventFreezing::class,
         GameEventSettlement::class,
         PuppyPlacementService::class,

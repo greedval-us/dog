@@ -38,8 +38,20 @@ final class QuestJournal
             }
             $state['enabled'] = $enabled;
 
+            if ($enabled && $owner->pet_slots > 1) {
+                return $this->completeSteps($owner, $state, ['unlock-slot']);
+            }
+
             return $state;
         }, enroll: $enabled);
+    }
+
+    public function reconcileUnlockedSlot(User $user): void
+    {
+        $state = $user->onboarding_journal;
+        if ($state !== null && $user->pet_slots > 1 && ! in_array('unlock-slot', $state['completed'], true)) {
+            $this->record($user, 'slot.unlocked');
+        }
     }
 
     public function select(User $user, string $chapter): void
@@ -95,23 +107,31 @@ final class QuestJournal
             return;
         }
 
-        $this->change($user, function (array $state, User $owner) use ($steps, $chapters): array {
-            $state['completed'] = array_values(array_unique([...$state['completed'], ...$steps]));
-            $state['skipped'] = array_values(array_diff($state['skipped'], $steps));
-            foreach ($chapters as $id => $chapter) {
-                if (in_array($id, $state['earned'], true) || array_diff(array_keys($chapter['steps']), $state['completed']) !== []) {
-                    continue;
-                }
+        $this->change($user, fn (array $state, User $owner): array => $this->completeSteps($owner, $state, $steps), pending: $steps);
+    }
 
-                $entry = $this->wallet->change($owner, 'coins', $chapter['coins'], 'onboarding:'.$id, 'onboarding_chapter');
-                $owner->coins = $entry->balance_after;
-                $owner->syncOriginalAttribute('coins');
-                $state['earned'][] = $id;
-                $this->notifications->questChapterCompleted($owner, $chapter['title'], $chapter['badge'], $chapter['coins']);
+    /**
+     * @param  JournalState  $state
+     * @param  list<string>  $steps
+     * @return JournalState
+     */
+    private function completeSteps(User $owner, array $state, array $steps): array
+    {
+        $state['completed'] = array_values(array_unique([...$state['completed'], ...$steps]));
+        $state['skipped'] = array_values(array_diff($state['skipped'], $steps));
+        foreach (QuestCatalog::chapters() as $id => $chapter) {
+            if (in_array($id, $state['earned'], true) || array_diff(array_keys($chapter['steps']), $state['completed']) !== []) {
+                continue;
             }
 
-            return $state;
-        }, pending: $steps);
+            $entry = $this->wallet->change($owner, 'coins', $chapter['coins'], 'onboarding:'.$id, 'onboarding_chapter');
+            $owner->coins = $entry->balance_after;
+            $owner->syncOriginalAttribute('coins');
+            $state['earned'][] = $id;
+            $this->notifications->questChapterCompleted($owner, $chapter['title'], $chapter['badge'], $chapter['coins']);
+        }
+
+        return $state;
     }
 
     private function assertKnownStep(string $step): void
@@ -145,7 +165,7 @@ final class QuestJournal
                     }
                 });
             }
-            $owner = $query->lockForUpdate()->first(['id', 'onboarding_journal', 'coins', 'starter_pet_claimed_at']);
+            $owner = $query->lockForUpdate()->first(['id', 'onboarding_journal', 'coins', 'starter_pet_claimed_at', 'pet_slots']);
             if ($owner === null) {
                 return;
             }

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Pets\Services;
+namespace App\Modules\Pets\Services\Events;
 
 use App\Models\Dog;
 use App\Models\GameEvent;

@@ -11,7 +11,9 @@ final class QuestCatalog
     /** @return array<string, QuestChapter> */
     public static function chapters(): array
     {
-        return [
+        static $chapters = null;
+
+        return $chapters ??= [
             'first-friend' => self::chapter('Your first dog', 'First friendship', [
                 'visit-kennel' => self::step(
                     'Visit the kennel',

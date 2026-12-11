@@ -2,10 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Jobs\RecoverGameEvents;
 use App\Models\User;
 use App\Modules\Pets\Actions\RecordPetOwnerActivity;
 use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
+use App\Modules\Pets\Services\Events\GameEventMaintenance;
 use App\Modules\Pets\Services\GameEventProcessor;
 use App\Modules\Pets\Services\PetLifecycle;
 use Carbon\CarbonImmutable;
@@ -14,9 +16,16 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
+use function Illuminate\Support\defer;
+
 class SynchronizePetLifecycle
 {
-    public function __construct(private PetLifecycle $lifecycle, private GameEventProcessor $events, private RecordPetOwnerActivity $activity) {}
+    public function __construct(
+        private PetLifecycle $lifecycle,
+        private GameEventProcessor $events,
+        private RecordPetOwnerActivity $activity,
+        private GameEventMaintenance $maintenance,
+    ) {}
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
@@ -25,7 +34,12 @@ class SynchronizePetLifecycle
         $at = CarbonImmutable::now()->startOfSecond();
         $actionSynchronizesOwner = $this->actionSynchronizesOwner($request);
         $actorSynchronized = false;
-        if ($actor instanceof User && $this->isInteractive($request)) {
+        $interactive = $this->isInteractive($request);
+        $gamePoll = $request->header('X-DogLive-Background') === '1' && $request->routeIs('game-events.*', 'dashboard');
+        if ($actor instanceof User && ($interactive || $gamePoll)) {
+            $this->requestEventRecovery();
+        }
+        if ($actor instanceof User && $interactive) {
             $this->activity->handle($actor, $at);
             $actor->refresh();
             if (! $actionSynchronizesOwner && $actor->boarding_plan !== PetBoardingPlan::Off) {
@@ -74,6 +88,26 @@ class SynchronizePetLifecycle
         }
 
         return $next($request);
+    }
+
+    private function requestEventRecovery(): void
+    {
+        rescue(function (): void {
+            if (! GameEventMaintenance::needsRecovery()) {
+                return;
+            }
+
+            if (GameEventMaintenance::recoveryOverdue()) {
+                defer(fn () => $this->maintenance->recover(limit: 1), 'game-events:recovery')->always();
+
+                return;
+            }
+
+            $driver = config('queue.connections.'.config('queue.default').'.driver');
+            if (in_array($driver, ['redis', 'database', 'sqs', 'beanstalkd'], true)) {
+                RecoverGameEvents::dispatch();
+            }
+        });
     }
 
     private function actionSynchronizesOwner(Request $request): bool

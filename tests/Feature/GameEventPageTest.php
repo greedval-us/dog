@@ -6,7 +6,7 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Queries\GetGameEvents;
-use App\Modules\Pets\Services\GameEventSchedule;
+use App\Modules\Pets\Services\Events\GameEventSchedule;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\Cursor;

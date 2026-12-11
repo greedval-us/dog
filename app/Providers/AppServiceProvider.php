@@ -20,6 +20,7 @@ use App\Modules\Pets\Calculators\RegulatedSportAwards;
 use App\Modules\Pets\Calculators\SpecialExhibitionAwards;
 use App\Modules\Pets\Calculators\SpecialExhibitionChampionships;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +100,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        DevCommands::artisan('schedule:work', 'scheduler');
     }
 
     /**

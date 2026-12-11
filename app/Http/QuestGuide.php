@@ -18,6 +18,7 @@ final class QuestGuide
     /** @return array<string, mixed> */
     public function page(User $user): array
     {
+        $this->journal->reconcileUnlockedSlot($user);
         $state = $this->journal->journal($user);
         $dogId = $this->activeDogId($user);
         $chapters = [];
@@ -58,6 +59,7 @@ final class QuestGuide
         if ($request->isMethod('GET') && ! $request->hasHeader('X-Inertia-Partial-Component') && ! $request->hasHeader('X-Inertia-Partial-Data')
             && $request->header('X-DogLive-Background') !== '1' && ! $request->prefetch()
             && ! str_contains(strtolower((string) $request->header('Sec-Purpose')), 'prefetch')) {
+            $this->journal->reconcileUnlockedSlot($user);
             $this->journal->record($user, 'view:'.$route);
         }
 
