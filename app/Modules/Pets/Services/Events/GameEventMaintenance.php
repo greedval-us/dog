@@ -12,6 +12,12 @@ final class GameEventMaintenance
 
     private const REQUESTED_AT = 'game-events:recovery-requested-at';
 
+    private const LAST_FALLBACK = 'game-events:last-fallback';
+
+    private const MAX_CATCH_UP = 64;
+
+    private const CATCH_UP_INTERVAL_SECONDS = 300;
+
     public function __construct(private GameEventSchedule $schedule, private GameEventProcessor $processor) {}
 
     public static function needsRecovery(): bool
@@ -49,8 +55,22 @@ final class GameEventMaintenance
             }
 
             $at = CarbonImmutable::now()->startOfSecond();
-            $processed = $this->processor->processDue($at, limit: $limit);
-            if (($limit !== null && $processed > 0) || $this->processor->hasDueEvents($at)) {
+            $batch = $limit;
+            if ($limit !== null) {
+                $previous = Cache::get(self::LAST_FALLBACK);
+                $elapsed = is_int($previous) ? max(0, $at->getTimestamp() - $previous) : 0;
+                $batch = min(self::MAX_CATCH_UP, $limit + intdiv($elapsed, self::CATCH_UP_INTERVAL_SECONDS));
+            }
+            $processed = $this->processor->processDue($at, limit: $batch);
+            if ($limit !== null) {
+                Cache::forever(self::LAST_FALLBACK, $at->getTimestamp());
+            }
+            if ($limit !== null && $processed === $batch) {
+                $this->schedule->advanceAfterDeadline();
+
+                return;
+            }
+            if ($this->processor->hasDueEvents($at)) {
                 return;
             }
 
@@ -64,5 +84,6 @@ final class GameEventMaintenance
     {
         Cache::put(self::RECENT_RUN, true, $seconds);
         Cache::forget(self::REQUESTED_AT);
+        Cache::forget(self::LAST_FALLBACK);
     }
 }

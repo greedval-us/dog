@@ -103,6 +103,8 @@ test('each individual exhibition has three sequential collective contests with a
 
     expect(GameEvent::query()->count())->toBe($count);
     config(['game-events.progeny_ring.delay_minutes' => 60]);
+    $this->artisan('events:process', ['--scheduled' => true])->assertSuccessful();
+    expect(GameEvent::query()->count())->toBe($count);
     foreach (GameEvent::query()->where('discipline', 'conformation')->get() as $show) {
         $rings = GameEvent::query()->where('rules->linked_show_id', $show->id)->orderBy('starts_at')->get();
         expect($rings->pluck('discipline')->all())->toBe(['progeny', 'couple', 'breeders']);

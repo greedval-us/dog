@@ -112,6 +112,158 @@ test('calendar recovery resumes in bounded portions until shows, finals and rost
     expect(GameEvent::query()->count())->toBe($count);
 });
 
+test('sparse recovery reaches exhibitions across local midnights and finishes the current horizon', function () {
+    $maintenance = app(GameEventMaintenance::class);
+    foreach ([4, 5, 6] as $day) {
+        foreach ([1, 7, 13, 19] as $hour) {
+            $this->travelTo(sprintf('2026-10-%02d %02d:00:00 Europe/Moscow', $day, $hour));
+            $maintenance->recover(limit: 1);
+        }
+    }
+
+    $show = GameEvent::query()->where('discipline', 'conformation')->where('closes_at', '>', now())->firstOrFail();
+    expect(GameEvent::query()->where('rules->linked_show_id', $show->id)->count())->toBe(3);
+    for ($pass = 0; $pass < 120 && GameEventMaintenance::needsRecovery(); $pass++) {
+        $maintenance->recover(limit: 1);
+    }
+
+    expect(GameEventMaintenance::needsRecovery())->toBeFalse();
+    expect(GameEvent::query()->where('discipline', 'agility')->where('frequency', 'daily')
+        ->whereDate('starts_at', '2026-10-13')->exists())->toBeTrue();
+});
+
+test('a long pause allows a bounded chronological catch-up and the next poll returns to one event', function () {
+    $this->travelTo('2026-10-04 03:00:00 UTC');
+    $events = collect(range(68, 1))->map(fn (int $minutes): GameEvent => GameEvent::factory()->create([
+        'closes_at' => now()->subMinutes($minutes + 25), 'starts_at' => now()->subMinutes($minutes + 10),
+        'ends_at' => now()->subMinutes($minutes),
+    ]));
+    $maintenance = app(GameEventMaintenance::class);
+    $maintenance->recover(limit: 1);
+    $this->travel(6)->hours();
+    $maintenance->recover(limit: 1);
+
+    $pending = GameEvent::query()->whereKey($events->pluck('id')->all())->where('status', 'registration')->orderBy('starts_at');
+    expect((clone $pending)->pluck('id')->all())->toBe($events->take(-3)->pluck('id')->all());
+    $this->travel(30)->seconds();
+    $maintenance->recover(limit: 1);
+    expect($pending->pluck('id')->all())->toBe($events->take(-2)->pluck('id')->all());
+});
+
+test('four recovery visits per day keep daily events available and settle expired events for 22 days', function () {
+    $maintenance = app(GameEventMaintenance::class);
+    $missing = [];
+    $overdue = [];
+    foreach (range(4, 25) as $day) {
+        foreach ([1, 7, 13, 19] as $hour) {
+            $this->travelTo(sprintf('2026-10-%02d %02d:00:00 Europe/Moscow', $day, $hour));
+            $maintenance->recover(limit: 1);
+        }
+        if (! GameEvent::query()->where('frequency', 'daily')->where('status', 'registration')->where('closes_at', '>', now())->exists()) {
+            $missing[] = $day;
+        }
+        $overdue[] = GameEvent::query()->whereIn('status', ['registration', 'frozen'])->where('ends_at', '<=', now())->count();
+    }
+
+    expect($missing)->toBe([])
+        ->and(max($overdue))->toBe(0);
+});
+
+test('a fee update reaches the show and all unbooked rings together before the shared deadline', function () {
+    $this->travelTo('2026-10-07 14:40:00 UTC');
+    $maintenance = app(GameEventMaintenance::class);
+    $maintenance->run(true);
+    $show = GameEvent::query()->where('discipline', 'conformation')->where('frequency', 'daily')
+        ->where('closes_at', now()->addMinutes(5))->firstOrFail();
+    $rings = GameEvent::query()->where('rules->linked_show_id', $show->id);
+    $this->travel(3)->minutes();
+    config(['game-events.frequencies.daily.fee' => 41]);
+    for ($pass = 0; $pass < 4; $pass++) {
+        $maintenance->recover(limit: 1);
+        expect((clone $rings)->where('rules->fee', $show->fresh()->rules['fee'])->count())->toBe(3);
+    }
+    expect($show->fresh()->rules['fee'])->toBe(41);
+    $this->travel(3)->minutes();
+    $maintenance->run(true);
+    expect($rings->where('rules->fee', 41)->count())->toBe(3);
+});
+
+test('a show published one minute before registration closes already has all its rings', function () {
+    $this->travelTo('2026-10-07 14:44:00 UTC');
+    $maintenance = app(GameEventMaintenance::class);
+    for ($pass = 0; $pass < 4; $pass++) {
+        $maintenance->recover(limit: 1);
+    }
+
+    $show = GameEvent::query()->where('discipline', 'conformation')->where('frequency', 'daily')
+        ->where('closes_at', now()->addMinute())->firstOrFail();
+    $rings = GameEvent::query()->where('rules->linked_show_id', $show->id);
+    expect((clone $rings)->where('closes_at', $show->closes_at)->pluck('discipline')->all())
+        ->toEqualCanonicalizing(['progeny', 'couple', 'breeders']);
+    $this->travel(2)->minutes();
+    $this->artisan('events:process', ['--scheduled' => true])->assertSuccessful();
+    expect($rings->count())->toBe(3);
+});
+
+test('a failed ring creation rolls back the show and its other rings before retrying', function () {
+    $this->travelTo('2026-10-04 03:00:00 UTC');
+    $maintenance = app(GameEventMaintenance::class);
+    $interrupt = true;
+    GameEvent::creating(function (GameEvent $event) use (&$interrupt): void {
+        if ($interrupt && $event->discipline === 'couple') {
+            $interrupt = false;
+            throw new RuntimeException('Interrupted ring creation');
+        }
+    });
+
+    expect(fn () => $maintenance->run(true))->toThrow(RuntimeException::class, 'Interrupted ring creation');
+    expect(GameEvent::query()->whereIn('discipline', ['conformation', 'progeny', 'couple', 'breeders'])->exists())->toBeFalse();
+    $maintenance->run(true);
+    $show = GameEvent::query()->where('discipline', 'conformation')->oldest('id')->firstOrFail();
+    expect(GameEvent::query()->where('rules->linked_show_id', $show->id)->count())->toBe(3);
+});
+
+test('a fee change updates unbooked events and rings without a regulation version change', function () {
+    $this->travelTo('2026-10-04 03:00:00 UTC');
+    Dog::factory()->create(['event_profile' => ['recognized_rkf' => true, 'recognized_fci' => true]]);
+    $this->artisan('events:process', ['--scheduled' => true])->assertSuccessful();
+    $daily = GameEvent::query()->where('frequency', 'daily');
+    $agility = (clone $daily)->where('discipline', 'agility')->orderBy('starts_at')->take(2)->get();
+    $entry = GameEventEntry::factory()->for($agility[0], 'event')->create(['fee' => 25]);
+    $participants = $agility[1]->entries()->orderBy('id')->pluck('id')->all();
+    expect($participants)->not->toBeEmpty();
+    $show = (clone $daily)->where('discipline', 'conformation')->oldest('starts_at')->firstOrFail();
+    $rings = GameEvent::query()->where('rules->linked_show_id', $show->id);
+    $bookedRing = (clone $rings)->where('discipline', 'couple')->firstOrFail();
+    GameEventEntry::factory()->for($bookedRing, 'event')->create(['fee' => 25]);
+
+    config(['game-events.frequencies.daily.fee' => 41]);
+    $this->artisan('events:process', ['--scheduled' => true])->assertSuccessful();
+
+    expect($agility[0]->fresh()->rules['fee'])->toBe(25)
+        ->and($entry->fresh()->fee)->toBe(25)
+        ->and($agility[1]->fresh()->rules['fee'])->toBe(41)
+        ->and($agility[1]->entries()->orderBy('id')->pluck('id')->all())->toBe($participants)
+        ->and($show->fresh()->rules['fee'])->toBe(41)
+        ->and($bookedRing->fresh()->rules['fee'])->toBe(25)
+        ->and($rings->where('rules->fee', 41)->count())->toBe(2);
+});
+
+test('reverting a fee during partial recovery repairs the already updated registrations', function () {
+    $this->travelTo('2026-10-04 03:00:00 UTC');
+    $maintenance = app(GameEventMaintenance::class);
+    $maintenance->run(true);
+    $event = GameEvent::query()->where('discipline', 'agility')->where('frequency', 'daily')->oldest('starts_at')->firstOrFail();
+    $this->travel(3)->minutes();
+    config(['game-events.frequencies.daily.fee' => 41]);
+    $maintenance->recover(limit: 1);
+    expect($event->fresh()->rules['fee'])->toBe(41);
+
+    config(['game-events.frequencies.daily.fee' => 25]);
+    $maintenance->run(true);
+    expect($event->fresh()->rules['fee'])->toBe(25);
+});
+
 test('changing rules during recovery restarts the calendar before reporting success', function () {
     $this->travelTo('2026-10-04 03:00:00 UTC');
     $maintenance = app(GameEventMaintenance::class);
@@ -275,7 +427,9 @@ test('recognizing an earlier breed preserves booked times and gives each breed o
         ->whereIn('rules->regulation->specialShow', ['national_club', 'national_breed']);
     $booked = (clone $shows)->where('rules->regulation->breedId', $last->id)->oldest('starts_at')->firstOrFail();
     $entry = GameEventEntry::factory()->for($booked, 'event')->create();
+    $published = GameEvent::query()->where('rules->linked_show_id', $booked->id)->oldest('starts_at')->get();
 
+    config(['game-events.progeny_ring.delay_minutes' => 9]);
     $middle->update(['event_profile' => ['recognized_rkf' => true]]);
     $this->artisan('events:process', ['--scheduled' => true])->assertSuccessful();
     $this->artisan('events:process')->assertSuccessful();
@@ -286,6 +440,13 @@ test('recognizing an earlier breed preserves booked times and gives each breed o
     }
     expect($booked->fresh()->starts_at)->toEqual($booked->starts_at)
         ->and($entry->fresh()->event->rules['regulation']['breedId'])->toBe($last->id);
+    $added = (clone $shows)->where('rules->regulation->breedId', $middle->id)->oldest('starts_at')->firstOrFail();
+    $newRings = GameEvent::query()->where('rules->linked_show_id', $added->id)->oldest('starts_at')->get();
+    expect($newRings->pluck('discipline')->all())->toBe(['progeny', 'couple', 'breeders']);
+    foreach ($published as $index => $ring) {
+        expect($ring->fresh()->starts_at)->toEqual($ring->starts_at)
+            ->and($newRings[$index]->starts_at)->toEqual($ring->starts_at->addMinute());
+    }
 });
 
 test('a regulation upgrade reaches empty linked rings and preserves a ring with an entry', function () {
