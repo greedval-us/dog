@@ -18,6 +18,7 @@ import type { EventDiscipline, EventDog } from '@/types/game-event';
 
 const props = defineProps<{
     dog: EventDog;
+    maxConsistencyBonus: number;
     discipline: EventDiscipline;
     exhibitionClassLabel?: string;
     classificationLabel?: string;
@@ -169,14 +170,15 @@ const careToRestore = computed(() =>
                     </dd>
                 </div>
             </dl>
-            <p v-if="preparation.maxConsistencyBonus" class="event-note">
+            <p
+                v-if="preparation.consistencyBonus !== undefined"
+                class="event-note"
+            >
                 {{
                     t(
                         'Experience in this discipline lowers the base error risk by up to {limit} percentage points.',
                         {
-                            limit: number(
-                                preparation.maxConsistencyBonus * 100,
-                            ),
+                            limit: number(maxConsistencyBonus * 100),
                         },
                     )
                 }}

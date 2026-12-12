@@ -11,7 +11,10 @@ import { entryWasWithdrawn } from '@/lib/gameEventEntries';
 import type { GameEventDetail, GameEventEntry } from '@/types/game-event';
 
 const props = defineProps<{
-    event: Pick<GameEventDetail, 'discipline' | 'regulation' | 'stages'>;
+    event: Pick<
+        GameEventDetail,
+        'discipline' | 'regulation' | 'stages' | 'maxConsistencyBonus'
+    >;
     replay: GameEventEntry;
     ownResult: boolean;
     groupRing: boolean;
@@ -200,17 +203,14 @@ defineExpose({ focusHeading });
                 </div>
             </dl>
             <p
-                v-if="replay.result.preparation.maxConsistencyBonus"
+                v-if="replay.result.preparation.consistencyBonus !== undefined"
                 class="event-note"
             >
                 {{
                     t(
                         'Experience in this discipline lowers the base error risk by up to {limit} percentage points.',
                         {
-                            limit: number(
-                                replay.result.preparation.maxConsistencyBonus *
-                                    100,
-                            ),
+                            limit: number(event.maxConsistencyBonus * 100),
                         },
                     )
                 }}

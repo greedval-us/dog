@@ -249,6 +249,7 @@ function mountEntry(
                       : null,
             requiredGearSlots: [],
             modifierCap: 0.2,
+            maxConsistencyBonus: 0.08,
             fieldSize: 8,
             hasOwnEntry: false,
             participationRules: {

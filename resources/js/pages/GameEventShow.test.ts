@@ -37,6 +37,7 @@ function eventFixture(): GameEventDetail {
         memberLimits: null,
         requiredGearSlots: [],
         modifierCap: 0.2,
+        maxConsistencyBonus: 0.08,
         fieldSize: 8,
         hasOwnEntry: false,
         participationRules: {
@@ -1508,10 +1509,11 @@ it.each([
             ...preparationFixture(),
             careerExperience: 140,
             consistencyBonus: 0.08,
-            maxConsistencyBonus: 0.12,
         };
+        const event = eventFixture();
+        event.maxConsistencyBonus = 0.12;
 
-        const html = await renderEvent(eventFixture(), null, locale, dog);
+        const html = await renderEvent(event, null, locale, dog);
 
         expect(html).toMatch(
             new RegExp(`${experienceLabel}</dt>\\s*<dd>140</dd>`),
@@ -1636,6 +1638,7 @@ it('shows recorded experience and warm-up effects in a regulated agility replay'
 
     expect(html).toMatch(/Discipline experience<\/dt>\s*<dd>45<\/dd>/);
     expect(html.match(/4\.5 pp/g)).toHaveLength(2);
+    expect(html).toContain('8 percentage points');
     expect(html).toContain('Recorded warm-up effect');
     expect(html).toContain('Base error risk: -6 pp');
     expect(html).not.toContain('<dd>140</dd>');

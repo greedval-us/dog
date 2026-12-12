@@ -148,6 +148,7 @@ test('registration exposes only the required equipment slots and total group siz
     expect($details['requiredGearSlots'])->toBe($slots);
     expect($details['memberLimits'])->toBe($limits);
     expect($details['modifierCap'])->toBe(0.2);
+    expect($details['maxConsistencyBonus'])->toBe(0.08);
 })->with([
     'canicross' => ['canicross', ['body', 'line', 'handler'], null],
     'couple' => ['couple', [], ['min' => 2, 'max' => 2]],

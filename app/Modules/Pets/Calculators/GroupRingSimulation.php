@@ -55,7 +55,6 @@ final readonly class GroupRingSimulation
         }
         $preparation = ['careMultiplier' => $average('careMultiplier'), 'initialFatigue' => $average('initialFatigue'),
             'initialFocus' => $average('initialFocus'), 'careerExperience' => $average('careerExperience'),
-            'maxConsistencyBonus' => GameEventPerformance::MAX_CAREER_CONSISTENCY,
             'consistencyBonus' => $average('consistencyBonus'), 'states' => $states, 'normalizedStats' => $stats, 'modifiers' => $modifiers];
         $criteria = (new ShowGroupRules)->criteria($discipline === 'progeny' ? $offspring : $members, $format);
         $simulation = $this->simulation;

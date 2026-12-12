@@ -154,7 +154,6 @@ final class GameEventPerformance
             'initialFatigue' => $kind->isDocumentary() ? 0.0 : $this->startingFatigue($states),
             'initialFocus' => $kind->isDocumentary() ? 100.0 : $this->startingFocus($snapshot['stats'], $states, $modifiers),
             'careerExperience' => $careerExperience,
-            'maxConsistencyBonus' => $kind->isDocumentary() ? 0.0 : self::MAX_CAREER_CONSISTENCY,
             'consistencyBonus' => $kind->isDocumentary() ? 0.0 : min(self::MAX_CAREER_CONSISTENCY, $careerExperience * self::CAREER_CONSISTENCY_PER_EXPERIENCE),
             'states' => $states, 'normalizedStats' => $normalizedStats, 'modifiers' => $modifiers,
         ];
