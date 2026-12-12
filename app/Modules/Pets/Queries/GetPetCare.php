@@ -116,7 +116,7 @@ final class GetPetCare
             'active' => $active === null ? null : [
                 'token' => $active->token,
                 'label' => $active->training_name[$locale] ?? $active->training_name['en'] ?? $options[$active->variant]->label ?? 'Training',
-                'startedAt' => $active->created_at->toIso8601String(),
+                'startedAt' => ($active->created_at ?? $pet->activity_started_at ?? $active->ends_at)->toIso8601String(),
                 'endsAt' => $active->ends_at->toIso8601String(),
                 'effects' => $active->effects,
                 'statGains' => $active->stat_gains,

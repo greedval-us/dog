@@ -42,7 +42,7 @@ final class PetTrainingPreparation
             $stat = PetStat::from($name);
             $remaining[$name] = $pet->getAttribute($stat->potentialColumn()) - $pet->getAttribute($name);
         }
-        $gains = $this->rules->gains($base, $prepared->qualities['sports'], $pet->statePercentages(null), $remaining);
+        $gains = $this->rules->gains($base, $prepared->qualities[TrainingRules::EQUIPMENT_CATEGORY], $pet->statePercentages(null), $remaining);
         if (array_sum($gains) === 0) {
             throw PetUnavailable::forCare(CareRefusal::TrainingPotential);
         }

@@ -7,9 +7,8 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Calculators\GameEventAdmissionRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
@@ -26,7 +25,15 @@ use Illuminate\Support\Str;
 
 final class RegisterGameEvent
 {
-    public function __construct(private GameEventAdmission $admission, private PetLifecycle $lifecycle, private PlayerWallet $wallet, private PetEventReservation $reservations, private GetGameEventParticipation $participation, private GameEventRoster $roster, private QuestJournal $journal) {}
+    public function __construct(
+        private GameEventAdmission $admission,
+        private PetLifecycle $lifecycle,
+        private PlayerWallet $wallet,
+        private PetEventReservation $reservations,
+        private GetGameEventParticipation $participation,
+        private GameEventRoster $roster,
+        private RecordQuestEvent $journal,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $plan
@@ -71,7 +78,7 @@ final class RegisterGameEvent
             if (($event->rules['fee'] ?? null) !== $expectedFee) {
                 throw new GameEventUnavailable('events.errors.fee');
             }
-            $multipleDogs = ($event->discipline === 'conformation' && EventRegulationData::isRegulated($event)) || EventRegulationData::isGroupRing($event);
+            $multipleDogs = $event->allowsMultipleDogs();
             $duplicates = $event->entries()->where('user_id', $owner->id);
             if ($multipleDogs) {
                 $duplicates->where('pet_id', $petId);
@@ -93,7 +100,7 @@ final class RegisterGameEvent
             $this->reservations->assertCanRegister($pet, $event);
             $preparation = $this->admission->prepare($owner, $event, $pet, $plan, $gearIds);
             $baseDivision = $this->admission->division($event, $pet, $preparation->plan);
-            $division = $event->discipline === 'conformation' || EventRegulationData::isRegulated($event) ? $baseDivision : $this->availableDivision($event, $baseDivision);
+            $division = $event->discipline === 'conformation' || $event->isRegulated() ? $baseDivision : $this->availableDivision($event, $baseDivision);
             try {
                 $this->wallet->change($owner, 'coins', -$expectedFee, 'event-registration:'.$token, 'event_registration');
             } catch (InsufficientFunds) {

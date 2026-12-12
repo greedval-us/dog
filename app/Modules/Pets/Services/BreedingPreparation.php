@@ -4,8 +4,8 @@ namespace App\Modules\Pets\Services;
 
 use App\Models\Pet;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
+use App\Modules\Pets\DTO\PetStatSnapshot;
 use App\Modules\Pets\Enums\PetSex;
-use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Exceptions\BreedingUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Generators\PuppyGenerator;
@@ -67,8 +67,8 @@ final class BreedingPreparation
         if ($weights === [] || array_sum($weights) < 1) {
             throw new BreedingUnavailable('breeding.errors.unavailable');
         }
-        $fatherStats = $this->stats($father);
-        $motherStats = $this->stats($mother);
+        $fatherStats = PetStatSnapshot::fromPet($father)->withPotentials();
+        $motherStats = PetStatSnapshot::fromPet($mother)->withPotentials();
         $rollKey = hash('sha256', serialize([$fatherStats, $motherStats, $weights, $father->exterior, $mother->exterior]));
         if (! isset($rolls[$rollKey])) {
             $puppies = $this->generator->generate($fatherStats, $motherStats, $weights, $father->exterior, $mother->exterior);
@@ -90,16 +90,5 @@ final class BreedingPreparation
             ],
             ...$rolls[$rollKey],
         ];
-    }
-
-    /** @return array<string, array{value:int,potential:int}> */
-    private function stats(Pet $pet): array
-    {
-        $stats = [];
-        foreach (PetStat::cases() as $stat) {
-            $stats[$stat->value] = ['value' => (int) $pet->getAttribute($stat->value), 'potential' => (int) $pet->getAttribute($stat->potentialColumn())];
-        }
-
-        return $stats;
     }
 }

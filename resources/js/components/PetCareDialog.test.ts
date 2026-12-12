@@ -206,6 +206,26 @@ it('refreshes home options when a player starts care without marking the action 
     expect(post.mock.calls[0][2]?.headers).toBeUndefined();
 });
 
+it('shows the category code for supplies without a translated label', async () => {
+    vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(page('food'))
+        .mockResolvedValueOnce(page('treats', 2));
+    const dialog = await renderDialog(
+        careFixture({
+            group: 'feed',
+            id: 'meal',
+            requirements: ['food'],
+            optional: ['treats'],
+        }),
+    );
+    await flushRequests();
+
+    const html = await dialog.snapshot();
+    expect(html).toContain('Food</label>');
+    expect(html).toContain('treats</label>');
+    expect(html).toMatch(enabledStartButton);
+});
+
 it('starts care with the required item when an optional supply request fails', async () => {
     const post = vi.spyOn(router, 'post').mockImplementation(() => {});
     let reject!: (error: Error) => void;

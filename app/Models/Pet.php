@@ -7,7 +7,7 @@ use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetEventProfileRules;
 use App\Modules\Pets\Calculators\PetLifecycleCalculator;
 use App\Modules\Pets\Calculators\StatePercentageCalculator;
-use App\Modules\Pets\DTO\PetStatSnapshot;
+use App\Modules\Pets\DTO\PetLifecycleSnapshot;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Enums\PetSex;
@@ -223,6 +223,22 @@ class Pet extends Model
         return $this->died_at ?? $this->surrendered_at;
     }
 
+    public function lifecycleStatus(): string
+    {
+        return match (true) {
+            $this->died_at !== null => 'deceased',
+            $this->surrendered_at !== null => 'surrendered',
+            $this->retired_at !== null => 'retired',
+            default => 'active',
+        };
+    }
+
+    public function hasPedigree(): bool
+    {
+        return ($this->father_id !== null && $this->father_id !== $this->id)
+            || ($this->mother_id !== null && $this->mother_id !== $this->id);
+    }
+
     public function retirementEligibleAt(): CarbonImmutable
     {
         return $this->born_at;
@@ -278,20 +294,7 @@ class Pet extends Model
             return;
         }
 
-        $values = [];
-        $maximums = [];
-        foreach (PetState::cases() as $state) {
-            $values[$state->value] = (float) $this->getAttribute($state->value);
-            $maximums[$state->value] = (int) $this->getAttribute($state->maximumColumn());
-        }
-
-        $result = (new PetLifecycleCalculator($calculator))->advance(
-            $at->getTimestamp(), $this->naturalDeathAt()->getTimestamp(),
-            ['values' => $values, 'maximums' => $maximums, 'updatedAt' => $this->state_updated_at->getTimestamp()],
-            ['values' => PetStatSnapshot::valuesFor($this), 'remainders' => $this->stat_decay_remainders ?? [], 'updatedAt' => $this->stats_updated_at->getTimestamp()],
-            [...($this->buffs ?? []), ...($this->debuffs ?? [])], $this->boarding_periods ?? [],
-            ['born_at' => $this->born_at->getTimestamp(), 'lifespan_months' => $this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS],
-        );
+        $result = (new PetLifecycleCalculator($calculator))->advance($at->getTimestamp(), PetLifecycleSnapshot::fromPet($this));
         $this->fill($result['values']);
         if ($result['stateUpdatedAt'] > $this->state_updated_at->getTimestamp()) {
             $this->state_updated_at = CarbonImmutable::createFromTimestampUTC($result['stateUpdatedAt']);

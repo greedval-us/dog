@@ -4,7 +4,7 @@ namespace App\Modules\Players\Services;
 
 use App\Models\GameEventEntry;
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Enums\AchievementMetric;
@@ -18,7 +18,7 @@ use InvalidArgumentException;
 /** Public cross-module operation for completed dog actions and lifetime player progress. */
 final class PlayerProgress
 {
-    public function __construct(private PlayerAchievements $achievements, private QuestJournal $journal) {}
+    public function __construct(private PlayerAchievements $achievements, private RecordQuestEvent $journal) {}
 
     /** @param list<AchievementMetric>|null $affectedMetrics */
     public function refreshAchievements(User $user, ?array $affectedMetrics = null, bool $notifyOnUnlock = false): void

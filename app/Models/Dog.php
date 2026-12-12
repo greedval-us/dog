@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Modules\Pets\Calculators\ExteriorGeneticsCalculator;
 use App\Modules\Pets\Calculators\PetEventProfileRules;
 use App\Modules\Pets\DTO\NewPetData;
 use App\Modules\Pets\Enums\DogSize;
@@ -74,6 +75,13 @@ class Dog extends Model
         return $this->name[$locale ?? app()->getLocale()] ?? $this->name['en'] ?? $this->breed;
     }
 
+    public function localizedCoatColor(string $code, string $locale): string
+    {
+        $labels = $this->coat_colors[$code] ?? [];
+
+        return $labels[$locale] ?? $labels['en'] ?? $code;
+    }
+
     public function illustration(): ?string
     {
         return array_key_exists($this->breed, config('doglive.illustrated_breeds')) ? $this->breed : null;
@@ -109,7 +117,7 @@ class Dog extends Model
         $attributes = [
             'size' => $this->size->value,
             'generation' => 1,
-            'exterior' => ['type' => 75, 'structure' => 75, 'movement' => 75],
+            'exterior' => ExteriorGeneticsCalculator::DEFAULT_EXTERIOR,
             'food_per_day' => $this->food_per_day,
             'water_per_day' => $this->water_per_day,
             'born_at' => $initializedAt,
@@ -139,8 +147,10 @@ class Dog extends Model
             'sex' => $data->sex,
             'coat_color' => $data->coatColor,
             'description' => $data->description,
-            'exterior' => $data->exterior ?? ['type' => 75, 'structure' => 75, 'movement' => 75],
         ]);
+        if ($data->exterior !== null) {
+            $pet->exterior = $data->exterior;
+        }
 
         foreach (PetStat::cases() as $stat) {
             $maximum = $data->potentials[$stat->potentialColumn()] ?? $pet->getAttribute($stat->potentialColumn());

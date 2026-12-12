@@ -14,7 +14,7 @@ class PlayerProfileController extends Controller
 {
     public function __invoke(Request $request, User $user, GetPlayerProfile $profile, GetPlayerDogs $dogs, GetDailyWork $work): Response
     {
-        $isOwner = $request->user()->is($user);
+        $isOwner = $user->is($request->user());
 
         return Inertia::render('PlayerProfile', [
             'player' => fn () => $profile->handle($user)->toArray(),

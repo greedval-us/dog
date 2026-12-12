@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $purchase_limit
  * @property CarbonImmutable|null $next_restock_at
  * @property CarbonImmutable|null $last_restock_at
+ * @property Item $item
  */
 #[Fillable(['item_id', 'currency', 'price', 'stock', 'is_active', 'sort_order', 'restock_interval_hours', 'restock_target', 'purchase_limit', 'next_restock_at', 'last_restock_at'])]
 class ShopOffer extends Model

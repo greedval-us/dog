@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Modules\Pets\Enums\PetSex;
+use App\Modules\Pets\Enums\PuppyStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\PuppyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $mother_id
  * @property int|null $user_id
  * @property int|null $pet_id
- * @property string $status
+ * @property PuppyStatus $status
  * @property string $name
  * @property PetSex $sex
  * @property string $coat_color
@@ -48,6 +49,13 @@ class Puppy extends Model
 {
     /** @use HasFactory<PuppyFactory> */
     use HasFactory;
+
+    public function canBeManagedBy(User $owner, CarbonImmutable $at): bool
+    {
+        return $this->user_id === $owner->id
+            && $this->status->awaitsDecision()
+            && $this->expires_at->isAfter($at);
+    }
 
     /** @return BelongsTo<BreedingLitter, $this> */
     public function litter(): BelongsTo
@@ -101,6 +109,7 @@ class Puppy extends Model
             'mother_id' => 'integer',
             'user_id' => 'integer',
             'pet_id' => 'integer',
+            'status' => PuppyStatus::class,
             'sex' => PetSex::class,
             'generation' => 'integer',
             'exterior' => 'array',

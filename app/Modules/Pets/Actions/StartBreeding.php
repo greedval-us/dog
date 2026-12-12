@@ -9,26 +9,30 @@ use App\Models\CurrencyTransaction;
 use App\Models\Pet;
 use App\Models\Puppy;
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Calculators\GameplayTiming;
 use App\Modules\Pets\Enums\PetSex;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Pets\Exceptions\BreedingUnavailable;
+use App\Modules\Pets\Generators\PuppyGenerator;
 use App\Modules\Pets\Services\BreedingPreparation;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\InsufficientFunds;
 use App\Modules\Players\Services\PlayerWallet;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+/** @phpstan-import-type Offspring from PuppyGenerator */
 final class StartBreeding
 {
     public function __construct(
         private PetLifecycle $lifecycle,
         private BreedingPreparation $preparation,
         private PlayerWallet $wallet,
-        private QuestJournal $journal,
+        private RecordQuestEvent $journal,
     ) {}
 
     public function handle(User $user, int $petId, string $kind, int $partnerId, int $expectedPrice, string $token): BreedingLitter
@@ -37,12 +41,8 @@ final class StartBreeding
         if (! Str::isUuid($token) || $petId < 1 || $partnerId < 1 || $expectedPrice < 0 || ! in_array($kind, ['listing', 'partner'], true)) {
             throw new BreedingUnavailable('breeding.errors.invalid');
         }
-        $candidate = $kind === 'listing' ? BreedingListing::query()->find($partnerId) : BreedingPartner::query()->find($partnerId);
-        $ownerIds = array_values(array_unique(array_filter([$user->id, $candidate instanceof BreedingListing ? $candidate->user_id : null])));
-        sort($ownerIds);
-        foreach (User::query()->whereKey($ownerIds)->orderBy('id')->get() as $owner) {
-            $this->lifecycle->synchronizeOwner($owner);
-        }
+
+        $ownerIds = $this->synchronizeOwners($user, $kind, $partnerId);
         $rolls = [];
 
         return DB::transaction(function () use ($user, $petId, $kind, $partnerId, $expectedPrice, $token, $ownerIds, &$rolls): BreedingLitter {
@@ -51,93 +51,163 @@ final class StartBreeding
             if ($owner === null || $owner->status !== PlayerStatus::Active) {
                 throw new BreedingUnavailable('breeding.errors.blocked');
             }
-            $existing = BreedingLitter::query()->where('operation_token', $token)->first();
-            if ($existing !== null) {
-                if ($existing->initiator_id !== $owner->id || $existing->own_pet_id !== $petId || $existing->price !== $expectedPrice
-                    || ($kind === 'listing' ? $existing->listing_id !== $partnerId : $existing->partner_id !== $partnerId)) {
-                    throw new BreedingUnavailable('breeding.errors.token');
-                }
 
+            $existing = $this->replay($owner, $petId, $kind, $partnerId, $expectedPrice, $token);
+            if ($existing !== null) {
                 return $existing;
             }
+
             $minimumLevel = config('doglive.breeding_minimum_level');
             if (PlayerLevelRules::progress($owner->experience)['level'] < $minimumLevel) {
                 throw new BreedingUnavailable('breeding.errors.level');
             }
-            if (CurrencyTransaction::query()->whereIn('user_id', $ownerIds)->where('operation_key', 'breeding:'.$token)->exists()) {
+            $operationKey = 'breeding:'.$token;
+            if (CurrencyTransaction::query()->whereIn('user_id', $ownerIds)->where('operation_key', $operationKey)->exists()) {
                 throw new BreedingUnavailable('breeding.errors.token');
             }
-            $offer = $kind === 'listing' ? BreedingListing::query()->find($partnerId) : BreedingPartner::query()->find($partnerId);
-            if ($offer === null || ! $offer->is_active || $offer->price !== $expectedPrice) {
-                throw new BreedingUnavailable($offer !== null && $offer->price !== $expectedPrice ? 'breeding.errors.price' : 'breeding.errors.unavailable');
-            }
-            $pets = Pet::query()->whereKey([$petId, $offer->pet_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $own = $pets->get($petId);
-            $other = $pets->get($offer->pet_id);
-            $offer = $kind === 'listing' ? BreedingListing::query()->lockForUpdate()->find($partnerId) : BreedingPartner::query()->lockForUpdate()->find($partnerId);
-            if ($own === null || $other === null || $own->user_id !== $owner->id || $offer === null || ! $offer->is_active || $offer->pet_id !== $other->id) {
-                throw new BreedingUnavailable('breeding.errors.unavailable');
-            }
-            if ($offer->price !== $expectedPrice) {
-                throw new BreedingUnavailable('breeding.errors.price');
-            }
+
+            [$own, $other, $offer] = $this->lockParentsAndOffer($owner, $petId, $kind, $partnerId, $expectedPrice);
             $otherOwner = $other->user_id === null ? null : $owners->get($other->user_id);
-            if ($offer instanceof BreedingListing && ($offer->user_id !== $other->user_id || $otherOwner === null || $otherOwner->status !== PlayerStatus::Active
-                || PlayerLevelRules::progress($otherOwner->experience)['level'] < $minimumLevel
-                || $own->sex !== PetSex::Female || $other->sex !== PetSex::Male)) {
-                throw new BreedingUnavailable('breeding.errors.unavailable');
-            }
-            if ($kind === 'partner' && $other->user_id !== null) {
-                throw new BreedingUnavailable('breeding.errors.unavailable');
-            }
+            $this->assertPartnerAvailable($offer, $own, $other, $otherOwner, $minimumLevel);
+
             $at = now()->startOfSecond();
             foreach ($owners as $lockedOwner) {
                 $this->lifecycle->assertCanAdvance($lockedOwner, $at);
             }
-            $prepared = $this->preparation->prepare($own, $other, $kind === 'partner', $at, $rolls);
-            $father = $prepared['father'];
-            $mother = $prepared['mother'];
-            if ($expectedPrice > 0 && $other->user_id !== $owner->id) {
-                try {
-                    $this->wallet->change($owner, 'coins', -$expectedPrice, 'breeding:'.$token, 'breeding_payment');
-                    if ($otherOwner !== null) {
-                        $this->wallet->change($otherOwner, 'coins', $expectedPrice, 'breeding:'.$token, 'breeding_income');
-                    }
-                } catch (InsufficientFunds) {
-                    throw new BreedingUnavailable('breeding.errors.funds');
-                }
-            }
-            $bornAt = $at->addSeconds(config('doglive.breeding_birth_seconds', GameplayTiming::BREEDING_BIRTH_SECONDS));
-            $expiresAt = $bornAt->addDays(config('doglive.puppy_decision_days', 7));
-            $litter = BreedingLitter::query()->create([
-                'operation_token' => $token, 'initiator_id' => $owner->id, 'own_pet_id' => $own->id,
-                'listing_id' => $kind === 'listing' ? $offer->id : null, 'partner_id' => $kind === 'partner' ? $offer->id : null,
-                'father_id' => $father->id, 'mother_id' => $mother->id, 'price' => $expectedPrice,
-                'snapshots' => $prepared['snapshots'],
-                'born_at' => $bornAt, 'expires_at' => $expiresAt,
-            ]);
-            foreach ($prepared['puppies'] as $index => $puppy) {
-                $caps = [];
-                foreach ($puppy['potentials'] as $stat => $potential) {
-                    $caps[$stat.'_potential'] = $potential;
-                }
-                Puppy::query()->create([
-                    'litter_id' => $litter->id, 'dog_id' => $own->dog_id, 'father_id' => $father->id, 'mother_id' => $mother->id,
-                    'user_id' => $index === $prepared['sirePuppyIndex'] ? $father->user_id : $mother->user_id,
-                    'status' => 'unborn', 'name' => '№'.($index + 1), 'sex' => $puppy['sex'], 'coat_color' => $puppy['coat_color'],
-                    'generation' => max($father->generation, $mother->generation) + 1, 'exterior' => $puppy['exterior'], 'expires_at' => $expiresAt, ...$caps,
-                ]);
-            }
-            $own->breeding_available_at = $at->addSeconds(config('doglive.breeding_cooldown_seconds', GameplayTiming::BREEDING_COOLDOWN_SECONDS));
-            $own->save();
-            if ($kind === 'listing') {
-                $other->breeding_available_at = $own->breeding_available_at;
-                $other->save();
-            }
-
+            $prepared = $this->preparation->prepare($own, $other, $offer instanceof BreedingPartner, $at, $rolls);
+            $this->payForBreeding($owner, $otherOwner, $offer->price, $operationKey);
+            $litter = $this->createLitter($own, $offer, $prepared, $at, $token);
+            $this->applyCooldown($own, $offer instanceof BreedingListing ? $other : null, $at);
             $this->journal->record($owner, 'breeding.started');
 
             return $litter;
         }, attempts: 3);
+    }
+
+    /** @return list<int> */
+    private function synchronizeOwners(User $user, string $kind, int $partnerId): array
+    {
+        $ownerIds = [$user->id];
+        if ($kind === 'listing') {
+            $sellerId = BreedingListing::query()->whereKey($partnerId)->value('user_id');
+            if ($sellerId !== null && $sellerId !== $user->id) {
+                $ownerIds[] = $sellerId;
+            }
+        }
+        sort($ownerIds);
+        foreach (User::query()->whereKey($ownerIds)->orderBy('id')->get() as $owner) {
+            $this->lifecycle->synchronizeOwner($owner);
+        }
+
+        return $ownerIds;
+    }
+
+    private function replay(User $owner, int $petId, string $kind, int $partnerId, int $expectedPrice, string $token): ?BreedingLitter
+    {
+        $existing = BreedingLitter::query()->where('operation_token', $token)->first();
+        if ($existing !== null && ($existing->initiator_id !== $owner->id || $existing->own_pet_id !== $petId
+            || $existing->price !== $expectedPrice || ($kind === 'listing' ? $existing->listing_id : $existing->partner_id) !== $partnerId)) {
+            throw new BreedingUnavailable('breeding.errors.token');
+        }
+
+        return $existing;
+    }
+
+    /** @return array{Pet, Pet, BreedingListing|BreedingPartner} */
+    private function lockParentsAndOffer(User $owner, int $petId, string $kind, int $partnerId, int $expectedPrice): array
+    {
+        $query = $kind === 'listing' ? BreedingListing::query() : BreedingPartner::query();
+        $candidate = (clone $query)->find($partnerId);
+        if ($candidate === null || ! $candidate->is_active || $candidate->price !== $expectedPrice) {
+            throw new BreedingUnavailable($candidate !== null && $candidate->price !== $expectedPrice ? 'breeding.errors.price' : 'breeding.errors.unavailable');
+        }
+
+        $pets = Pet::query()->whereKey([$petId, $candidate->pet_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $own = $pets->get($petId);
+        $other = $pets->get($candidate->pet_id);
+        $offer = $query->lockForUpdate()->find($partnerId);
+        if ($own === null || $other === null || $own->user_id !== $owner->id || $offer === null || ! $offer->is_active || $offer->pet_id !== $other->id) {
+            throw new BreedingUnavailable('breeding.errors.unavailable');
+        }
+        if ($offer->price !== $expectedPrice) {
+            throw new BreedingUnavailable('breeding.errors.price');
+        }
+
+        return [$own, $other, $offer];
+    }
+
+    private function assertPartnerAvailable(BreedingListing|BreedingPartner $offer, Pet $own, Pet $other, ?User $otherOwner, int $minimumLevel): void
+    {
+        if ($offer instanceof BreedingPartner) {
+            if ($other->user_id !== null) {
+                throw new BreedingUnavailable('breeding.errors.unavailable');
+            }
+
+            return;
+        }
+
+        if ($offer->user_id !== $other->user_id || $otherOwner === null || $otherOwner->status !== PlayerStatus::Active
+            || PlayerLevelRules::progress($otherOwner->experience)['level'] < $minimumLevel
+            || $own->sex !== PetSex::Female || $other->sex !== PetSex::Male) {
+            throw new BreedingUnavailable('breeding.errors.unavailable');
+        }
+    }
+
+    private function payForBreeding(User $owner, ?User $otherOwner, int $price, string $operationKey): void
+    {
+        if ($price === 0 || $otherOwner?->id === $owner->id) {
+            return;
+        }
+
+        try {
+            $this->wallet->change($owner, 'coins', -$price, $operationKey, 'breeding_payment');
+            if ($otherOwner !== null) {
+                $this->wallet->change($otherOwner, 'coins', $price, $operationKey, 'breeding_income');
+            }
+        } catch (InsufficientFunds) {
+            throw new BreedingUnavailable('breeding.errors.funds');
+        }
+    }
+
+    /** @param array{father:Pet, mother:Pet, snapshots:array<string,mixed>, puppies:list<Offspring>, sirePuppyIndex:int} $prepared */
+    private function createLitter(Pet $own, BreedingListing|BreedingPartner $offer, array $prepared, CarbonImmutable $at, string $token): BreedingLitter
+    {
+        $father = $prepared['father'];
+        $mother = $prepared['mother'];
+        $bornAt = $at->addSeconds(config('doglive.breeding_birth_seconds', GameplayTiming::BREEDING_BIRTH_SECONDS));
+        $expiresAt = $bornAt->addDays(config('doglive.puppy_decision_days'));
+        $litter = BreedingLitter::query()->create([
+            'operation_token' => $token, 'initiator_id' => $own->user_id, 'own_pet_id' => $own->id,
+            'listing_id' => $offer instanceof BreedingListing ? $offer->id : null,
+            'partner_id' => $offer instanceof BreedingPartner ? $offer->id : null,
+            'father_id' => $father->id, 'mother_id' => $mother->id, 'price' => $offer->price,
+            'snapshots' => $prepared['snapshots'],
+            'born_at' => $bornAt, 'expires_at' => $expiresAt,
+        ]);
+        foreach ($prepared['puppies'] as $index => $puppy) {
+            $potentials = [];
+            foreach ($puppy['potentials'] as $stat => $potential) {
+                $potentials[$stat.'_potential'] = $potential;
+            }
+            Puppy::query()->create([
+                'litter_id' => $litter->id, 'dog_id' => $own->dog_id, 'father_id' => $father->id, 'mother_id' => $mother->id,
+                'user_id' => $index === $prepared['sirePuppyIndex'] ? $father->user_id : $mother->user_id,
+                'status' => PuppyStatus::Unborn, 'name' => '№'.($index + 1), 'sex' => $puppy['sex'], 'coat_color' => $puppy['coat_color'],
+                'generation' => max($father->generation, $mother->generation) + 1, 'exterior' => $puppy['exterior'],
+                'expires_at' => $expiresAt, ...$potentials,
+            ]);
+        }
+
+        return $litter;
+    }
+
+    private function applyCooldown(Pet $own, ?Pet $listedPartner, CarbonImmutable $at): void
+    {
+        $own->breeding_available_at = $at->addSeconds(config('doglive.breeding_cooldown_seconds', GameplayTiming::BREEDING_COOLDOWN_SECONDS));
+        $own->save();
+        if ($listedPartner !== null) {
+            $listedPartner->breeding_available_at = $own->breeding_available_at;
+            $listedPartner->save();
+        }
     }
 }

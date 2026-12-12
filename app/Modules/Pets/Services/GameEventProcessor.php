@@ -6,7 +6,6 @@ use App\Models\BreedingLitter;
 use App\Models\GameEvent;
 use App\Models\Pet;
 use App\Models\User;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\PreparedRegulatedEvent;
 use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
@@ -99,7 +98,7 @@ final class GameEventProcessor
         $thresholds = [];
         if (DB::transactionLevel() === 0) {
             for ($attempt = 0; $attempt < 2; $attempt++) {
-                if ($candidate->status !== 'frozen' || $candidate->ends_at->isAfter($at) || ! EventRegulationData::isRegulated($candidate)) {
+                if ($candidate->status !== 'frozen' || $candidate->ends_at->isAfter($at) || ! $candidate->isRegulated()) {
                     break;
                 }
                 $prepared = $this->preparation->prepare($candidate);
@@ -137,19 +136,19 @@ final class GameEventProcessor
             if ($prepared !== null && ! $this->preparation->matches($prepared, $event, $entries)) {
                 return null;
             }
-            if (EventRegulationData::isGroupRing($event) && $event->status === 'registration') {
+            if ($event->isGroupRing() && $event->status === 'registration') {
                 $source = $this->groups->source($event);
                 if ($source !== null && (! in_array($source->status, ['settled', 'cancelled'], true) || $this->groups->freezeAt($event, $source)->isAfter($at))) {
                     return false;
                 }
             }
             $memberIds = $entries->pluck('pet_id')->filter();
-            if (EventRegulationData::isGroupRing($event)) {
+            if ($event->isGroupRing()) {
                 $memberIds = $entries->where('is_npc', false)
-                    ->flatMap(static fn ($entry): array => EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id))->unique();
+                    ->flatMap(static fn ($entry): array => $event->memberIds($entry->plan, $entry->pet_id))->unique();
             }
             $ownerIds = $entries->pluck('user_id')->filter();
-            if (EventRegulationData::isGroupRing($event)) {
+            if ($event->isGroupRing()) {
                 $ownerIds = $ownerIds->merge(Pet::query()->whereIn('id', $memberIds)->pluck('user_id'))->unique();
             }
             $ownerIds = $ownerIds->filter()->unique();
@@ -175,7 +174,7 @@ final class GameEventProcessor
                 }
             }
             if ($event->status === 'registration') {
-                $this->coverBoardingOwners($boardingOwners, $pets, EventRegulationData::isGroupRing($event) ? $this->groups->freezeAt($event, $source ?? null) : $event->closes_at, $thresholds);
+                $this->coverBoardingOwners($boardingOwners, $pets, $event->isGroupRing() ? $this->groups->freezeAt($event, $source ?? null) : $event->closes_at, $thresholds);
                 $this->freezing->freeze($event, $entries, $owners, $pets, $at, $thresholds);
             }
             if ($event->status === 'frozen' && $at->greaterThanOrEqualTo($event->ends_at)) {

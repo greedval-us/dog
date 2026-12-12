@@ -18,8 +18,8 @@ final readonly class PetTitleData
         return array_values($pet->titles->map(fn (PetTitle $title): array => self::fromTitle($title, $locale))->all());
     }
 
-    /** @return Title */
-    public static function fromTitle(PetTitle $title, string $locale): array
+    /** @return array{name:string,discipline:string,frequency:string,awardedAt:string} */
+    public static function summary(PetTitle $title, string $locale): array
     {
         $name = match ($title->code) {
             'conformation_best_male', 'conformation_best_female', 'conformation_best_of_breed' => __('events.awards.'.$title->code, [], $locale),
@@ -75,6 +75,14 @@ final readonly class PetTitleData
             'discipline' => $title->discipline,
             'frequency' => $title->frequency,
             'awardedAt' => $title->awarded_at->toIso8601String(),
+        ];
+    }
+
+    /** @return Title */
+    public static function fromTitle(PetTitle $title, string $locale): array
+    {
+        return [
+            ...self::summary($title, $locale),
             'code' => $title->code, 'classKey' => $title->class_key, 'rank' => $title->rank,
             'ageMonths' => $title->age_months, 'breedId' => $title->breed_id,
             'kind' => $title->kind, 'context' => $title->details, 'details' => $title->details,

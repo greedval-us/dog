@@ -8,7 +8,7 @@ use App\Models\GameEventEntry;
 use App\Models\PetTitle;
 use App\Models\User;
 use App\Modules\Pets\Calculators\GameEventSimulator;
-use App\Modules\Pets\DTO\EventRegulationData;
+use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\DTO\GameEventDivisionData;
 use App\Modules\Pets\DTO\GameEventSummaryData;
 use App\Modules\Pets\DTO\PetTitleData;
@@ -61,7 +61,7 @@ final class GetGameEventDetails
     /** @return array<string, mixed> */
     private function linkedEvents(GameEvent $event): array
     {
-        if (EventRegulationData::isGroupRing($event)) {
+        if ($event->isGroupRing()) {
             $show = $this->groups->source($event);
 
             return $show === null ? [] : ['linkedShow' => $this->linkedEvent($show)];
@@ -104,7 +104,7 @@ final class GetGameEventDetails
             if (isset($result['members'])) {
                 $result['members'] = array_map(static fn (array $member): array => [...$member, 'gradeLabel' => __('events.grades.'.$member['grade'], [], $locale)], $result['members']);
             }
-            if (($result['version'] ?? null) === 3) {
+            if (($result['version'] ?? null) === RegulatedEventSimulator::VERSION) {
                 $grade = (string) ($result['grade'] ?? (($result['qualified'] ?? false) ? 'qualified' : 'not_qualified'));
                 $qualified = (bool) ($result['qualified'] ?? false);
                 if ($event->discipline === 'canicross' && ! ($result['eliminated'] ?? false)) {

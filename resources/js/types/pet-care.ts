@@ -1,13 +1,6 @@
 import type { DogState, DogStat } from '@/types/pet';
 
-export type CareCategory =
-    | 'food'
-    | 'collars'
-    | 'leashes'
-    | 'toys'
-    | 'care'
-    | 'clothing'
-    | 'sports';
+export type CareCategory = string;
 export type CareItemSelection = Partial<Record<CareCategory, number>>;
 export type CareModifier =
     | 'energy_cost_percent'

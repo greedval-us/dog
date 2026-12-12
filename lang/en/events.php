@@ -79,6 +79,7 @@ return [
     'sport_scopes' => ['general' => 'General standings', 'breed' => 'Breed standings'],
     'certificate_policies' => [
         'nw_first_place' => 'The championship certificate is awarded only for first place in the overall class standings.',
+        'nw_standard' => 'The place required for a certificate depends on the event rank and the type of certificate.',
     ],
     'rule_source' => 'Event regulations',
     'game_year' => 'Game year: :year',

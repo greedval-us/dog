@@ -37,7 +37,7 @@ class ProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            ...$this->profileRules($this->user()->id),
+            ...$this->profileRules($this->user()?->id),
             'bio' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
     }

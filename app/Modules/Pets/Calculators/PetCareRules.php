@@ -6,9 +6,11 @@ use App\Modules\Pets\DTO\CareOption;
 use App\Modules\Pets\Enums\CareRefusal;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetActivity;
+use App\Modules\Pets\Enums\PetState;
+use InvalidArgumentException;
 
 /**
- * @phpstan-type VariantBalance array{duration: int, cooldown: int, energy: int, items: array<string, int>, effects: array<string, int>}
+ * @phpstan-type VariantBalance array{group: string, label: string, duration: int, cooldown: int, energy: int, items: array<string, int>, optional?: list<string>, effects: array<string, int>}
  * @phpstan-type CareBalance array{feeding_by_size: array<string, int>, minimum_needs: array<string, array<string, int>>, quality_bonuses: array<string, array{state: string, per_level: int, base_quality: int, max_quality: int}>, options: array<string, VariantBalance>}
  */
 final class PetCareRules
@@ -20,42 +22,48 @@ final class PetCareRules
     /** @param CareBalance $balance */
     public function __construct(private array $balance) {}
 
+    /** @return list<string> */
+    public function variants(): array
+    {
+        return array_keys($this->balance['options']);
+    }
+
+    /** @return list<string> */
+    public function itemCategories(): array
+    {
+        $categories = [TrainingRules::EQUIPMENT_CATEGORY => true];
+        foreach ($this->balance['options'] as $settings) {
+            $categories += $settings['items'] + array_fill_keys($settings['optional'] ?? [], true);
+        }
+
+        return array_keys($categories);
+    }
+
     /** @return array<string, CareOption> */
     public function options(DogSize $size): array
     {
-        $variants = [
-            'meal' => ['feed', 'A portion of food'],
-            'water' => ['feed', 'Fresh water'],
-            'walk' => ['walk', 'Walk outside'],
-            'home' => ['walk', 'Move around at home'],
-            'attention' => ['play', 'Play together'],
-            'toy' => ['play', 'Play with a toy'],
-            'wash' => ['groom', 'Rinse paws'],
-            'care' => ['groom', 'Use a care product'],
-            'nap' => ['sleep', 'Take a nap'],
-            'sleep' => ['sleep', 'Long sleep'],
-        ];
         $options = [];
-
-        foreach ($variants as $id => [$group, $label]) {
-            $settings = $this->balance['options'][$id];
-
-            if ($id === 'meal') {
-                $settings['effects']['satiety'] = $this->balance['feeding_by_size'][$size->value];
-            }
-
-            $options[$id] = new CareOption(
-                group: PetActivity::from($group), label: $label,
-                duration: $settings['duration'], cooldown: $settings['cooldown'],
-                energy: $settings['energy'], requirements: array_keys($settings['items']),
-                uses: $settings['items'], effects: $settings['effects'],
-                optional: match ($id) {
-                    'walk' => ['clothing'], 'toy' => ['sports'], default => []
-                },
-            );
+        foreach ($this->variants() as $variant) {
+            $options[$variant] = $this->option($variant, $size);
         }
 
         return $options;
+    }
+
+    public function option(string $variant, DogSize $size): CareOption
+    {
+        $settings = $this->balance['options'][$variant] ?? throw new InvalidArgumentException('Unknown care action.');
+        if ($variant === 'meal') {
+            $settings['effects']['satiety'] = $this->balance['feeding_by_size'][$size->value];
+        }
+
+        return new CareOption(
+            group: PetActivity::from($settings['group']), label: $settings['label'],
+            duration: $settings['duration'], cooldown: $settings['cooldown'],
+            energy: $settings['energy'], requirements: array_keys($settings['items']),
+            uses: $settings['items'], effects: $settings['effects'],
+            optional: $settings['optional'] ?? [],
+        );
     }
 
     /** @param array<string, float> $states */
@@ -110,7 +118,7 @@ final class PetCareRules
         }
 
         foreach ($bonuses as $state => $bonus) {
-            if (in_array($state, ['health', 'energy', 'satiety', 'hydration', 'mood', 'cleanliness', 'bond'], true)) {
+            if (PetState::tryFrom($state) !== null) {
                 $effects[$state] = ($effects[$state] ?? 0) + max(0, min(self::MAX_ITEM_BONUS, $bonus));
             }
         }

@@ -5,7 +5,6 @@ namespace App\Modules\Pets\Services\Events;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
 use App\Modules\Pets\Queries\GetPetBreedingOrigin;
 use App\Modules\Pets\Queries\GetShowGroup;
@@ -53,7 +52,7 @@ final class GroupRingField
             if ($entry->is_npc) {
                 continue;
             }
-            $ids = EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id);
+            $ids = $event->memberIds($entry->plan, $entry->pet_id);
             foreach ($ids as $id) {
                 $memberIds[$id] = true;
             }
@@ -120,7 +119,7 @@ final class GroupRingField
 
     public function withdraw(GameEventEntry $entry): void
     {
-        $key = self::key(EventRegulationData::memberIds($this->event, $entry->plan, $entry->pet_id));
+        $key = self::key($this->event->memberIds($entry->plan, $entry->pet_id));
         unset($this->compositions[$key][$entry->pet_id]);
     }
 

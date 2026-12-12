@@ -11,7 +11,6 @@ use App\Modules\Pets\Calculators\EventChampionshipRules;
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\SpecialExhibitionChampionships;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\EventTitleCredentialData;
 use App\Modules\Pets\Queries\GetPetEventProfile;
 use Illuminate\Database\Eloquent\Collection;
@@ -80,7 +79,7 @@ final class RegulatedEventProgress
         }
         $profile = $prepared['profile'];
         $credentials = $prepared['credentials'];
-        $policy = (int) (EventRegulationData::rules($event)['version'] ?? 1);
+        $policy = (int) ($event->regulation()['version'] ?? 1);
         $record->regulatory_progress = $this->rules->progression($event->discipline, $profile, $credentials);
         $record->save();
         $held = [];
@@ -114,7 +113,7 @@ final class RegulatedEventProgress
      */
     private function credentialsByPet(array $petIds, GameEvent $event): array
     {
-        $policy = (int) (EventRegulationData::rules($event)['version'] ?? 1);
+        $policy = (int) ($event->regulation()['version'] ?? 1);
         $titles = PetTitle::query()->whereIn('pet_id', $petIds)->whereIn('regulation_version', RegulatedEventRules::credentialVersions($policy))
             ->where('awarded_at', '<=', $event->ends_at)->whereIn('kind', ['certificate', 'qualification', 'comparison', 'championship'])
             ->with('consumptions')->orderByDesc('awarded_at')->orderByDesc('id')->get();

@@ -6,6 +6,10 @@ use InvalidArgumentException;
 
 final class NoseworkEntryRules
 {
+    public const string FIRST_PLACE = 'nw_first_place';
+
+    public const string STANDARD_PLACEMENTS = 'nw_standard';
+
     /** @param array<string, mixed> $rules */
     public function __construct(private array $rules) {}
 
@@ -29,6 +33,41 @@ final class NoseworkEntryRules
         }
 
         return $plans;
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @param  array<string,mixed>  $plan
+     */
+    public function validPlanFields(array $regulation, array $plan): bool
+    {
+        $odorTest = ($regulation['format'] ?? '') === 'odor_test';
+        $fields = $odorTest ? ['stages', 'sport_class', 'program', 'test_type'] : ['stages', 'sport_class', 'program'];
+
+        return array_diff(array_keys($plan), $fields) === []
+            && is_string($plan['sport_class'] ?? null)
+            && is_string($plan['program'] ?? null)
+            && (! $odorTest || is_string($plan['test_type'] ?? null));
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @return list<string>
+     */
+    public function stages(array $regulation): array
+    {
+        if (($regulation['format'] ?? '') === 'odor_test') {
+            return ['odor_test'];
+        }
+        $certificate = in_array($regulation['rank'] ?? '', ['certificate', 'championship', 'cup'], true);
+
+        return $this->rules[$certificate ? 'certificate_categories' : 'regular_categories'];
+    }
+
+    /** @param array<string,mixed> $plan */
+    public function minimumMonths(array $plan): int
+    {
+        return $this->rules['minimum_months'][$plan['sport_class'] ?? 'nw_0'] ?? PHP_INT_MAX;
     }
 
     /**

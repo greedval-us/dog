@@ -229,6 +229,26 @@ test('a Telegram API failure keeps the connection page usable without generating
     $this->assertDatabaseCount('telegram_link_tokens', 0);
 });
 
+test('partial profile reloads only contact the bot when telegram is requested', function () {
+    Http::preventStrayRequests();
+    Http::fake(['api.telegram.org/bot*/getMe' => Http::response(['ok' => true, 'result' => ['username' => 'test_bot']])]);
+    $initial = $this->actingAs(User::factory()->create())->get(route('profile.edit'))->assertOk();
+    TelegraphBot::factory()->create();
+    $headers = [
+        'X-Inertia' => 'true',
+        'X-Inertia-Partial-Component' => 'settings/Profile',
+        'X-Inertia-Version' => $initial->viewData('page')['version'],
+    ];
+
+    $this->get(route('profile.edit'), [...$headers, 'X-Inertia-Partial-Data' => 'player'])
+        ->assertOk()->assertJsonStructure(['props' => ['player']])->assertJsonMissingPath('props.telegram');
+    Http::assertNothingSent();
+
+    $this->get(route('profile.edit'), [...$headers, 'X-Inertia-Partial-Data' => 'telegram'])
+        ->assertOk()->assertJsonPath('props.telegram.botUrl', 'https://t.me/test_bot');
+    Http::assertSentCount(1);
+});
+
 test('native bot URLs are cached and changing the database token invalidates the cached identity', function () {
     $bot = TelegraphBot::factory()->create(['token' => '111:first-token', 'name' => 'Free text bot name']);
     $user = User::factory()->create();
@@ -246,6 +266,24 @@ test('native bot URLs are cached and changing the database token invalidates the
     expect(app(GetTelegramConnection::class)->handle($user)['botUrl'])->toBe('https://t.me/second_bot');
     Http::assertSentCount(2);
     expect($bot->fresh()->name)->toBe('Free text bot name');
+});
+
+test('failed bot lookups are cached briefly and retried after recovery', function () {
+    config(['doglive_telegram.bot_failure_ttl_seconds' => 10]);
+    TelegraphBot::factory()->create();
+    $user = User::factory()->create();
+    Http::preventStrayRequests();
+    Http::fake(['api.telegram.org/bot*/getMe' => Http::sequence()
+        ->push(['ok' => false, 'error_code' => 401, 'description' => 'Unauthorized'], 401)
+        ->push(['ok' => true, 'result' => ['username' => 'recovered_bot']])]);
+    $connection = app(GetTelegramConnection::class);
+
+    expect($connection->handle($user)['botUrl'])->toBeNull();
+    expect($connection->handle($user)['botUrl'])->toBeNull();
+    $this->travel(11)->seconds();
+
+    expect($connection->handle($user)['botUrl'])->toBe('https://t.me/recovered_bot');
+    Http::assertSentCount(2);
 });
 
 test('a native bot connection failure does not break the player settings page', function () {

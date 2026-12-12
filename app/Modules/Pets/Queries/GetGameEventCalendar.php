@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Queries;
 
 use App\Models\GameEvent;
 use App\Models\User;
+use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\DTO\GameEventSummaryData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -63,9 +64,9 @@ final class GetGameEventCalendar
             ->where(function (Builder $allowed) use ($user): void {
                 $allowed->whereDoesntHave('entries', fn (Builder $entries) => $entries->where('user_id', $user->id))
                     ->orWhere(function (Builder $multiple): void {
-                        $multiple->where('rules->version', 3)->where(function (Builder $formats): void {
+                        $multiple->where('rules->version', RegulatedEventSimulator::VERSION)->where(function (Builder $formats): void {
                             $formats->where('discipline', 'conformation');
-                            foreach (['progeny', 'couple', 'breeders'] as $discipline) {
+                            foreach (GameEvent::GROUP_DISCIPLINES as $discipline) {
                                 $formats->orWhere(fn (Builder $ring) => $ring->where('discipline', $discipline)
                                     ->where('rules->regulation->format', $discipline.'_ring'));
                             }

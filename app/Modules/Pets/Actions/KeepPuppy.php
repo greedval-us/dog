@@ -38,8 +38,7 @@ final class KeepPuppy
                     return $existing;
                 }
                 $puppy = Puppy::query()->lockForUpdate()->findOrFail($puppyId);
-                if ($puppy->user_id !== $owner->id || ! in_array($puppy->status, ['pending', 'listed'], true)
-                    || $puppy->expires_at->lessThanOrEqualTo(now())) {
+                if (! $puppy->canBeManagedBy($owner, now())) {
                     throw new PetUnavailable('This puppy is no longer available to keep.');
                 }
 

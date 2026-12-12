@@ -14,7 +14,7 @@ final readonly class GameEventSummaryData
     /** @return array<string, mixed> */
     public static function fromEvent(GameEvent $event, User $user): array
     {
-        $show = EventRegulationData::isRegulated($event) && ($event->discipline === 'conformation' || EventRegulationData::isGroupRing($event));
+        $show = $event->isRegulated() && ($event->discipline === 'conformation' || $event->isGroupRing());
         $simulation = $event->rules['simulation'] ?? ($event->status === 'settled' ? null : config('event_regulations.simulation'));
 
         return [
@@ -46,7 +46,7 @@ final readonly class GameEventSummaryData
                 'petRestHours' => (int) config('game-events.pet_rest_hours', 2),
             ],
             'canRegister' => self::canRegister($event, $user),
-            'stages' => array_map(fn (string $key): array => ['key' => $key, 'label' => EventRegulationData::isRegulated($event) ? __('events.stages.'.$key) : $key, 'options' => ['careful', 'balanced', 'bold']], $event->rules['stages']),
+            'stages' => array_map(fn (string $key): array => ['key' => $key, 'label' => $event->isRegulated() ? __('events.stages.'.$key) : $key, 'options' => ['careful', 'balanced', 'bold']], $event->rules['stages']),
         ];
     }
 
@@ -66,7 +66,6 @@ final readonly class GameEventSummaryData
         $at = now();
 
         return $event->status === 'registration' && $at->greaterThanOrEqualTo($event->registration_opens_at) && $at->lessThan($event->closes_at)
-            && (! $event->entries->contains('user_id', $user->id) || ($event->discipline === 'conformation' && EventRegulationData::isRegulated($event))
-                || EventRegulationData::isGroupRing($event));
+            && (! $event->entries->contains('user_id', $user->id) || $event->allowsMultipleDogs());
     }
 }

@@ -6,14 +6,19 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetTitle;
 use App\Models\User;
+use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\DTO\GameEventDivisionData;
 use App\Modules\Pets\DTO\PetTitleData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
+use LogicException;
 
-/** @phpstan-type ResultPage array{entries: list<array{id: int, eventId: int, kind: string, discipline: string, frequency: string, division: string, divisionLabel: string, rank: int, prize: int, completedAt: string, petName: string, eliminated: bool}>, nextCursor: string|null, previousCursor: string|null} */
+/**
+ * @phpstan-type CareerResult array{id: int, eventId: int, kind: string, discipline: string, frequency: string, division: string, divisionLabel: string, rank: int|null, prize: int, completedAt: string, petName: string, eliminated: bool}
+ * @phpstan-type ResultPage array{entries: list<CareerResult>, nextCursor: string|null, previousCursor: string|null}
+ */
 final class GetPetCareer
 {
     public function __construct(private GetPetTitleProgress $titleProgress) {}
@@ -74,18 +79,27 @@ final class GetPetCareer
             ->orderByDesc('completed_at')->orderByDesc('id')->cursorPaginate(20, ['*'], 'career_cursor', $cursor);
 
         return [
-            'entries' => array_values(array_map(fn (GameEventEntry $entry): array => [
-                'id' => $entry->id, 'eventId' => $entry->game_event_id,
-                'kind' => GameEventDiscipline::from($entry->event->discipline)->isExhibition() ? 'exhibition' : 'competition',
-                'discipline' => $entry->event->discipline, 'frequency' => $entry->event->frequency,
-                'divisionLabel' => GameEventDivisionData::label($entry->division, $locale, $pet->dog),
-                'division' => $entry->division, 'rank' => $entry->rank, 'prize' => $entry->pet_id === $pet->id ? $entry->prize : 0,
-                'completedAt' => $entry->completed_at->toIso8601String(),
-                'petName' => $this->historicalMemberName($entry, $pet),
-                'eliminated' => $entry->getAttribute('was_eliminated') !== 'false',
-            ], $page->items())),
+            'entries' => array_values(array_map(fn (GameEventEntry $entry): array => $this->careerResult($entry, $pet, $locale), $page->items())),
             'nextCursor' => $page->nextCursor()?->encode(),
             'previousCursor' => $page->previousCursor()?->encode(),
+        ];
+    }
+
+    /** @return CareerResult */
+    private function careerResult(GameEventEntry $entry, Pet $pet, string $locale): array
+    {
+        $event = $entry->event ?? throw new LogicException('A career result must refer to a settled event.');
+        $completedAt = $entry->completed_at ?? throw new LogicException('A career result must have a completion time.');
+
+        return [
+            'id' => $entry->id, 'eventId' => $entry->game_event_id,
+            'kind' => GameEventDiscipline::from($event->discipline)->isExhibition() ? 'exhibition' : 'competition',
+            'discipline' => $event->discipline, 'frequency' => $event->frequency,
+            'divisionLabel' => GameEventDivisionData::label($entry->division, $locale, $pet->dog),
+            'division' => $entry->division, 'rank' => $entry->rank, 'prize' => $entry->pet_id === $pet->id ? $entry->prize : 0,
+            'completedAt' => $completedAt->toIso8601String(),
+            'petName' => $this->historicalMemberName($entry, $pet),
+            'eliminated' => $entry->getAttribute('was_eliminated') !== 'false',
         ];
     }
 
@@ -129,7 +143,7 @@ final class GetPetCareer
         ];
         $partition = implode(', ', [...$identity, ...array_values($context)]);
         $groupEntries = (clone $entries)->whereHas('event', fn (Builder $events) => $events->whereIn('discipline', ['couple', 'breeders'])
-            ->where('rules->version', 3)->whereIn('rules->regulation->format', ['couple_ring', 'breeders_ring']));
+            ->where('rules->version', RegulatedEventSimulator::VERSION)->whereIn('rules->regulation->format', ['couple_ring', 'breeders_ring']));
         $query = PetTitle::query()->where(fn (Builder $titles) => $titles->where('pet_id', $pet->id)
             ->orWhere(fn (Builder $groupAwards) => $groupAwards->whereIn('game_event_entry_id', (clone $groupEntries)->select('game_event_entries.id'))
                 ->whereIn('discipline', ['couple', 'breeders'])->whereIn('kind', ['comparison', 'placement'])))
@@ -165,7 +179,7 @@ final class GetPetCareer
             ->select('game_events.discipline')->selectRaw('count(*) AS starts')
             ->selectRaw("count(case when game_event_entries.rank = 1 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS wins")
             ->selectRaw("count(case when game_event_entries.rank between 1 and 3 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS podiums")
-            ->selectRaw("count(case when (game_events.rules->>'version' = '3' and game_events.rules->'regulation'->>'rank' = 'cup' or game_events.rules->>'version' <> '3' and game_events.frequency = 'weekly') and game_event_entries.rank = 1 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS cups")
+            ->selectRaw("count(case when (game_events.rules->>'version' = ? and game_events.rules->'regulation'->>'rank' = 'cup' or game_events.rules->>'version' <> ? and game_events.frequency = 'weekly') and game_event_entries.rank = 1 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS cups", [RegulatedEventSimulator::VERSION, RegulatedEventSimulator::VERSION])
             ->groupBy('game_events.discipline')->toBase()->get();
         $summary = ['competitionStarts' => 0, 'competitionWins' => 0, 'exhibitionStarts' => 0, 'exhibitionWins' => 0, 'podiums' => 0, 'cups' => 0];
         foreach ($statistics as $statistic) {

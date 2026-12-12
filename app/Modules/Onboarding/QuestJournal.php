@@ -3,6 +3,7 @@
 namespace App\Modules\Onboarding;
 
 use App\Models\User;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Players\Services\PlayerNotifications;
 use App\Modules\Players\Services\PlayerWallet;
 use Closure;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** @phpstan-type JournalState array{enabled:bool,selected:?string,completed:list<string>,skipped:list<string>,earned:list<string>} */
-final class QuestJournal
+final class QuestJournal implements RecordQuestEvent
 {
     public function __construct(private PlayerWallet $wallet, private PlayerNotifications $notifications) {}
 

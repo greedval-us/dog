@@ -30,12 +30,13 @@ final class GetPetSkills
         foreach (Skill::query()->orderBy('id')->get() as $skill) {
             $progress = $learned->get($skill->id)?->pivot;
             $level = $progress->level ?? 0;
-            $valid = $this->rules->valid($skill->levels);
-            if ((! $skill->is_active || ! $valid) && $level === 0) {
+            $lessons = $skill->levels;
+            $availableLevels = $this->rules->valid($lessons) ? $lessons : [];
+            if ((! $skill->is_active || $availableLevels === []) && $level === 0) {
                 continue;
             }
             $levels = [];
-            foreach ($valid ? $skill->levels : [] as $lesson) {
+            foreach ($availableLevels as $lesson) {
                 $levels[] = [
                     'price' => $lesson['price'],
                     'requirements' => $this->rules->requiredValues($attributes, $lesson['requirements']),
@@ -45,12 +46,12 @@ final class GetPetSkills
             $currentRequirements = $levels[$level - 1]['requirements'] ?? [];
             $currentPercentages = $levels[$level - 1]['requirementPercentages'] ?? [];
             $next = $levels[$level] ?? null;
-            $active = $this->rules->isActive($attributes, $skill->levels, $skill->is_active, $level, ! $pet->isActive());
+            $active = $this->rules->isActive($attributes, $lessons, $skill->is_active, $level, ! $pet->isActive());
             $reason = match (true) {
                 $user->status !== PlayerStatus::Active => 'Your account is blocked.',
                 $pet->retired_at !== null => 'Retired dogs cannot learn skills.',
                 ! $pet->isActive() => 'This dog is no longer active.',
-                ! $skill->is_active || ! $valid => 'This skill is unavailable.',
+                ! $skill->is_active || $availableLevels === [] => 'This skill is unavailable.',
                 $level >= SkillRules::MAX_LEVEL => 'Your dog has mastered all levels of this skill.',
                 $pet->isBusy() => 'Finish your dog’s current activity before a skill lesson.',
                 $progress?->cooldown_until?->greaterThan($at) === true => 'Wait for the cooldown between lessons for the same skill.',

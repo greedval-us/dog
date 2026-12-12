@@ -10,12 +10,12 @@ use App\Models\User;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\DTO\BreedingBoardCandidates;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\Enums\PlayerStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use LogicException;
 
 final class PrepareBreedingBoard
 {
@@ -120,12 +120,9 @@ final class PrepareBreedingBoard
             ->with('event:id,discipline,rules')->get(['pet_id', 'plan', 'game_event_id']);
         $reserved = [];
         foreach ($entries as $entry) {
-            $members = [$entry->pet_id];
-            if (EventRegulationData::isGroupRing($entry->event)) {
-                $members = EventRegulationData::memberIds($entry->event, $entry->plan, $entry->pet_id);
-            }
-            foreach ($members as $id) {
-                if (is_int($id) && in_array($id, $petIds, true)) {
+            $event = $entry->event ?? throw new LogicException('A reserved pet entry must refer to an event.');
+            foreach ($event->memberIds($entry->plan, $entry->pet_id) as $id) {
+                if (in_array($id, $petIds, true)) {
                     $reserved[$id] = true;
                 }
             }

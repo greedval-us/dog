@@ -17,7 +17,7 @@ class PetMemorialController extends Controller
 
         return Inertia::render('PetMemorial', [
             'player' => fn () => ['username' => $user->username, 'dogsCount' => $user->pets()->active()->count()],
-            'isOwner' => $request->user()->is($user),
+            'isOwner' => $user->is($request->user()),
             'pets' => $memorial->handle($user, app()->getLocale()),
         ]);
     }
@@ -28,7 +28,7 @@ class PetMemorialController extends Controller
 
         return Inertia::render('PetMemorialShow', [
             'player' => ['username' => $user->username],
-            'isOwner' => $request->user()->is($user),
+            'isOwner' => $user->is($request->user()),
             'pet' => $snapshot['pet']->toArray(),
             'appearance' => $snapshot['appearance']->toArray(),
             'learnedSkills' => $snapshot['learnedSkills'],

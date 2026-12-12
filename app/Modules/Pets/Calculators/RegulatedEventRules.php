@@ -9,12 +9,15 @@ final class RegulatedEventRules
 {
     private AgilityEntryRules $agility;
 
+    private ExhibitionEntryRules $exhibitions;
+
     private NoseworkEntryRules $nosework;
 
     /** @param array<string, mixed> $balance */
     public function __construct(private array $balance)
     {
         $this->agility = new AgilityEntryRules($balance['regulations']['agility'] ?? []);
+        $this->exhibitions = new ExhibitionEntryRules($balance['regulations']['shows'] ?? []);
         $this->nosework = new NoseworkEntryRules($balance['regulations']['nosework'] ?? []);
     }
 
@@ -113,9 +116,7 @@ final class RegulatedEventRules
             'couple', 'breeders' => ['type', 'uniformity', 'movement'],
             'agility' => $this->agility->stages($regulation),
             'canicross' => ['start', 'course', 'finish'],
-            'nosework' => ($regulation['format'] ?? '') === 'odor_test'
-                ? ['odor_test']
-                : $this->balance['regulations']['nosework'][in_array($regulation['rank'] ?? '', ['certificate', 'championship', 'cup'], true) ? 'certificate_categories' : 'regular_categories'],
+            'nosework' => $this->nosework->stages($regulation),
             default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
         };
     }
@@ -129,11 +130,8 @@ final class RegulatedEventRules
         return match ($discipline) {
             'agility' => $this->agility->minimumMonths($regulation),
             'canicross' => $this->balance['regulations']['canicross']['minimum_months'],
-            'nosework' => $this->balance['regulations']['nosework']['minimum_months'][$plan['sport_class'] ?? 'nw_0'] ?? PHP_INT_MAX,
-            'conformation' => ($plan['exhibition_class'] ?? '') === '' ? ExhibitionClass::MINIMUM_MONTHS
-                : (ExhibitionClass::tryFrom($plan['exhibition_class']) ?? ExhibitionClass::Open)->minimumMonths(),
-            'progeny' => 15,
-            'couple', 'breeders' => ($regulation['system'] ?? 'rkf') === 'fci' ? 3 : 9,
+            'nosework' => $this->nosework->minimumMonths($plan),
+            'conformation', 'progeny', 'couple', 'breeders' => $this->exhibitions->minimumMonths($discipline, $regulation, $plan),
             default => PHP_INT_MAX,
         };
     }
@@ -145,50 +143,17 @@ final class RegulatedEventRules
      */
     public function validPlan(string $discipline, array $regulation, array $profile, int $ageMonths, array $plan): bool
     {
-        $allowed = match ($discipline) {
-            'conformation' => ['stages', 'exhibition_class'],
-            'progeny' => ['stages', 'offspring_ids'],
-            'couple', 'breeders' => ['stages', 'member_ids'],
-            'agility' => ['stages', 'sport_class'],
-            'nosework' => ($regulation['format'] ?? '') === 'odor_test'
-                ? ['stages', 'sport_class', 'program', 'test_type']
-                : ['stages', 'sport_class', 'program'],
-            'canicross' => ['stages', 'sport_class', 'handler_category'],
-            default => [],
+        $validFields = match ($discipline) {
+            'conformation', 'progeny', 'couple', 'breeders' => $this->exhibitions->validPlanFields($discipline, $profile, $plan),
+            'agility' => $this->agility->validPlanFields($plan),
+            'nosework' => $this->nosework->validPlanFields($regulation, $plan),
+            'canicross' => array_diff(array_keys($plan), ['stages', 'sport_class', 'handler_category']) === []
+                && is_string($plan['sport_class'] ?? null)
+                && (! isset($plan['handler_category']) || is_string($plan['handler_category'])),
+            default => false,
         };
-        if ($allowed === [] || array_diff(array_keys($plan), $allowed) !== []) {
+        if (! $validFields) {
             return false;
-        }
-        if ($discipline === 'conformation' && ! is_string($plan['exhibition_class'] ?? null)) {
-            return false;
-        }
-        if (in_array($discipline, ['agility', 'nosework', 'canicross'], true) && ! is_string($plan['sport_class'] ?? null)) {
-            return false;
-        }
-        if ($discipline === 'nosework' && (! is_string($plan['program'] ?? null)
-            || (($regulation['format'] ?? '') === 'odor_test' && ! is_string($plan['test_type'] ?? null)))) {
-            return false;
-        }
-        if ($discipline === 'canicross' && isset($plan['handler_category']) && ! is_string($plan['handler_category'])) {
-            return false;
-        }
-        if ($discipline === 'progeny') {
-            $offspring = $plan['offspring_ids'] ?? null;
-            if (! is_array($offspring) || ! array_is_list($offspring)
-                || ! $this->allowsOffspringCount(count($offspring))
-                || count(array_filter($offspring, fn (mixed $id): bool => is_int($id) && $id > 0)) !== count($offspring)
-                || count(array_unique($offspring)) !== count($offspring)) {
-                return false;
-            }
-        }
-        if (in_array($discipline, ['couple', 'breeders'], true)) {
-            $companions = $plan['member_ids'] ?? null;
-            if (! is_array($companions) || ! array_is_list($companions) || ! ShowGroupRules::allowsMemberCount($discipline, count($companions) + 1)
-                || count(array_filter($companions, static fn (mixed $id): bool => is_int($id) && $id > 0)) !== count($companions)
-                || count(array_unique($companions)) !== count($companions) || in_array($profile['id'] ?? null, $companions, true)
-                || ($plan['stages'] ?? []) !== array_fill(0, 3, 'balanced')) {
-                return false;
-            }
         }
         $decisions = $plan['stages'] ?? null;
         if (! is_array($decisions) || ! array_is_list($decisions)
@@ -222,16 +187,12 @@ final class RegulatedEventRules
     /** @return array{min:int,max:int} */
     public function offspringLimits(): array
     {
-        $shows = $this->balance['regulations']['shows'];
-
-        return ['min' => $shows['progeny_minimum'], 'max' => $shows['progeny_maximum']];
+        return $this->exhibitions->offspringLimits();
     }
 
     public function allowsOffspringCount(int $count): bool
     {
-        $limits = $this->offspringLimits();
-
-        return $count >= $limits['min'] && $count <= $limits['max'];
+        return $this->exhibitions->allowsOffspringCount($count);
     }
 
     /** @param array<string,mixed> $profile */

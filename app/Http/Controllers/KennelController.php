@@ -32,7 +32,7 @@ class KennelController extends Controller
 
         return Inertia::render('Kennel', [
             'canClaimStarterPet' => $user->canClaimStarterPet(),
-            'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
+            'freeSlots' => $user->freePetSlots(),
             'price' => config('doglive.kennel_price'),
             'startingPercent' => PetStat::INITIAL_PERCENT,
             'potentialVariationPercent' => StarterPetGenerator::POTENTIAL_VARIATION_PERCENT,

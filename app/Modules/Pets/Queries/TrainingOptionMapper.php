@@ -24,7 +24,8 @@ final class TrainingOptionMapper
         return new CareOption(
             group: PetActivity::Training, label: $training->name[$locale] ?? $training->name['en'] ?? $training->code,
             duration: $training->duration_seconds, cooldown: $training->cooldown_seconds,
-            energy: $training->energy_cost, requirements: ['sports'], optional: [], uses: ['sports' => 1],
+            energy: $training->energy_cost, requirements: [TrainingRules::EQUIPMENT_CATEGORY], optional: [],
+            uses: [TrainingRules::EQUIPMENT_CATEGORY => 1],
             effects: array_map(fn (int $cost): int => -$cost, $training->state_costs),
             statGains: $training->stat_gains, trainingName: $training->name, risks: $risks,
         );

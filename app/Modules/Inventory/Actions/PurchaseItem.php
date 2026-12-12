@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Inventory\DTO\PurchaseItemData;
 use App\Modules\Inventory\Exceptions\ItemUnavailable;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerProgress;
@@ -23,7 +23,7 @@ use InvalidArgumentException;
 
 final class PurchaseItem
 {
-    public function __construct(private PlayerWallet $wallet, private CompetitionAmmunitionRules $ammunition, private PlayerProgress $progress, private QuestJournal $journal) {}
+    public function __construct(private PlayerWallet $wallet, private CompetitionAmmunitionRules $ammunition, private PlayerProgress $progress, private RecordQuestEvent $journal) {}
 
     /** One token identifies one purchase of one instance, including after its destruction. */
     public function handle(User $user, PurchaseItemData $data): ItemPurchase

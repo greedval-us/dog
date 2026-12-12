@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Queries;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
+use App\Models\PetTitle;
 use App\Models\User;
 use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\Calculators\GameEventParticipationRules;
@@ -20,6 +21,7 @@ use App\Modules\Pets\Enums\ExhibitionClass;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -47,31 +49,37 @@ final class GetGameEventRegistrationDogs
     /** @return list<array<string, mixed>> */
     public function handle(User $user, string $locale, ?GameEvent $event = null): array
     {
-        $pets = $user->pets()->with(['dog', 'titles', 'skills', 'sportRecords'])->withExists('activeDiseaseEpisodes')->orderBy('id')->get();
+        $showTitles = $event === null || (! $event->isGroupRing() && ! $event->isDocumentary());
+        $pets = $user->pets()->with([
+            'dog', 'skills', 'sportRecords',
+            'titles' => static fn (Relation $titles) => $showTitles
+                ? $titles->select(['id', 'pet_id', 'kind', 'code', 'discipline', 'frequency', 'awarded_at', 'class_key', 'rank', 'details'])
+                : $titles->where('kind', 'championship')->select(['id', 'pet_id', 'kind', 'code']),
+        ])->withExists('activeDiseaseEpisodes')->orderBy('id')->get();
         $ids = array_values($pets->map(fn (Pet $pet): int => $pet->id)->all());
         $participations = $event === null ? [] : $this->participation->entries($user->id, $ids, [$event]);
         $children = $event === null || $event->discipline === GameEventDiscipline::Progeny->value
             ? Pet::query()->where(fn (Builder $query) => $query->whereIn('father_id', $ids)->orWhereIn('mother_id', $ids))
                 ->withCount('titles')->orderBy('id')->get(['id', 'dog_id', 'father_id', 'mother_id', 'name', 'exterior'])
             : new Collection;
-        $ringMembers = $event !== null && EventRegulationData::isProgenyRing($event)
+        $ringMembers = $event !== null && $event->isProgenyRing()
             ? $this->groups->previewMembers($event, $this->progeny->entries($event, [...$ids, ...$children->modelKeys()])) : null;
-        $groupData = $event !== null && EventRegulationData::isGroupRing($event) && ! EventRegulationData::isProgenyRing($event)
+        $groupData = $event !== null && $event->isGroupRing() && ! $event->isProgenyRing()
             ? $this->groupRegistrationData($user, $event, $ids, array_values($pets->map(static fn (Pet $pet): int => $pet->dog_id)->unique()->all())) : null;
 
-        return array_values($pets->map(function (Pet $pet) use ($children, $locale, $event, $user, $participations, $ringMembers, $groupData): array {
+        return array_values($pets->map(function (Pet $pet) use ($children, $locale, $event, $user, $participations, $ringMembers, $groupData, $showTitles): array {
             $pet->advanceTo(now(), $this->decay);
             $ageMonths = $pet->ageMonthsAt($event->starts_at ?? now());
             $classes = $event?->discipline === GameEventDiscipline::Conformation->value ? ExhibitionClass::availableAt($ageMonths) : [];
             $profile = $this->profiles->forRegistration($pet);
-            $entryOptions = $event !== null && EventRegulationData::isRegulated($event)
-                ? $this->regulatedRules->entryOptions($event->discipline, EventRegulationData::rules($event), $profile, $ageMonths) : [];
+            $entryOptions = $event !== null && $event->isRegulated()
+                ? $this->regulatedRules->entryOptions($event->discipline, $event->regulation(), $profile, $ageMonths) : [];
             $eligibleOptions = array_values(array_filter($entryOptions, fn (array $option): bool => $option['eligible']));
 
             return [
                 'id' => $pet->id, 'name' => $pet->name, 'breed' => $pet->dog->localizedName($locale), 'size' => $pet->size->value,
                 'isActive' => $pet->isActive(), 'isBusy' => $pet->isBusy(), 'exterior' => $pet->exterior,
-                'titles' => PetTitleData::fromPet($pet, $locale),
+                'titles' => $showTitles ? $pet->titles->map(fn (PetTitle $title): array => PetTitleData::summary($title, $locale))->values()->all() : [],
                 'ageMonths' => $ageMonths,
                 'availableClasses' => array_map(fn (ExhibitionClass $class): array => ['key' => $class->value, 'label' => __('events.classes.'.$class->value, [], $locale)], $classes),
                 'defaultClass' => $classes[0]->value ?? null,
@@ -173,7 +181,7 @@ final class GetGameEventRegistrationDogs
      */
     private function preparation(Pet $pet, GameEvent $event, string $locale, int $ownerId, array $participations, ?string $eligibleDivision): array
     {
-        $performanceDiscipline = EventRegulationData::isGroupRing($event) ? 'conformation' : $event->discipline;
+        $performanceDiscipline = $event->isGroupRing() ? 'conformation' : $event->discipline;
         $snapshot = PetCompetitionSnapshot::fromPet($pet, $this->skills, $performanceDiscipline);
         $preparation = $this->performance->preparation($performanceDiscipline, $snapshot);
         $kind = GameEventDiscipline::from($performanceDiscipline);
@@ -184,9 +192,9 @@ final class GetGameEventRegistrationDogs
             'energyPercentage' => $states['energy'], 'energy' => $pet->energy,
             'busy' => $pet->isBusy(), 'activityEndsAt' => $pet->activity_ends_at,
         ], [
-            'startsAt' => $event->starts_at, 'closesAt' => EventRegulationData::isGroupRing($event) ? $event->starts_at : $event->closes_at, 'energyCost' => $event->rules['energy_cost'] ?? 0,
-            ...(EventRegulationData::isRegulated($event) ? [
-                'minimumMonths' => EventRegulationData::isGroupRing($event) ? 0 : $this->regulatedRules->minimumMonths($event->discipline, EventRegulationData::rules($event), []),
+            'startsAt' => $event->starts_at, 'closesAt' => $event->isGroupRing() ? $event->starts_at : $event->closes_at, 'energyCost' => $event->rules['energy_cost'] ?? 0,
+            ...($event->isRegulated() ? [
+                'minimumMonths' => $event->isGroupRing() ? 0 : $this->regulatedRules->minimumMonths($event->discipline, $event->regulation(), []),
             ] : []),
         ]);
         $tier = (int) ($pet->sportRecords->firstWhere('discipline', $event->discipline)->tier ?? 0);
@@ -195,9 +203,9 @@ final class GetGameEventRegistrationDogs
             $class = ExhibitionClass::availableAt($pet->ageMonthsAt($event->starts_at))[0]->value ?? 'unavailable';
             $division = $class.':breed-'.$pet->dog_id.':'.$pet->sex->value;
         }
-        if (EventRegulationData::isGroupRing($event)) {
+        if ($event->isGroupRing()) {
             $division = $event->discipline.':breed-'.$pet->dog_id;
-        } elseif (EventRegulationData::isRegulated($event)) {
+        } elseif ($event->isRegulated()) {
             if ($eligibleDivision !== null) {
                 $division = $eligibleDivision;
             } else {

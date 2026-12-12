@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Queries;
 use App\Models\Puppy;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\DTO\PuppyCardData;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Players\Enums\PlayerStatus;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -25,7 +26,7 @@ final class GetPuppyMarket
         }
         $at = now();
         $query = Puppy::query()->with(['dog', 'litter:id,born_at', 'user:id,name,username'])
-            ->where('status', $source === 'kennel' ? 'kennel' : 'listed')
+            ->where('status', $source === 'kennel' ? PuppyStatus::Kennel : PuppyStatus::Listed)
             ->whereHas('litter', fn (Builder $litter): Builder => $litter->where('born_at', '>', $at->subSeconds(PetAgeRules::MINIMUM_LIFESPAN_SECONDS)));
         if ($source === 'players') {
             $query->where('expires_at', '>', $at)->whereHas('user', fn (Builder $owner): Builder => $owner->where('status', PlayerStatus::Active));

@@ -13,6 +13,7 @@ use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Enums\PetState;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Players\DTO\PlayerProgressFact;
+use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerProgress;
 use Carbon\CarbonImmutable;
 
@@ -27,6 +28,25 @@ final class PetCareCompletion
         private PetHistoryRecorder $history,
         private PlayerProgress $progress,
     ) {}
+
+    /**
+     * Lock and settle the current receipt after the caller locks the owner and pet.
+     *
+     * @phpstan-impure
+     *
+     * @param  array<string, int>  $thresholds
+     */
+    public function completeDue(User $owner, Pet $pet, CarbonImmutable $at, array &$thresholds): ?int
+    {
+        if ($owner->status !== PlayerStatus::Active || $pet->activity_token === null) {
+            return null;
+        }
+        $care = PetCareAction::query()->where('user_id', $owner->id)->where('pet_id', $pet->id)
+            ->where('activity_token', $pet->activity_token)->where('ends_at', '<=', $at)
+            ->whereNull('completed_at')->whereNull('cancelled_at')->lockForUpdate()->first();
+
+        return $care !== null && $this->complete($owner, $pet, $care, $at, $thresholds) ? $care->id : null;
+    }
 
     /**
      * Settle care at its finish time before advancing the pet further. The caller holds owner, pet and receipt locks.

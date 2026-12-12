@@ -13,6 +13,13 @@ final readonly class AgilityEntryRules
         return array_map(static fn (int $level): array => ['sport_class' => 'agility_'.$level], [1, 2, 3]);
     }
 
+    /** @param array<string,mixed> $plan */
+    public function validPlanFields(array $plan): bool
+    {
+        return array_diff(array_keys($plan), ['stages', 'sport_class']) === []
+            && is_string($plan['sport_class'] ?? null);
+    }
+
     /** @param array<string,mixed> $regulation */
     public static function isCombined(array $regulation): bool
     {

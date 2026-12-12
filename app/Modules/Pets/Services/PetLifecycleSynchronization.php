@@ -12,7 +12,6 @@ use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
-use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +45,7 @@ final class PetLifecycleSynchronization
                     $expiredListingPetIds[] = $pet->id;
                 }
                 if (($pet->boarding_periods ?? []) !== []) {
-                    $completedCareId = $this->completeDueCare($owner, $pet, $at, $thresholds);
+                    $completedCareId = $this->careCompletion->completeDue($owner, $pet, $at, $thresholds);
                     if ($completedCareId !== null) {
                         $completedCareIds[] = $completedCareId;
                     }
@@ -60,7 +59,7 @@ final class PetLifecycleSynchronization
                 if ($elapsed->archivedAt() === null && ! $elapsed->isDirty('retired_at')) {
                     continue;
                 }
-                $completedCareId = $this->completeDueCare($owner, $pet, $at, $thresholds);
+                $completedCareId = $this->careCompletion->completeDue($owner, $pet, $at, $thresholds);
                 if ($completedCareId !== null) {
                     $completedCareIds[] = $completedCareId;
                 }
@@ -78,19 +77,6 @@ final class PetLifecycleSynchronization
         }, attempts: 3);
     }
 
-    /** @param array<string, int> $thresholds */
-    private function completeDueCare(User $owner, Pet $pet, CarbonImmutable $at, array &$thresholds): ?int
-    {
-        if ($owner->status !== PlayerStatus::Active || $pet->activity_token === null) {
-            return null;
-        }
-        $care = PetCareAction::query()->where('user_id', $owner->id)->where('pet_id', $pet->id)
-            ->where('activity_token', $pet->activity_token)->where('ends_at', '<=', $at)
-            ->whereNull('completed_at')->whereNull('cancelled_at')->lockForUpdate()->first();
-
-        return $care !== null && $this->careCompletion->complete($owner, $pet, $care, $at, $thresholds) ? $care->id : null;
-    }
-
     /** The caller holds the owner row lock in the transaction that will change gameplay state. */
     public function assertCanAdvance(User $owner, ?CarbonImmutable $at = null): void
     {
@@ -105,7 +91,7 @@ final class PetLifecycleSynchronization
     public function persist(Pet $pet): void
     {
         $died = $pet->isDirty('died_at') && $pet->died_at !== null;
-        $retired = $pet->isDirty('retired_at') && $pet->retired_at !== null;
+        $retiredAt = $pet->isDirty('retired_at') ? $pet->retired_at : null;
         $archivedAt = $pet->archivedAt();
         if ($archivedAt !== null) {
             PetSaleListing::query()->where('pet_id', $pet->id)->where('is_active', true)->update(['is_active' => false]);
@@ -115,7 +101,7 @@ final class PetLifecycleSynchronization
             DogWorkShift::query()->where('pet_id', $pet->id)->whereNull('completed_at')->whereNull('cancelled_at')
                 ->update(['cancelled_at' => $archivedAt]);
         }
-        if ($archivedAt !== null || $retired) {
+        if ($archivedAt !== null || $retiredAt !== null) {
             BreedingListing::query()->where('pet_id', $pet->id)->where('is_active', true)->update(['is_active' => false]);
         }
         $pet->save();
@@ -131,8 +117,8 @@ final class PetLifecycleSynchronization
                 'changes' => [],
             ]);
         }
-        if ($retired) {
-            $this->history->record($pet, 'life.retirement', 'life.retirement:'.$pet->id.':'.$pet->retired_at->getTimestamp(), $pet->retired_at, [
+        if ($retiredAt !== null) {
+            $this->history->record($pet, 'life.retirement', 'life.retirement:'.$pet->id.':'.$retiredAt->getTimestamp(), $retiredAt, [
                 'stage' => 'completed', 'automatic' => false, 'changes' => [],
             ]);
         }

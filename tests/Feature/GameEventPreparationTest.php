@@ -4,6 +4,7 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetDisease;
+use App\Models\PetTitle;
 use App\Models\User;
 use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Calculators\GameEventSimulator;
@@ -52,6 +53,23 @@ test('preparation explains current care and inherited training potential using t
 
     expect($result['stages'][0]['factors']['quality'])->toBe(48.6);
     expect($result['preparation']['careMultiplier'])->toBe(0.972);
+});
+
+test('registration lists compact title labels without the underlying award documents', function () {
+    $owner = User::factory()->create();
+    $pet = Pet::factory()->for($owner)->create();
+    $past = GameEvent::factory()->create([
+        'status' => 'settled', 'closes_at' => now()->subMinutes(25), 'starts_at' => now()->subMinutes(10), 'ends_at' => now(),
+    ]);
+    $entry = GameEventEntry::factory()->for($past, 'event')->for($pet)->for($owner)->create(['status' => 'completed', 'completed_at' => now()]);
+    PetTitle::factory()->for($entry, 'entry')->for($pet)->create(['details' => ['credential_title_ids' => [10, 20]]]);
+    $event = GameEvent::factory()->create();
+
+    $dogs = app(GetGameEvents::class)->registrationDogs($owner, 'en', $event);
+
+    expect($dogs[0]['titles'])->toBe([[
+        'name' => 'Club winner: Agility', 'discipline' => 'agility', 'frequency' => 'daily', 'awardedAt' => now()->toIso8601String(),
+    ]]);
 });
 
 test('preparation exposes health energy and conflicting activity before a player pays', function () {

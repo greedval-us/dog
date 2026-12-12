@@ -28,7 +28,7 @@ class PetSaleController extends Controller
 
         return Inertia::render('PetMarket', [
             ...$market->handle($user, app()->getLocale()),
-            'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
+            'freeSlots' => $user->freePetSlots(),
             'purchaseToken' => (string) Str::uuid(),
             'serverNow' => now()->toIso8601String(),
         ]);

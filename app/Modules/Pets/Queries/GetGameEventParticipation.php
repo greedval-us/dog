@@ -7,9 +7,9 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Calculators\GameEventParticipationRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use LogicException;
 
 /**
  * @phpstan-import-type Event from GameEventParticipationRules
@@ -49,14 +49,13 @@ final class GetGameEventParticipation
             ->whereHas('event', fn (Builder $query): Builder => $query->where('ends_at', '>=', $from)->where('closes_at', '<', $until))
             ->with('event:id,discipline,status,starts_at,closes_at,ends_at,rules')->orderBy('id')->get()
             ->flatMap(function (GameEventEntry $entry): array {
-                $members = [$entry->pet_id];
-                if (EventRegulationData::isGroupRing($entry->event)) {
-                    $members = EventRegulationData::memberIds($entry->event, $entry->plan, $entry->pet_id);
-                }
+                $event = $entry->event ?? throw new LogicException('A participation entry must refer to an event.');
+                $members = $event->isGroupRing() ? $event->memberIds($entry->plan, $entry->pet_id) : [$entry->pet_id];
+                $participation = $this->event($event);
 
                 return array_map(fn (?int $petId): array => [
                     'userId' => $entry->user_id, 'petId' => $petId, 'status' => $entry->status, 'isNpc' => $entry->is_npc,
-                    'event' => $this->event($entry->event),
+                    'event' => $participation,
                 ], $members);
             })->all());
     }
@@ -112,7 +111,7 @@ final class GetGameEventParticipation
     {
         return ['id' => $event->id, 'discipline' => $event->discipline, 'status' => $event->status,
             'startsAt' => $event->starts_at, 'closesAt' => $event->closes_at, 'endsAt' => $event->ends_at,
-            'documentary' => EventRegulationData::isDocumentary($event),
-            'attendanceId' => EventRegulationData::isGroupRing($event) ? (int) ($event->rules['linked_show_id'] ?? $event->id) : $event->id];
+            'documentary' => $event->isDocumentary(),
+            'attendanceId' => $event->isGroupRing() ? (int) ($event->rules['linked_show_id'] ?? $event->id) : $event->id];
     }
 }

@@ -65,11 +65,8 @@ final class EventChampionshipRules
                 $credits = $national->credits($title);
                 $this->grant($awards, $held, $title, $credits, $this->criteria->meets($credits, $count, $count));
             }
-            $cac = $national->credits('CH_RUS');
-            $allSpecial = $national->specialCredits();
-            $adultEligible = $this->criteria->meets($cac, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES)
-                && (in_array('JCH_RUS', $held, true) || isset($awards['JCH_RUS']) || $this->criteria->span($cac) >= $this->intervalSeconds || $this->criteria->meets($allSpecial, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES) || $this->criteria->meets($cac, self::RUSSIAN_NO_INTERVAL_CERTIFICATES, self::RUSSIAN_NO_INTERVAL_CERTIFICATES));
-            $this->grant($awards, $held, 'CH_RUS', $cac, $adultEligible);
+            $juniorChampion = in_array('JCH_RUS', $held, true) || isset($awards['JCH_RUS']);
+            $this->grant($awards, $held, 'CH_RUS', $national->credits('CH_RUS'), $this->qualifiesForAdultTitle($national, $juniorChampion));
             foreach (NationalShowEvidence::RKF_CERTIFICATES as $title => $certificate) {
                 $receipts = $national->certificates($certificate);
                 $this->grant($awards, $held, $title, $receipts, $receipts !== []);
@@ -93,6 +90,21 @@ final class EventChampionshipRules
         }
 
         return $awards;
+    }
+
+    private function qualifiesForAdultTitle(NationalShowEvidence $national, bool $juniorChampion): bool
+    {
+        $credits = $national->credits('CH_RUS');
+        $standard = self::RUSSIAN_STANDARD_CERTIFICATES;
+        $withoutInterval = self::RUSSIAN_NO_INTERVAL_CERTIFICATES;
+        if (! $this->criteria->meets($credits, $standard, $standard)) {
+            return false;
+        }
+
+        return $juniorChampion
+            || $this->criteria->span($credits) >= $this->intervalSeconds
+            || $this->criteria->meets($national->specialCredits(), $standard, $standard)
+            || $this->criteria->meets($credits, $withoutInterval, $withoutInterval);
     }
 
     /**
@@ -192,33 +204,15 @@ final class EventChampionshipRules
                 [$this->criteria->target($receipts, [$certificate], $count)],
                 $this->criteria->excluded($history, $sources, [$certificate, 'R_'.$certificate], $validAfter))], $profile, $awards);
         }
-        $receipts = $national->credits('CH_RUS');
-        $sources = $national->sources('CH_RUS', $receipts);
-        $special = $national->specialCredits();
-        $specialSources = $national->sources('CH_RUS', $special);
-        $counts = $this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES);
-        $target = $this->criteria->target($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES);
-        $interval = $this->criteria->interval($receipts, $this->intervalSeconds);
-        $availableTitles = [...($profile['championships'] ?? []), ...array_column($awards, 'code')];
-        $juniorProof = [];
-        if (! in_array('JCH_RUS', $profile['championships'] ?? [], true) && in_array('JCH_RUS', array_column($awards, 'code'), true)) {
-            $juniorProof = $national->sources('JCH_RUS', $national->credits('JCH_RUS'));
-        }
-        $juniorTargets = $this->criteria->meets($receipts, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES) ? [] : [$target];
-        if (! in_array('JCH_RUS', $availableTitles, true)) {
-            $juniorTargets[] = ['codes' => ['JCH_RUS']];
-        }
-        $paths = [
-            $this->criteria->path('standard_interval', $sources, [...$nationalGates, ...$counts, $interval],
-                [[...$target, 'notBefore' => $interval['ready_at'] ?? $at]]),
-            $this->criteria->path('junior_champion', [...$sources, ...$juniorProof], [...$nationalGates, ...$counts,
-                $this->criteria->requirement('titles', 'document', (int) in_array('JCH_RUS', $availableTitles, true), 1, ['JCH_RUS'])], $juniorTargets),
-            $this->criteria->path('special_certificates', $specialSources, [...$nationalGates,
-                ...$this->criteria->receiptRequirements($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES)],
-                array_map(fn (string $rank): array => [...$this->criteria->target($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES), 'rank' => $rank], NationalShowEvidence::SPECIAL_RANKS)),
-            $this->criteria->path('six_certificates', $sources, [...$nationalGates,
-                ...$this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES, self::RUSSIAN_NO_INTERVAL_CERTIFICATES)], [$this->criteria->target($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES)]),
-        ];
+        $heldTitles = $profile['championships'] ?? [];
+        $availableTitles = [...$heldTitles, ...array_column($awards, 'code')];
+        $paths = $this->adultTitlePaths(
+            $national,
+            $nationalGates,
+            in_array('JCH_RUS', $heldTitles, true),
+            in_array('JCH_RUS', $availableTitles, true),
+            $at,
+        );
         $goals[] = $this->criteria->goal('CH_RUS', $paths, $profile, $awards);
         foreach (NationalShowEvidence::RKF_CERTIFICATES as $code => $certificate) {
             $receipts = $national->certificates($certificate);
@@ -252,6 +246,46 @@ final class EventChampionshipRules
         }
 
         return [...$goals, ...$international];
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $nationalGates
+     * @return list<array<string,mixed>>
+     */
+    private function adultTitlePaths(
+        NationalShowEvidence $national,
+        array $nationalGates,
+        bool $heldJuniorTitle,
+        bool $juniorChampion,
+        int $at,
+    ): array {
+        $receipts = $national->credits('CH_RUS');
+        $sources = $national->sources('CH_RUS', $receipts);
+        $special = $national->specialCredits();
+        $specialSources = $national->sources('CH_RUS', $special);
+        $counts = $this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES);
+        $target = $this->criteria->target($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES);
+        $interval = $this->criteria->interval($receipts, $this->intervalSeconds);
+        $juniorProof = [];
+        if ($juniorChampion && ! $heldJuniorTitle) {
+            $juniorProof = $national->sources('JCH_RUS', $national->credits('JCH_RUS'));
+        }
+        $juniorTargets = $this->criteria->meets($receipts, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES) ? [] : [$target];
+        if (! $juniorChampion) {
+            $juniorTargets[] = ['codes' => ['JCH_RUS']];
+        }
+
+        return [
+            $this->criteria->path('standard_interval', $sources, [...$nationalGates, ...$counts, $interval],
+                [[...$target, 'notBefore' => $interval['ready_at'] ?? $at]]),
+            $this->criteria->path('junior_champion', [...$sources, ...$juniorProof], [...$nationalGates, ...$counts,
+                $this->criteria->requirement('titles', 'document', (int) $juniorChampion, 1, ['JCH_RUS'])], $juniorTargets),
+            $this->criteria->path('special_certificates', $specialSources, [...$nationalGates,
+                ...$this->criteria->receiptRequirements($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES)],
+                array_map(fn (string $rank): array => [...$this->criteria->target($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES), 'rank' => $rank], NationalShowEvidence::SPECIAL_RANKS)),
+            $this->criteria->path('six_certificates', $sources, [...$nationalGates,
+                ...$this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES, self::RUSSIAN_NO_INTERVAL_CERTIFICATES)], [$this->criteria->target($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES)]),
+        ];
     }
 
     /**

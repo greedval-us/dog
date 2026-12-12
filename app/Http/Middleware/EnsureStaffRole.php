@@ -20,7 +20,7 @@ class EnsureStaffRole
         if ($request->route('resourceUri') !== null) {
             $resource = moonshineRequest()->getResource();
             abort_unless($resource instanceof ModelResource, 404);
-            $ability = match ($request->route()->getName()) {
+            $ability = match ($request->route()?->getName()) {
                 'moonshine.crud.create', 'moonshine.crud.store' => Ability::CREATE,
                 'moonshine.crud.edit', 'moonshine.crud.update', 'moonshine.update-field.through-column', 'moonshine.update-field.through-relation' => Ability::UPDATE,
                 'moonshine.crud.destroy' => Ability::DELETE,

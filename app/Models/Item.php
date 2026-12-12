@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $usage_limit
  * @property array<string, mixed> $characteristics
  * @property bool $is_active
+ * @property ItemCategory $category
  *
  * @phpstan-import-type Rule from \App\Modules\Pets\Calculators\ItemEffectRules
  */

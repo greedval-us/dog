@@ -2,11 +2,17 @@
 
 namespace App\Modules\Pets\Actions;
 
+use App\Models\Pet;
 use App\Models\PetCareAction;
 use App\Models\User;
 use App\Modules\Inventory\Services\InventoryConsumption;
+use App\Modules\Pets\Calculators\TrainingRules;
+use App\Modules\Pets\DTO\PetActivityData;
 use App\Modules\Pets\DTO\PetHistoryChange;
+use App\Modules\Pets\DTO\PetStatusData;
+use App\Modules\Pets\DTO\PreparedPetCare;
 use App\Modules\Pets\Enums\CareRefusal;
+use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PetActivityManager;
 use App\Modules\Pets\Services\PetCareCompletion;
@@ -70,39 +76,10 @@ final class StartPetCare
                 return $existing;
             }
 
-            $preparation = str_starts_with($variant, 'training:') ? $this->trainingPreparation : $this->carePreparation;
+            $preparation = TrainingRules::trainingId($variant) !== null ? $this->trainingPreparation : $this->carePreparation;
             $option = $preparation->option($pet, $variant);
 
-            if (! $pet->isActive()) {
-                throw PetUnavailable::forCare(CareRefusal::Inactive);
-            }
-
-            if ($pet->isBusy()) {
-                $this->lifecycle->assertCanAdvance($owner);
-                $finished = PetCareAction::query()->where('user_id', $owner->id)->where('pet_id', $petId)
-                    ->where('activity_token', $pet->activity_token)->whereNull('completed_at')->whereNull('cancelled_at')
-                    ->where('ends_at', '<=', now())->lockForUpdate()->first();
-
-                if ($finished !== null) {
-                    $this->completion->complete($owner, $pet, $finished, now(), $thresholds);
-                    $pet->refresh();
-                }
-            }
-
-            if (! $pet->isActive() || $pet->isBusy()) {
-                throw PetUnavailable::forCare(CareRefusal::Busy);
-            }
-
-            if (PetCareAction::query()->where('pet_id', $petId)->where('group', $option->group->value)->where('available_at', '>', now())->exists()) {
-                throw PetUnavailable::forCare(CareRefusal::Cooldown);
-            }
-
-            $at = now();
-            $this->lifecycle->assertCanAdvance($owner, $at);
-            $status = $this->state->advance($pet, $at);
-            if (! $pet->isActive()) {
-                throw PetUnavailable::forCare(CareRefusal::Inactive);
-            }
+            $status = $this->advanceForStart($owner, $pet, $option->group, $thresholds);
             $prepared = $preparation->prepare($owner, $pet, $variant, $itemIds, $option, $status, $rolls);
             $option = $prepared->option;
 
@@ -135,20 +112,56 @@ final class StartPetCare
                 'available_at' => $started->endsAt->addSeconds($option->cooldown),
             ]);
 
-            $energyBefore = $pet->energy / $pet->energy_max * 100;
-            $energyAfter = ($pet->energy - $option->energy) / $pet->energy_max * 100;
-            $this->history->record($pet, $care->group === 'training' ? 'training' : 'care.'.$variant,
-                'care:'.$care->id.':started', $started->startedAt, [
-                    'stage' => 'started',
-                    'name' => $care->training_name,
-                    'durationSeconds' => $option->duration,
-                    'items' => array_map(fn (array $item): array => [
-                        'category' => $item['category'], 'name' => $item['name'], 'uses' => $item['uses'],
-                    ], $prepared->items),
-                    'changes' => $option->energy === 0 ? [] : [PetHistoryChange::percent('energy', $energyBefore, $energyAfter)->toArray()],
-                ]);
+            $this->recordStart($pet, $care, $prepared, $started);
 
             return $care;
         }, attempts: 3);
+    }
+
+    /** @param array<string, int> $thresholds */
+    private function advanceForStart(User $owner, Pet $pet, PetActivity $group, array &$thresholds): PetStatusData
+    {
+        if (! $pet->isActive()) {
+            throw PetUnavailable::forCare(CareRefusal::Inactive);
+        }
+
+        if ($pet->isBusy()) {
+            $this->lifecycle->assertCanAdvance($owner);
+            $this->completion->completeDue($owner, $pet, now(), $thresholds);
+        }
+
+        if (! $pet->isActive() || $pet->isBusy()) {
+            throw PetUnavailable::forCare(CareRefusal::Busy);
+        }
+
+        if (PetCareAction::query()->where('pet_id', $pet->id)->where('group', $group->value)->where('available_at', '>', now())->exists()) {
+            throw PetUnavailable::forCare(CareRefusal::Cooldown);
+        }
+
+        $at = now();
+        $this->lifecycle->assertCanAdvance($owner, $at);
+        $status = $this->state->advance($pet, $at);
+        if (! $pet->isActive()) {
+            throw PetUnavailable::forCare(CareRefusal::Inactive);
+        }
+
+        return $status;
+    }
+
+    private function recordStart(Pet $pet, PetCareAction $care, PreparedPetCare $prepared, PetActivityData $started): void
+    {
+        $option = $prepared->option;
+        $energyBefore = $pet->energy / $pet->energy_max * 100;
+        $energyAfter = ($pet->energy - $option->energy) / $pet->energy_max * 100;
+        $this->history->record($pet, $option->group === PetActivity::Training ? 'training' : 'care.'.$care->variant,
+            'care:'.$care->id.':started', $started->startedAt, [
+                'stage' => 'started',
+                'name' => $care->training_name,
+                'durationSeconds' => $option->duration,
+                'items' => array_map(fn (array $item): array => [
+                    'category' => $item['category'], 'name' => $item['name'], 'uses' => $item['uses'],
+                ], $prepared->items),
+                'changes' => $option->energy === 0 ? [] : [PetHistoryChange::percent('energy', $energyBefore, $energyAfter)->toArray()],
+            ]);
     }
 }

@@ -7,7 +7,7 @@ import ItemBonuses from '@/components/ItemBonuses.vue';
 import { Button } from '@/components/ui/button';
 import type { CareItemLoadStates } from '@/composables/useCareItems';
 import { useI18n } from '@/composables/useI18n';
-import { careCategoryLabels as categories } from '@/lib/petCarePresentation';
+import { careCategoryLabel } from '@/lib/petCarePresentation';
 import { index as shop } from '@/routes/shop';
 import type {
     CareCategory,
@@ -51,7 +51,7 @@ const id = useId();
                             : undefined
                     "
                     ><Package :size="15" aria-hidden="true" />{{
-                        t(categories[category])
+                        careCategoryLabel(category, t)
                     }}</label
                 >
                 <span>{{
@@ -81,7 +81,9 @@ const id = useId();
             </p>
             <div v-else-if="states[category] === 'failed'">
                 <p role="alert">
-                    <span class="sr-only">{{ t(categories[category]) }} </span>
+                    <span class="sr-only"
+                        >{{ careCategoryLabel(category, t) }}
+                    </span>
                     {{ t('Could not load data. Please retry.') }}
                 </p>
                 <Button

@@ -4,6 +4,8 @@ namespace App\Modules\Pets\Calculators;
 
 final class ExteriorGeneticsCalculator
 {
+    public const array DEFAULT_EXTERIOR = ['type' => 75, 'structure' => 75, 'movement' => 75];
+
     /**
      * @param  array{type: int, structure: int, movement: int}  $father
      * @param  array{type: int, structure: int, movement: int}  $mother

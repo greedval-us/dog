@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Queries;
 
 use App\Models\Pet;
 use App\Models\Puppy;
+use App\Modules\Pets\Enums\PuppyStatus;
 use Illuminate\Database\Eloquent\Builder;
 
 /** @phpstan-type Origin array{breeder_key:string,kennel_key:string,kennel_name:string} */
@@ -26,7 +27,7 @@ final class GetPetBreedingOrigin
         }
 
         $origins = [];
-        $puppies = Puppy::query()->whereIn('pet_id', $ids)->where('status', 'placed')
+        $puppies = Puppy::query()->whereIn('pet_id', $ids)->where('status', PuppyStatus::Placed)
             ->whereHas('litter', fn (Builder $litters) => $litters->whereNotNull('delivered_at'))
             ->with(['litter:id,father_id,mother_id,snapshots', 'pet:id,dog_id,father_id,mother_id'])->orderBy('id')->get();
         foreach ($puppies as $puppy) {

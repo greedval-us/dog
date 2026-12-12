@@ -9,6 +9,7 @@ use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\Calculators\GameEventTitleOpportunities;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
+use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,7 @@ final class GetTitleProgressEvents
     public function candidates(User $owner, Pet $pet, array $profile, string $locale, CarbonImmutable $at): array
     {
         $events = GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at)
-            ->where('rules->version', 3)
+            ->where('rules->version', RegulatedEventSimulator::VERSION)
             ->whereIn('discipline', ['conformation', 'agility', 'nosework', 'canicross'])
             ->with(['entries' => fn (Relation $entries) => $entries->where('user_id', $owner->id)])
             ->orderBy('starts_at')->orderBy('id')->get();
@@ -45,7 +46,7 @@ final class GetTitleProgressEvents
         $participations = $this->participation->entries($owner->id, [$pet->id], array_values($events->all()));
         $candidates = [];
         foreach ($events as $event) {
-            $regulation = EventRegulationData::rules($event);
+            $regulation = $event->regulation();
             $ageMonths = $pet->ageMonthsAt($event->starts_at);
             $own = $event->discipline === 'conformation'
                 ? $event->entries->firstWhere('pet_id', $pet->id) : $event->entries->first();

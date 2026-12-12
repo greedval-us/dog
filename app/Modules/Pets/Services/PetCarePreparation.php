@@ -14,7 +14,6 @@ use App\Modules\Pets\DTO\PreparedPetCare;
 use App\Modules\Pets\Enums\CareRefusal;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetCareStatusEffects;
-use InvalidArgumentException;
 use Random\Randomizer;
 
 final class PetCarePreparation
@@ -29,7 +28,7 @@ final class PetCarePreparation
 
     public function option(Pet $pet, string $variant): CareOption
     {
-        return $this->rules->options($pet->size)[$variant] ?? throw new InvalidArgumentException('Unknown care action.');
+        return $this->rules->option($variant, $pet->size);
     }
 
     /**

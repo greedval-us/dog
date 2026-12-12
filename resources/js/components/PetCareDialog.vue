@@ -21,7 +21,7 @@ import { careGroupReason } from '@/lib/petCareAvailability';
 import { careModifiers } from '@/lib/petCarePreview';
 import {
     careActions,
-    careCategoryLabels as categories,
+    careCategoryLabel,
     careDuration,
 } from '@/lib/petCarePresentation';
 import { store } from '@/routes/pets/care';
@@ -127,7 +127,7 @@ const startReason = computed(() => {
             'Required supplies: {items}. Choose an item or visit the shop.',
             {
                 items: missingItems.value
-                    .map((category) => t(categories[category]))
+                    .map((category) => careCategoryLabel(category, t))
                     .join(', '),
             },
         );
@@ -221,7 +221,7 @@ function start(): void {
                                 option.requirements.length
                                     ? option.requirements
                                           .map((category) =>
-                                              t(categories[category]),
+                                              careCategoryLabel(category, t),
                                           )
                                           .join(' + ')
                                     : t('No items needed')

@@ -5,6 +5,7 @@ namespace App\Modules\Telegram\Queries;
 use DefStudio\Telegraph\Models\TelegraphBot;
 use Exception;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 
 final class GetTelegramBotUrl
@@ -19,16 +20,27 @@ final class GetTelegramBotUrl
             Cache::forget($key);
         }
 
-        return Cache::remember($key, 300, function () use ($bot): ?string {
-            try {
-                $url = $bot->url();
-            } catch (Exception $exception) {
-                Log::notice('Telegram bot identity is unavailable.', ['bot_id' => $bot->id, 'exception' => $exception::class]);
+        $url = Cache::remember(
+            $key,
+            static fn (string|false $url): int => Config::integer($url === false
+                ? 'doglive_telegram.bot_failure_ttl_seconds'
+                : 'doglive_telegram.bot_url_ttl_seconds'),
+            fn (): string|false => $this->fetchUrl($bot),
+        );
 
-                return null;
-            }
+        return $url === false ? null : $url;
+    }
 
-            return preg_match('~^https://t\.me/[a-zA-Z0-9_]+$~D', $url) === 1 ? $url : null;
-        });
+    private function fetchUrl(TelegraphBot $bot): string|false
+    {
+        try {
+            $url = $bot->url();
+        } catch (Exception $exception) {
+            Log::notice('Telegram bot identity is unavailable.', ['bot_id' => $bot->id, 'exception' => $exception::class]);
+
+            return false;
+        }
+
+        return preg_match('~^https://t\.me/[a-zA-Z0-9_]+$~D', $url) === 1 ? $url : false;
     }
 }

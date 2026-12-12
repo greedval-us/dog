@@ -7,7 +7,6 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetTitle;
 use App\Models\PetTitleConsumption;
-use App\Modules\Pets\DTO\EventRegulationData;
 use Illuminate\Database\Eloquent\Collection;
 use LogicException;
 
@@ -74,7 +73,7 @@ final class EventTitleRecorder
      */
     private function attributes(GameEvent $event, GameEventEntry $entry, Pet $pet, array $award, string $discipline): array
     {
-        $regulation = EventRegulationData::rules($event);
+        $regulation = $event->regulation();
 
         return [
             'pet_id' => $pet->id, 'game_event_entry_id' => $entry->id, 'game_event_id' => $event->id,

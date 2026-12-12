@@ -5,7 +5,7 @@ namespace App\Modules\Players\Actions;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Models\WorkType;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Players\DTO\DailyWorkQuote;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\WorkUnavailable;
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 final class CompleteDailyWork
 {
-    public function __construct(private PlayerWallet $wallet, private QuestJournal $journal) {}
+    public function __construct(private PlayerWallet $wallet, private RecordQuestEvent $journal) {}
 
     public function handle(User $user, int $workTypeId, ?DailyWorkQuote $quote = null): WorkShift
     {

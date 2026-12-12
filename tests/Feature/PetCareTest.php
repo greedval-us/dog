@@ -237,6 +237,7 @@ test('invalid care input is rejected before starting', function (array $payload,
 })->with([
     'required' => [[], ['variant', 'token', 'items']],
     'unknown variant' => [['variant' => 'fly', 'items' => [], 'token' => '07bed92b-cc81-4c34-a7ba-b5aeab2840fd'], ['variant']],
+    'overflowing training id' => [['variant' => 'training:9223372036854775808', 'items' => [], 'token' => '07bed92b-cc81-4c34-a7ba-b5aeab2840fd'], ['variant']],
     'invalid token and item' => [['variant' => 'meal', 'items' => ['food' => -1], 'token' => 'bad'], ['token', 'items.food']],
     'unknown item key' => [['variant' => 'meal', 'items' => ['hacked' => 1], 'token' => '07bed92b-cc81-4c34-a7ba-b5aeab2840fd'], ['items']],
 ]);
@@ -269,6 +270,23 @@ test('dashboard displays owned supplies active action and persistent cooldown wi
     ));
     $this->assertDatabaseHas('pets', ['id' => $pet->id, 'energy' => 40, 'activity' => PetActivity::Sleep->value]);
 });
+
+test('an active care receipt without a creation timestamp uses the activity start or its deadline', function (?int $startedSecondsAgo) {
+    $this->freezeSecond();
+    $startedAt = $startedSecondsAgo === null ? null : now()->subSeconds($startedSecondsAgo);
+    $endsAt = now()->addSeconds(10);
+    $pet = Pet::factory()->create([
+        'activity' => PetActivity::Play, 'activity_token' => (string) Str::uuid(),
+        'activity_started_at' => $startedAt, 'activity_ends_at' => $endsAt,
+    ]);
+    PetCareAction::factory()->create([
+        'pet_id' => $pet->id, 'activity_token' => $pet->activity_token, 'created_at' => null, 'ends_at' => $endsAt,
+    ]);
+
+    $care = app(GetPetCare::class)->handle($pet->user, $pet->id, 'en');
+
+    expect($care['active']['startedAt'])->toBe(($startedAt ?? $endsAt)->toIso8601String());
+})->with([5, null]);
 
 test('care cooldowns use the latest future expiry per group for only the selected pet', function () {
     $this->freezeSecond();
@@ -341,6 +359,31 @@ test('replaying an old completion does not interrupt a newer activity', function
     $second = app(StartPetCare::class)->handle($pet->user, $pet->id, 'home', [], (string) Str::uuid());
     $this->actingAs($pet->user)->post(route('pets.care.complete', $pet), ['token' => $first->token])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('pets', ['id' => $pet->id, 'energy' => 41.4167, 'activity_token' => $second->activity_token]);
+});
+
+test('new care options share their required and optional supplies with selection and launch', function () {
+    $this->freezeSecond();
+    config(['pet_care.options.fetch' => [
+        'group' => 'play', 'label' => 'Fetch a ball', 'duration' => 10, 'cooldown' => 5, 'energy' => 1,
+        'items' => ['balls' => 2], 'optional' => ['treats'], 'effects' => ['mood' => 8],
+    ]]);
+    $pet = Pet::factory()->create();
+    $ball = careItem($pet->user, 'balls');
+    $treat = careItem($pet->user, 'treats');
+
+    $preview = app(GetPetCare::class)->handle($pet->user, $pet->id, 'en');
+    expect(collect($preview['options'])->firstWhere('id', 'fetch'))->toMatchArray([
+        'group' => 'play', 'label' => 'Fetch a ball', 'requirements' => ['balls'], 'optional' => ['treats'],
+    ]);
+    $this->actingAs($pet->user)->getJson(route('care-items', ['category' => 'balls']))->assertOk()->assertJsonPath('items.0.id', $ball->id);
+    $this->getJson(route('care-items', ['category' => 'treats']))->assertOk()->assertJsonPath('items.0.id', $treat->id);
+    $this->post(route('pets.care.store', $pet), [
+        'variant' => 'fetch', 'token' => (string) Str::uuid(), 'items' => ['balls' => $ball->id, 'treats' => $treat->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('pet_care_actions', ['pet_id' => $pet->id, 'variant' => 'fetch', 'group' => 'play']);
+    expect($ball->fresh()->remaining_uses)->toBe(3);
+    expect($treat->fresh()->remaining_uses)->toBe(4);
 });
 
 test('configured care balance controls the preview costs timing and saved result', function () {

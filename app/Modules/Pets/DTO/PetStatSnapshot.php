@@ -23,6 +23,17 @@ final readonly class PetStatSnapshot
         return new self(self::valuesFor($pet), $potentials);
     }
 
+    /** @return array<string, array{value: int, potential: int}> */
+    public function withPotentials(): array
+    {
+        $stats = [];
+        foreach ($this->values as $stat => $value) {
+            $stats[$stat] = ['value' => $value, 'potential' => $this->potentials[$stat]];
+        }
+
+        return $stats;
+    }
+
     /** @return array<string, int> */
     public static function valuesFor(Pet $pet): array
     {

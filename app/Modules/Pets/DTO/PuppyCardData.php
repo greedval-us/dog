@@ -5,6 +5,7 @@ namespace App\Modules\Pets\DTO;
 use App\Models\Puppy;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Enums\PetStat;
+use App\Modules\Pets\Enums\PuppyStatus;
 use DateTimeInterface;
 
 /**
@@ -19,7 +20,6 @@ final readonly class PuppyCardData
         foreach (PetStat::cases() as $stat) {
             $potentials[$stat->value] = $puppy->getAttribute($stat->potentialColumn());
         }
-        $coat = $puppy->dog->coat_colors[$puppy->coat_color] ?? [];
         $seller = $puppy->user;
 
         return [
@@ -31,14 +31,14 @@ final readonly class PuppyCardData
             'illustration' => $puppy->dog->illustration(),
             'sex' => $puppy->sex->value,
             'coatColor' => $puppy->coat_color,
-            'coatLabel' => $coat[$locale] ?? $coat['en'] ?? $puppy->coat_color,
+            'coatLabel' => $puppy->dog->localizedCoatColor($puppy->coat_color, $locale),
             'generation' => $puppy->generation,
             'potentials' => $potentials,
             'exterior' => $puppy->exterior,
             'fatherId' => $puppy->father_id,
             'motherId' => $puppy->mother_id,
-            'status' => $puppy->status,
-            'price' => $puppy->status === 'kennel' ? (int) config('doglive.kennel_price') : $puppy->sale_price,
+            'status' => $puppy->status->value,
+            'price' => $puppy->status === PuppyStatus::Kennel ? (int) config('doglive.kennel_price') : $puppy->sale_price,
             'expiresAt' => $puppy->expires_at->toIso8601String(),
             'seller' => $seller === null ? null : ['id' => $seller->id, 'name' => $seller->name, 'username' => $seller->username],
         ];

@@ -11,7 +11,7 @@ use App\Modules\Kennel\Enums\KennelPetAge;
 use App\Modules\Kennel\Exceptions\AdoptionUnavailable;
 use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Generators\StarterPetGenerator;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
@@ -25,7 +25,13 @@ use Illuminate\Support\Str;
 
 final class PurchaseKennelPet
 {
-    public function __construct(private StarterPetGenerator $generator, private PlayerWallet $wallet, private PetLifecycle $lifecycle, private PlayerProgress $progress, private QuestJournal $journal) {}
+    public function __construct(
+        private StarterPetGenerator $generator,
+        private PlayerWallet $wallet,
+        private PetLifecycle $lifecycle,
+        private PlayerProgress $progress,
+        private RecordQuestEvent $journal,
+    ) {}
 
     public function handle(User $user, PurchaseKennelPetData $data): KennelPurchase
     {
@@ -63,7 +69,7 @@ final class PurchaseKennelPet
                 throw new AdoptionUnavailable('A free dog is available. Refresh the kennel to claim it.');
             }
 
-            if ($owner->pets()->active()->count() >= $owner->pet_slots) {
+            if ($owner->freePetSlots() === 0) {
                 throw new AdoptionUnavailable('You need a free dog slot. Unlock a place on the My dog page.');
             }
 
