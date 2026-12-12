@@ -3,11 +3,12 @@
 namespace App\Modules\Pets\Queries;
 
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
-use App\Modules\Pets\DTO\EventRegulationData;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
+use App\Modules\Pets\Calculators\TitleRecommendationTargets;
+use App\Modules\Pets\DTO\TitleRecommendationData;
 
 /**
  * @phpstan-type CandidateIndex array<array-key,array<array-key,array<int,array<string,mixed>>>>
- * @phpstan-type Dependencies array<string,list<list<array<string,mixed>>>>
  */
 final class GetTitleRecommendations
 {
@@ -33,12 +34,7 @@ final class GetTitleRecommendations
                 $byCode[$candidate['event']->discipline][$code][$position] = $candidate;
             }
         }
-        $dependencies = [];
-        foreach ($goals as $goal) {
-            foreach ($goal['paths'] as $path) {
-                $dependencies[$goal['discipline']][$goal['code']][] = $path['targets'];
-            }
-        }
+        $recommendations = new TitleRecommendationTargets($goals);
 
         foreach ($goals as &$goal) {
             foreach ($goal['paths'] as &$path) {
@@ -47,15 +43,13 @@ final class GetTitleRecommendations
                 if ($path['ready'] || (($goal['achieved'] ?? false) && ! $goal['repeatable'])) {
                     continue;
                 }
-                $targets = $this->expandTargets($path['targets'], $dependencies[$goal['discipline']]);
+                $targets = $recommendations->expand($goal['discipline'], $path['targets']);
                 $path['events'] = $this->matching($targets, $byCode, $goal['code'], $goal['discipline'], $locale,
                     $this->needsCompatibleSet($path) && $goal['discipline'] !== 'conformation'
                         ? fn (array $candidate, string $code): bool => $this->completesCompatibleSet($candidate, $code, $goal, $path, $profile, $credentials)
                         : null);
-                if ($path['events'] === [] && in_array($goal['discipline'], ['agility', 'nosework'], true)
-                    && array_intersect(array_merge(...array_column($targets ?: [['codes' => []]], 'codes')),
-                        ['CACAg', 'CACAg_BREED', 'REG_CACAg', 'CACIAG', 'CACNW', 'CACNW_BREED', 'REG_CACNW', 'SPORT_CH_RUS', 'SPORT_CUP_RUS', 'SPORT_CH_RKF', 'SPORT_BREED_RKF']) !== []) {
-                    $qualifying = $this->qualificationTargets($goal['discipline'], $profile);
+                $qualifying = $path['events'] === [] ? $recommendations->qualifications($goal['discipline'], $targets, $profile) : [];
+                if ($qualifying !== []) {
                     $path['events'] = $this->matching($qualifying, $byCode, $goal['code'], $goal['discipline'], $locale);
                     if ($path['events'] !== []) {
                         $path['notes'][] = __('title_progress.notes.prerequisite', [], $locale);
@@ -73,34 +67,6 @@ final class GetTitleRecommendations
         unset($goal);
 
         return $goals;
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $targets
-     * @param  Dependencies  $dependencies
-     * @param  list<string>  $visited
-     * @return list<array<string,mixed>>
-     */
-    private function expandTargets(array $targets, array $dependencies, array $visited = []): array
-    {
-        $expanded = $targets;
-        foreach ($targets as $target) {
-            foreach ($target['codes'] as $code) {
-                if (in_array($code, $visited, true)) {
-                    continue;
-                }
-                foreach ($dependencies[$code] ?? [] as $dependency) {
-                    foreach ($this->expandTargets($dependency, $dependencies, [...$visited, $code]) as $leaf) {
-                        $expanded[] = [...$leaf, ...array_diff_key($target, array_flip(['codes', 'via'])),
-                            'excludeRegions' => array_values(array_unique([...($target['excludeRegions'] ?? []), ...($leaf['excludeRegions'] ?? [])])),
-                            'excludeJudges' => array_values(array_unique([...($target['excludeJudges'] ?? []), ...($leaf['excludeJudges'] ?? [])])),
-                            'via' => $code];
-                    }
-                }
-            }
-        }
-
-        return $expanded;
     }
 
     /**
@@ -129,48 +95,58 @@ final class GetTitleRecommendations
                 continue;
             }
             foreach ($targets as $target) {
-                if (! $this->matchesContext($target, $candidate)) {
+                $code = $this->matchingAward($candidate, $target, $goalCode, $discipline, $accept);
+                if ($code === null) {
                     continue;
                 }
-                foreach ($target['codes'] as $code) {
-                    if ($event->discipline !== $discipline && ! ($goalCode === 'CIAG' && $code === 'SHOW_GRADE' && $event->discipline === 'conformation')) {
-                        continue;
-                    }
-                    if (! isset($candidate['codes'][$code]) || ($goalCode === 'CIAG' && $code === 'SHOW_GRADE' && ($candidate['regulation']['rank'] ?? '') !== 'cacib')) {
-                        continue;
-                    }
-                    if ((str_starts_with($code, 'REG_') && (int) ($candidate['regulation']['version'] ?? 1) < 2)
-                        || ($accept !== null && ! $accept($candidate, $code))) {
-                        continue;
-                    }
-                    if (($target['prerequisite'] ?? false) && ! $this->usefulQualification($code, $candidate, $target)) {
-                        continue;
-                    }
-                    $metadata = EventRegulationData::fromEvent($event, $locale);
-                    $name = implode(' · ', array_filter([
-                        $metadata['specialShowLabel'] ?? __('events.disciplines.'.$event->discipline, [], $locale),
-                        $metadata['showLegLabel'] ?? $metadata['rankLabel'] ?? null,
-                    ]));
-                    $result = $this->contribution($code, $candidate['codes'][$code], $locale);
-                    if (isset($target['via'])) {
-                        $result = __('title_progress.contribution.via', ['title' => $this->awardName($target['via'], $locale), 'result' => $result], $locale);
-                    }
-                    $matches[$key] = [
-                        'id' => $event->id, 'name' => $name, 'startsAt' => $event->starts_at->toIso8601String(),
-                        'closesAt' => $event->closes_at->toIso8601String(), 'classLabel' => $candidate['classLabel'],
-                        'contribution' => $result, 'eligible' => $candidate['eligible'], 'reason' => $candidate['reason'],
-                        'registered' => $candidate['registered'],
-                        'petId' => $candidate['petId'], 'optionKey' => $candidate['optionKey'],
-                    ];
-                    if (count($matches) === self::RECOMMENDATIONS_PER_PATH) {
-                        return array_values($matches);
-                    }
-                    break 2;
+                $matches[$key] = TitleRecommendationData::fromCandidate($candidate, $code, $target['via'] ?? null, $locale);
+                if (count($matches) === self::RECOMMENDATIONS_PER_PATH) {
+                    return array_values($matches);
                 }
+                break;
             }
         }
 
         return array_values($matches);
+    }
+
+    /**
+     * @param  array<string,mixed>  $candidate
+     * @param  array<string,mixed>  $target
+     * @param  (callable(array<string,mixed>,string):bool)|null  $accept
+     */
+    private function matchingAward(array $candidate, array $target, string $goalCode, string $discipline, ?callable $accept): ?string
+    {
+        if (! $this->matchesContext($target, $candidate)) {
+            return null;
+        }
+        $eventDiscipline = $candidate['event']->discipline;
+        $regulation = $candidate['regulation'];
+        foreach ($target['codes'] as $code) {
+            if (! isset($candidate['codes'][$code])) {
+                continue;
+            }
+            $internationalGrade = $goalCode === 'CIAG' && $code === 'SHOW_GRADE';
+            if ($eventDiscipline !== $discipline && ! ($internationalGrade && $eventDiscipline === 'conformation')) {
+                continue;
+            }
+            if ($internationalGrade && ($regulation['rank'] ?? '') !== 'cacib') {
+                continue;
+            }
+            if (str_starts_with($code, 'REG_') && ! RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1)) {
+                continue;
+            }
+            if ($accept !== null && ! $accept($candidate, $code)) {
+                continue;
+            }
+            if (($target['prerequisite'] ?? false) && ! $this->usefulQualification($code, $candidate, $target)) {
+                continue;
+            }
+
+            return $code;
+        }
+
+        return null;
     }
 
     /**
@@ -197,22 +173,6 @@ final class GetTitleRecommendations
         }
 
         return ! isset($target['notBefore']) || $candidate['event']->ends_at->getTimestamp() >= $target['notBefore'];
-    }
-
-    /**
-     * @param  array<string,mixed>  $profile
-     * @return list<array<string,mixed>>
-     */
-    private function qualificationTargets(string $discipline, array $profile): array
-    {
-        if ($discipline === 'agility' && ! in_array(3, $profile['agility_available_levels'] ?? [1], true)) {
-            return [['codes' => ['AGILITY_QUALIFICATION'], 'prerequisite' => true, 'profile' => $profile]];
-        }
-        if ($discipline === 'nosework' && max($profile['nosework_levels'] ?? [0]) < 3) {
-            return [['codes' => ['NW_ODOR_TEST', 'NW_CLASS_QUALIFICATION'], 'prerequisite' => true, 'profile' => $profile]];
-        }
-
-        return [];
     }
 
     /**
@@ -270,32 +230,5 @@ final class GetTitleRecommendations
         }
 
         return false;
-    }
-
-    /** @param array{rank:int,minimumParticipants:int} $opportunity */
-    private function contribution(string $code, array $opportunity, string $locale): string
-    {
-        $key = match (true) {
-            $code === 'SHOW_GRADE' => 'show_grade',
-            str_ends_with($code, '_BREED') => 'breed_winner',
-            in_array($code, ['AGILITY_QUALIFICATION', 'NW_ODOR_TEST', 'NW_CLASS_QUALIFICATION'], true) => 'qualify',
-            in_array($code, ['EAW', 'EAJW', 'EAVW', 'RW', 'RJW', 'RVW', 'MW', 'MJW', 'MVW', 'CIS_W', 'CIS_JW', 'CIS_VW'], true)
-                || preg_match('/^[JV]?(?:CH_RKF_CERT|CLUB_WINNER|BREED_WINNER)$/', $code) === 1 => 'comparison',
-            default => 'result',
-        };
-        $text = __('title_progress.contribution.'.$key, ['certificate' => $this->awardName($code, $locale), 'rank' => $opportunity['rank']], $locale);
-        if ($opportunity['minimumParticipants'] > 0) {
-            $text .= ' '.__('title_progress.contribution.minimum', ['count' => $opportunity['minimumParticipants']], $locale);
-        }
-
-        return $text;
-    }
-
-    private function awardName(string $code, string $locale): string
-    {
-        $key = 'events.regulated_awards.'.$code;
-        $name = __($key, [], $locale);
-
-        return $name === $key ? $code : $name;
     }
 }

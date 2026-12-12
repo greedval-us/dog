@@ -19,7 +19,7 @@ final class ExhibitionSimulation
     public function stage(array $snapshot, string $key, string $decision, array $preparation, float $focus, int $stagePenalties): array
     {
         $simulation = $this->simulation;
-        $showPresentation = $snapshot['show_presentation_multipliers'] ?? $this->regulations->showPresentationMultipliers();
+        $showPresentation = $snapshot['show_presentation_multipliers'] ?? $simulation['show_presentation'];
         $value = $snapshot['exterior'][$key] ?? 65;
         if (! is_numeric($value) || ! is_finite((float) $value)) {
             throw new InvalidArgumentException('Exterior must be finite.');
@@ -51,7 +51,9 @@ final class ExhibitionSimulation
     {
         $young = in_array($plan['exhibition_class'] ?? '', ['baby', 'puppy'], true);
         $grade = $young ? 'not_promising' : 'satisfactory';
-        foreach ($this->simulation[$young ? 'young_show_grades' : 'show_grades'] as $label => $threshold) {
+        $thresholds = $this->simulation[$young ? 'young_show_grades' : 'show_grades'];
+        arsort($thresholds, SORT_NUMERIC);
+        foreach ($thresholds as $label => $threshold) {
             if ($score >= $threshold) {
                 $grade = $label;
                 break;

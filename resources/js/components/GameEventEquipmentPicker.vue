@@ -16,6 +16,7 @@ const props = defineProps<{
     missingSlots: string[];
     removedEquipment: boolean;
     modifierCap: number;
+    presentationWeight?: number;
     hasDog: boolean;
     disabled: boolean;
     warmupEquipment: boolean;
@@ -24,7 +25,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ toggle: [gear: EventEquipment] }>();
 const { t, number } = useI18n();
-const { modifierEffect } = useGameEventPresentation();
+const { modifierEffect, equipmentHelp } = useGameEventPresentation();
 
 const selectedModifiers = computed(() => {
     const totals: Record<string, number> = {};
@@ -105,13 +106,7 @@ const selectedModifiers = computed(() => {
             modifierEffect(key, value, showPresentationEffects)
         }}</span>
         <HelpHint
-            :text="
-                t(
-                    showPresentationEffects
-                        ? 'Precision lowers base error risk in percentage points; focus adds starting focus points. Stamina reduces fatigue gained at each stage. Movement equipment changes only movement presentation within the 20-point presentation limit.'
-                        : 'Precision lowers the base error risk in percentage points. Focus adds starting focus points. Pace affects time; stamina reduces fatigue gained at each stage.',
-                )
-            "
+            :text="equipmentHelp(showPresentationEffects, presentationWeight)"
         />
     </div>
     <p

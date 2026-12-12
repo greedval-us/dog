@@ -13,16 +13,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\Cursor;
-use Illuminate\Pagination\CursorPaginator;
 
 /** @phpstan-import-type Card from PetSaleData */
 final class GetPetMarket
 {
-    public const PAGE_SIZE = 12;
+    public const PAGE_SIZE = VisibleListingPage::PAGE_SIZE;
 
     private const CARD_RELATIONS = ['pet.dog', 'pet.titles', 'user:id,username'];
 
-    public function __construct(private PetDecayCalculator $decay, private PetOwnershipEligibility $eligibility) {}
+    public function __construct(private PetDecayCalculator $decay, private PetOwnershipEligibility $eligibility, private VisibleListingPage $pages) {}
 
     /** @return array{listings:list<Card>, ownListings:list<Card>, pagination:array{nextCursor:string|null,previousCursor:string|null}} */
     public function handle(User $viewer, string $locale, ?Cursor $cursor = null, ?PetSex $sex = null): array
@@ -30,11 +29,7 @@ final class GetPetMarket
         $at = CarbonImmutable::now();
         $query = $this->baseQuery($viewer, $sex);
         $public = (clone $query)->where('user_id', '!=', $viewer->id);
-        $cursor ??= CursorPaginator::resolveCurrentCursor();
-        $page = $this->visiblePage($public, $cursor, $at);
-        if ($cursor !== null && $page->isEmpty()) {
-            $page = $this->visiblePage($public, null, $at);
-        }
+        $page = $this->pages->handle($public, fn (PetSaleListing $listing): bool => $this->isVisible($listing, $at), $cursor);
         $own = $query->where('user_id', $viewer->id)->orderBy('id')->get()
             ->filter(fn (PetSaleListing $listing): bool => $this->isVisible($listing, $at));
         (new Collection([...$page->items(), ...$own]))->loadMissing(self::CARD_RELATIONS);
@@ -56,25 +51,6 @@ final class GetPetMarket
         }
 
         return PetSaleData::fromModel($listing->loadMissing(self::CARD_RELATIONS), $locale);
-    }
-
-    /**
-     * Project candidates before counting the page and the extra row that determines its next cursor.
-     *
-     * @param  Builder<PetSaleListing>  $query
-     * @return CursorPaginator<int, PetSaleListing>
-     */
-    private function visiblePage(Builder $query, ?Cursor $cursor, CarbonImmutable $at): CursorPaginator
-    {
-        $backwards = $cursor?->pointsToPreviousItems() ?? false;
-        if ($cursor !== null) {
-            $query = (clone $query)->where('id', $backwards ? '<' : '>', $cursor->parameter('id'));
-        }
-        $size = self::PAGE_SIZE + 1;
-        $candidates = $backwards ? $query->lazyByIdDesc($size) : $query->lazyById($size);
-        $visible = $candidates->filter(fn (PetSaleListing $listing): bool => $this->isVisible($listing, $at))->take($size);
-
-        return new CursorPaginator($visible->all(), self::PAGE_SIZE, $cursor, ['parameters' => ['id']]);
     }
 
     /** @return Builder<PetSaleListing> */

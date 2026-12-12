@@ -7,10 +7,10 @@ use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetEventProfileRules;
 use App\Modules\Pets\Calculators\PetLifecycleCalculator;
 use App\Modules\Pets\Calculators\StatePercentageCalculator;
+use App\Modules\Pets\DTO\PetStatSnapshot;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Enums\PetSex;
-use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Enums\PetState;
 use Carbon\CarbonImmutable;
 use Database\Factories\PetFactory;
@@ -233,11 +233,6 @@ class Pet extends Model
         return null;
     }
 
-    public function sportRetirementAt(): ?CarbonImmutable
-    {
-        return null;
-    }
-
     public function naturalDeathAt(): CarbonImmutable
     {
         return $this->born_at->addSeconds(($this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS) * PetAgeRules::SECONDS_PER_MONTH);
@@ -289,15 +284,11 @@ class Pet extends Model
             $values[$state->value] = (float) $this->getAttribute($state->value);
             $maximums[$state->value] = (int) $this->getAttribute($state->maximumColumn());
         }
-        $stats = [];
-        foreach (PetStat::cases() as $stat) {
-            $stats[$stat->value] = (int) $this->getAttribute($stat->value);
-        }
 
         $result = (new PetLifecycleCalculator($calculator))->advance(
             $at->getTimestamp(), $this->naturalDeathAt()->getTimestamp(),
             ['values' => $values, 'maximums' => $maximums, 'updatedAt' => $this->state_updated_at->getTimestamp()],
-            ['values' => $stats, 'remainders' => $this->stat_decay_remainders ?? [], 'updatedAt' => $this->stats_updated_at->getTimestamp()],
+            ['values' => PetStatSnapshot::valuesFor($this), 'remainders' => $this->stat_decay_remainders ?? [], 'updatedAt' => $this->stats_updated_at->getTimestamp()],
             [...($this->buffs ?? []), ...($this->debuffs ?? [])], $this->boarding_periods ?? [],
             ['born_at' => $this->born_at->getTimestamp(), 'lifespan_months' => $this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS],
         );

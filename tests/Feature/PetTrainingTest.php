@@ -79,6 +79,7 @@ test('training permits exactly fifty percent and its preview uses equipment mood
     $care = app(GetPetCare::class)->handle($pet->user, $pet->id, 'en');
     $option = collect($care['options'])->firstWhere('id', 'training:'.$training->id);
     expect($option['reason'])->toBeNull();
+    expect(array_keys($option['gainsByQuality']))->toBe(range(1, 10));
     expect($option['gainsByQuality'][$quality])->toBe(['speed' => $gain]);
 
     $this->actingAs($pet->user)->post(route('pets.care.store', $pet), [

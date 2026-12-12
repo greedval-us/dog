@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'onboarding_chapter_coins' => 25,
     'default_experience' => 10,
     'rewards' => [
         'care.meal' => 10,

@@ -9,6 +9,7 @@ use App\Models\PetSportRecord;
 use App\Models\PetTitle;
 use App\Modules\Pets\Calculators\EventChampionshipRules;
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\SpecialExhibitionChampionships;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\EventTitleCredentialData;
@@ -101,7 +102,7 @@ final class RegulatedEventProgress
                     $credentials = null;
                     $created = $created || $title->wasRecentlyCreated;
                 }
-            } while ($policy >= 2 && $created);
+            } while (RegulatedEventRules::usesExpandedRegulation($policy) && $created);
         }
         $pet->unsetRelation('sportRecords');
         $pet->unsetRelation('titles');
@@ -114,7 +115,7 @@ final class RegulatedEventProgress
     private function credentialsByPet(array $petIds, GameEvent $event): array
     {
         $policy = (int) (EventRegulationData::rules($event)['version'] ?? 1);
-        $titles = PetTitle::query()->whereIn('pet_id', $petIds)->whereIn('regulation_version', array_map(strval(...), range(1, $policy)))
+        $titles = PetTitle::query()->whereIn('pet_id', $petIds)->whereIn('regulation_version', RegulatedEventRules::credentialVersions($policy))
             ->where('awarded_at', '<=', $event->ends_at)->whereIn('kind', ['certificate', 'qualification', 'comparison', 'championship'])
             ->with('consumptions')->orderByDesc('awarded_at')->orderByDesc('id')->get();
         $credentials = [];
@@ -132,7 +133,7 @@ final class RegulatedEventProgress
      */
     private function championships(string $discipline, array $profile, array $credentials, int $at, int $policy): array
     {
-        if ($policy < 2) {
+        if (! RegulatedEventRules::usesExpandedRegulation($policy)) {
             return $this->rules->calculate($discipline, $profile, $credentials, $at);
         }
         if ($discipline === 'conformation') {

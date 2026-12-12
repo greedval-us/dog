@@ -57,7 +57,7 @@ class KennelController extends Controller
             throw ValidationException::withMessages(['adoption' => __($exception->getMessage())]);
         } catch (StarterPetAlreadyClaimed) {
             throw ValidationException::withMessages([
-                'adoption' => __('Your first dog is available only once, before you have any pets.'),
+                'adoption' => __('You can take a dog home for free when you have no active dogs.'),
             ]);
         } catch (StarterBreedUnavailable) {
             throw ValidationException::withMessages([
@@ -65,7 +65,7 @@ class KennelController extends Controller
             ]);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Your first dog is home!')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Your new dog is home!')]);
 
         return to_route('dashboard');
     }

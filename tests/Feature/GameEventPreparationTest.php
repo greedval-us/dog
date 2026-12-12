@@ -12,6 +12,7 @@ use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\GameEventAdmission;
+use App\Modules\Pets\Services\GameEventProcessor;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -258,4 +259,29 @@ test('adding dogs to preparation does not add a query for each dogs skills or sp
 
     expect($queries)->toHaveCount(2);
     expect($diseaseQueries)->toHaveCount(1);
+});
+
+test('freezing a regulated field checks diseases and reads skills once across all entrants', function () {
+    $event = GameEvent::factory()->create(['rules' => [
+        'version' => 3, 'fee' => 25, 'prizes' => [100, 60, 40], 'energy_cost' => 20, 'field_size' => 8,
+        'stages' => ['opening', 'technical', 'finish'], 'regulation' => ['version' => 2, 'system' => 'rkf', 'rank' => 'qualifying', 'format' => 'agility'],
+    ]]);
+    $entries = GameEventEntry::factory()->count(3)->for($event, 'event')->create([
+        'plan' => ['sport_class' => 'agility_1', 'stages' => ['balanced', 'balanced', 'balanced']],
+    ]);
+    $sick = $entries->first();
+    PetDisease::factory()->create(['pet_id' => $sick->pet_id]);
+    DB::enableQueryLog();
+    try {
+        app(GameEventProcessor::class)->processDue($event->closes_at);
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($sick->fresh()->result['reason'])->toBe('events.errors.health');
+    expect($event->entries()->where('status', 'frozen')->count())->toBe(2);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_diseases"')))->toHaveCount(1);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "skills"')))->toHaveCount(1);
 });

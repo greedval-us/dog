@@ -50,7 +50,7 @@ final readonly class SpecialExhibitionEvidence
         usort($history, fn (array $first, array $second): int => [$first['awarded_at'], $first['title_id']] <=> [$second['awarded_at'], $second['title_id']]);
         $this->history = $history;
         $this->used = $this->indexUsedProof($history);
-        $this->validAfter = $at - ($balance['regulations']['certificate_validity_months'] ?? 60) * PetAgeRules::SECONDS_PER_MONTH;
+        $this->validAfter = NationalShowEvidence::validAfter($balance, $at);
         $byCode = [];
         $championships = [];
         foreach ($history as $position => $receipt) {
@@ -65,7 +65,7 @@ final readonly class SpecialExhibitionEvidence
         $this->championships = $championships;
         $hasClub = (bool) ($profile['has_nkp'] ?? true);
         if (! $hasClub) {
-            $clubCodes = ['KCHK', 'JKCHK', 'VKCHK', 'CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'];
+            $clubCodes = [...array_column(NationalShowEvidence::CLUB_RULES, 0), ...array_keys(NationalShowEvidence::CLUB_RULES)];
             $history = array_values(array_filter($history, fn (array $receipt): bool => ! in_array($receipt['code'], $clubCodes, true)));
             $profile['championships'] = array_values(array_diff($profile['championships'] ?? [], $clubCodes));
         }
@@ -205,7 +205,7 @@ final readonly class SpecialExhibitionEvidence
         $policy = $this->balance['special_exhibitions']['shows'][$series] ?? null;
         $details = $receipt['details'] ?? [];
 
-        return is_array($policy) && ($receipt['regulation_version'] ?? 1) >= 2 && ($receipt['country'] ?? '') === 'RU'
+        return is_array($policy) && RegulatedEventRules::usesExpandedRegulation($receipt['regulation_version'] ?? 1) && ($receipt['country'] ?? '') === 'RU'
             && ($receipt['rank'] ?? '') === $policy['rank'] && ($details['specialShow'] ?? '') === $series
             && in_array($details['showLeg'] ?? '', $policy['legs'], true) && is_int($details['showYear'] ?? null)
             && is_string($details['showEdition'] ?? null)
@@ -315,12 +315,14 @@ final readonly class SpecialExhibitionEvidence
     private function legacyReceipts(array $history): array
     {
         $receipts = [];
-        $nationalCodes = ['CAC', 'JCAC', 'VCAC', 'R_CAC', 'R_JCAC', 'R_VCAC', 'CH_RKF_CERT', 'JCH_RKF_CERT', 'VCH_RKF_CERT', 'KCHK', 'JKCHK', 'VKCHK'];
+        $reserveCodes = array_map(fn (string $code): string => 'R_'.$code, NationalShowEvidence::CERTIFICATES);
+        $nationalCodes = array_flip([...array_values(NationalShowEvidence::CERTIFICATES), ...array_values($reserveCodes),
+            ...array_values(NationalShowEvidence::RKF_CERTIFICATES), ...array_column(NationalShowEvidence::CLUB_RULES, 0)]);
         foreach ($history as $receipt) {
-            if (in_array($receipt['code'], $nationalCodes, true) && ($receipt['country'] ?? '') !== 'RU') {
+            if (isset($nationalCodes[$receipt['code']]) && ($receipt['country'] ?? '') !== 'RU') {
                 continue;
             }
-            if (in_array($receipt['code'], ['R_CAC', 'R_JCAC', 'R_VCAC'], true) && $this->doubled($receipt, substr($receipt['code'], 2))) {
+            if (in_array($receipt['code'], $reserveCodes, true) && $this->doubled($receipt, substr($receipt['code'], 2))) {
                 $receipt['code'] = substr($receipt['code'], 2);
             }
             $receipts[] = $receipt;

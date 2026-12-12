@@ -11,6 +11,10 @@ final class StarterPetGenerator
 {
     public const int POTENTIAL_VARIATION_PERCENT = 10;
 
+    private const int MINIMUM_EXTERIOR = 65;
+
+    private const int MAXIMUM_EXTERIOR = 90;
+
     public function __construct(private Randomizer $randomizer) {}
 
     /**
@@ -43,9 +47,9 @@ final class StarterPetGenerator
             coatColor: $coatColor,
             potentials: $potentials,
             exterior: [
-                'type' => $this->randomizer->getInt(65, 90),
-                'structure' => $this->randomizer->getInt(65, 90),
-                'movement' => $this->randomizer->getInt(65, 90),
+                'type' => $this->randomizer->getInt(self::MINIMUM_EXTERIOR, self::MAXIMUM_EXTERIOR),
+                'structure' => $this->randomizer->getInt(self::MINIMUM_EXTERIOR, self::MAXIMUM_EXTERIOR),
+                'movement' => $this->randomizer->getInt(self::MINIMUM_EXTERIOR, self::MAXIMUM_EXTERIOR),
             ],
         );
     }

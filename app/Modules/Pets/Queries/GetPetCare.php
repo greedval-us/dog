@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Queries;
 use App\Models\DogWorkShift;
 use App\Models\PetCareAction;
 use App\Models\User;
+use App\Modules\Inventory\Calculators\ItemQuality;
 use App\Modules\Pets\Calculators\PetCareRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetStatusRules;
@@ -54,6 +55,7 @@ final class GetPetCare
         $variants = [];
         $careEffects = $this->careStatuses->handle();
         $reservedAt = $this->reservations->nextStartsAt($pet, $at);
+        $statePercentages = $pet->statePercentages(null);
 
         foreach ($options as $id => $option) {
             $baseEnergy = $option->energy;
@@ -65,12 +67,12 @@ final class GetPetCare
                 foreach ($option->statGains as $name => $gain) {
                     $remaining[$name] = $pet->getAttribute(PetStat::from($name)->potentialColumn()) - $pet->getAttribute($name);
                 }
-                foreach (range(1, 10) as $quality) {
-                    $gainsByQuality[$quality] = $this->trainingRules->gains($option->statGains, $quality, $pet->statePercentages(null), $remaining);
+                for ($quality = ItemQuality::MINIMUM; $quality <= ItemQuality::MAXIMUM; $quality++) {
+                    $gainsByQuality[$quality] = $this->trainingRules->gains($option->statGains, $quality, $statePercentages, $remaining);
                 }
             }
-            $reason = $this->rules->unavailableCode($option, $pet->statePercentages(null), $pet->energy, $recovery !== [])
-                ?? ($gainsByQuality !== [] && array_sum($gainsByQuality[10]) === 0 ? CareRefusal::TrainingPotential : null);
+            $reason = $this->rules->unavailableCode($option, $statePercentages, $pet->energy, $recovery !== [])
+                ?? ($gainsByQuality !== [] && array_sum($gainsByQuality[ItemQuality::MAXIMUM]) === 0 ? CareRefusal::TrainingPotential : null);
             // Energy is recalculated in the browser when a timed modifier expires.
             if (($reason === null || $reason === CareRefusal::Energy)
                 && $this->reservations->reason($reservedAt, $at->addSeconds($option->duration)) !== null) {

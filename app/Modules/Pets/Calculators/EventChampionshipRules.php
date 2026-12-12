@@ -4,21 +4,15 @@ namespace App\Modules\Pets\Calculators;
 
 final class EventChampionshipRules
 {
-    public const array NATIONAL_CERTIFICATES = ['CH_RUS' => 'CAC', 'JCH_RUS' => 'JCAC', 'VCH_RUS' => 'VCAC'];
+    public const array NATIONAL_CERTIFICATES = NationalShowEvidence::CERTIFICATES;
 
     private const array NATIONAL_YOUTH_TITLE_RULES = ['JCH_RUS' => 3, 'VCH_RUS' => 3];
-
-    private const array RKF_TITLE_CERTIFICATES = ['CH_RKF' => 'CH_RKF_CERT', 'JCH_RKF' => 'JCH_RKF_CERT', 'VCH_RKF' => 'VCH_RKF_CERT'];
-
-    private const array CLUB_TITLE_RULES = ['CH_CLUB' => ['KCHK', 4, 2], 'JCH_CLUB' => ['JKCHK', 3, 1], 'VCH_CLUB' => ['VKCHK', 3, 1]];
 
     private const array RUSSIAN_GRAND_TITLE_COMPONENTS = ['GRAND_CH_RUS' => ['CH_RUS', 'CH_CLUB'], 'JGRAND_CH_RUS' => ['JCH_RUS', 'JCH_CLUB'], 'VGRAND_CH_RUS' => ['VCH_RUS', 'VCH_CLUB']];
 
     private const int RUSSIAN_STANDARD_CERTIFICATES = 4;
 
     private const int RUSSIAN_NO_INTERVAL_CERTIFICATES = 6;
-
-    private const array RUSSIAN_SPECIAL_CERTIFICATE_RANKS = ['cacib', 'cac_rkf_special'];
 
     private int $intervalSeconds;
 
@@ -56,7 +50,7 @@ final class EventChampionshipRules
      * @param  list<array<string,mixed>>  $credentials
      * @return array<string,non-empty-list<array<string,mixed>>>
      */
-    private function proofs(string $discipline, array $profile, array $credentials, int $at): array
+    private function proofs(string $discipline, array $profile, array $credentials, int $at, ?NationalShowEvidence $national = null): array
     {
         $history = array_values(array_filter($credentials, fn (array $credential): bool => ($credential['discipline'] ?? '') === $discipline
             && ($credential['awarded_at'] ?? 0) <= $at));
@@ -66,29 +60,28 @@ final class EventChampionshipRules
         $registered = ($profile['registered'] ?? false) && ($profile['recognized_rkf'] ?? false);
         $fullPedigree = $registered && ($profile['pedigree_complete'] ?? false);
         if ($discipline === 'conformation' && $fullPedigree) {
-            $national = array_values(array_filter($history, fn (array $credential): bool => ($credential['awarded_at'] ?? 0) >= $at - $this->balance['regulations']['certificate_validity_months'] * PetAgeRules::SECONDS_PER_MONTH));
+            $national ??= new NationalShowEvidence($history, NationalShowEvidence::validAfter($this->balance, $at));
             foreach (self::NATIONAL_YOUTH_TITLE_RULES as $title => $count) {
-                $credits = $this->credits($national, self::NATIONAL_CERTIFICATES[$title], $title);
+                $credits = $national->credits($title);
                 $this->grant($awards, $held, $title, $credits, $this->criteria->meets($credits, $count, $count));
             }
-            $cac = $this->credits($national, 'CAC', 'CH_RUS');
-            $allSpecial = array_values(array_filter($cac, fn (array $credential): bool => in_array($credential['rank'] ?? '', self::RUSSIAN_SPECIAL_CERTIFICATE_RANKS, true)));
+            $cac = $national->credits('CH_RUS');
+            $allSpecial = $national->specialCredits();
             $adultEligible = $this->criteria->meets($cac, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES)
                 && (in_array('JCH_RUS', $held, true) || isset($awards['JCH_RUS']) || $this->criteria->span($cac) >= $this->intervalSeconds || $this->criteria->meets($allSpecial, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES) || $this->criteria->meets($cac, self::RUSSIAN_NO_INTERVAL_CERTIFICATES, self::RUSSIAN_NO_INTERVAL_CERTIFICATES));
             $this->grant($awards, $held, 'CH_RUS', $cac, $adultEligible);
-            foreach (self::RKF_TITLE_CERTIFICATES as $title => $certificate) {
-                $receipts = $this->withCode($national, $certificate);
+            foreach (NationalShowEvidence::RKF_CERTIFICATES as $title => $certificate) {
+                $receipts = $national->certificates($certificate);
                 $this->grant($awards, $held, $title, $receipts, $receipts !== []);
             }
-            foreach (self::CLUB_TITLE_RULES as $title => [$certificate, $count, $monobreed]) {
-                $receipts = $this->withCode($national, $certificate);
-                $specialties = array_filter($receipts, fn (array $credential): bool => ($credential['rank'] ?? '') === 'specialty');
-                $working = $title !== 'CH_CLUB' || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false);
-                $this->grant($awards, $held, $title, $receipts, $working && $this->criteria->meets($receipts, $count, $count) && count($specialties) >= $monobreed);
+            foreach (NationalShowEvidence::CLUB_RULES as $title => [$certificate, $count, $monobreed]) {
+                $receipts = $national->certificates($certificate);
+                $working = NationalShowEvidence::meetsWorkingRequirement($profile, $title === 'CH_CLUB');
+                $this->grant($awards, $held, $title, $receipts, $working && $this->criteria->meets($receipts, $count, $count) && $national->specialtyCount($certificate) >= $monobreed);
             }
             $available = [...$held, ...array_keys($awards)];
             foreach (self::RUSSIAN_GRAND_TITLE_COMPONENTS as $title => $required) {
-                $this->grant($awards, $held, $title, $national, count(array_intersect($required, $available)) === count($required));
+                $this->grant($awards, $held, $title, $national->receipts, count(array_intersect($required, $available)) === count($required));
             }
         } elseif ($registered && $discipline !== 'conformation') {
             foreach ($this->legacySports->proofs($discipline, $history) as $title => $proof) {
@@ -112,11 +105,11 @@ final class EventChampionshipRules
     {
         $profile = $evidence->standardProfile;
         $history = $evidence->standardHistory;
-        $proofs = array_diff_key($this->proofs('conformation', $profile, $history, $at), self::RUSSIAN_GRAND_TITLE_COMPONENTS);
-        $national = array_values(array_filter($history, fn (array $receipt): bool => $receipt['awarded_at'] >= $evidence->validAfter));
-        foreach (self::NATIONAL_CERTIFICATES as $title => $certificate) {
+        $national = new NationalShowEvidence($history, $evidence->validAfter);
+        $proofs = array_diff_key($this->proofs('conformation', $profile, $history, $at, $national), self::RUSSIAN_GRAND_TITLE_COMPONENTS);
+        foreach (array_keys(self::NATIONAL_CERTIFICATES) as $title) {
             if (isset($proofs[$title])) {
-                $proofs[$title] = $this->progressCreditSources($national, $proofs[$title], $certificate, $title);
+                $proofs[$title] = $national->sources($title, $proofs[$title]);
             }
         }
         if (isset($proofs['CH_RUS'], $proofs['JCH_RUS'])) {
@@ -186,30 +179,30 @@ final class EventChampionshipRules
             return $international;
         }
 
-        $validAfter = $at - $this->balance['regulations']['certificate_validity_months'] * PetAgeRules::SECONDS_PER_MONTH;
-        $national = array_values(array_filter($history, fn (array $receipt): bool => $receipt['awarded_at'] >= $validAfter));
+        $validAfter = NationalShowEvidence::validAfter($this->balance, $at);
+        $national = new NationalShowEvidence($history, $validAfter);
         $nationalGates = $this->criteria->profileRequirements($profile, 'rkf');
         $goals = [];
         foreach (self::NATIONAL_YOUTH_TITLE_RULES as $code => $count) {
             $certificate = self::NATIONAL_CERTIFICATES[$code];
-            $receipts = $this->credits($national, $certificate, $code);
-            $sources = $this->progressCreditSources($national, $receipts, $certificate, $code);
+            $receipts = $national->credits($code);
+            $sources = $national->sources($code, $receipts);
             $requirements = [...$nationalGates, ...$this->criteria->receiptRequirements($receipts, [$certificate], $count, $count)];
             $goals[] = $this->criteria->goal($code, [$this->criteria->path('standard', $sources, $requirements,
                 [$this->criteria->target($receipts, [$certificate], $count)],
                 $this->criteria->excluded($history, $sources, [$certificate, 'R_'.$certificate], $validAfter))], $profile, $awards);
         }
-        $receipts = $this->credits($national, 'CAC', 'CH_RUS');
-        $sources = $this->progressCreditSources($national, $receipts, 'CAC', 'CH_RUS');
-        $special = array_values(array_filter($receipts, fn (array $receipt): bool => in_array($receipt['rank'] ?? '', self::RUSSIAN_SPECIAL_CERTIFICATE_RANKS, true)));
-        $specialSources = $this->progressCreditSources($national, $special, 'CAC', 'CH_RUS');
+        $receipts = $national->credits('CH_RUS');
+        $sources = $national->sources('CH_RUS', $receipts);
+        $special = $national->specialCredits();
+        $specialSources = $national->sources('CH_RUS', $special);
         $counts = $this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES);
         $target = $this->criteria->target($receipts, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES);
         $interval = $this->criteria->interval($receipts, $this->intervalSeconds);
         $availableTitles = [...($profile['championships'] ?? []), ...array_column($awards, 'code')];
         $juniorProof = [];
         if (! in_array('JCH_RUS', $profile['championships'] ?? [], true) && in_array('JCH_RUS', array_column($awards, 'code'), true)) {
-            $juniorProof = $this->progressCreditSources($national, $this->credits($national, 'JCAC', 'JCH_RUS'), 'JCAC', 'JCH_RUS');
+            $juniorProof = $national->sources('JCH_RUS', $national->credits('JCH_RUS'));
         }
         $juniorTargets = $this->criteria->meets($receipts, self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES) ? [] : [$target];
         if (! in_array('JCH_RUS', $availableTitles, true)) {
@@ -222,28 +215,28 @@ final class EventChampionshipRules
                 $this->criteria->requirement('titles', 'document', (int) in_array('JCH_RUS', $availableTitles, true), 1, ['JCH_RUS'])], $juniorTargets),
             $this->criteria->path('special_certificates', $specialSources, [...$nationalGates,
                 ...$this->criteria->receiptRequirements($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES, self::RUSSIAN_STANDARD_CERTIFICATES)],
-                array_map(fn (string $rank): array => [...$this->criteria->target($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES), 'rank' => $rank], self::RUSSIAN_SPECIAL_CERTIFICATE_RANKS)),
+                array_map(fn (string $rank): array => [...$this->criteria->target($special, ['CAC'], self::RUSSIAN_STANDARD_CERTIFICATES), 'rank' => $rank], NationalShowEvidence::SPECIAL_RANKS)),
             $this->criteria->path('six_certificates', $sources, [...$nationalGates,
                 ...$this->criteria->receiptRequirements($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES, self::RUSSIAN_NO_INTERVAL_CERTIFICATES)], [$this->criteria->target($receipts, ['CAC'], self::RUSSIAN_NO_INTERVAL_CERTIFICATES)]),
         ];
         $goals[] = $this->criteria->goal('CH_RUS', $paths, $profile, $awards);
-        foreach (self::RKF_TITLE_CERTIFICATES as $code => $certificate) {
-            $receipts = $this->withCode($national, $certificate);
+        foreach (NationalShowEvidence::RKF_CERTIFICATES as $code => $certificate) {
+            $receipts = $national->certificates($certificate);
             $goals[] = $this->criteria->goal($code, [$this->criteria->path('standard', $receipts,
                 [...$nationalGates, ...$this->criteria->receiptRequirements($receipts, [$certificate], 1)],
                 [['codes' => [$certificate]]], $this->criteria->excluded($history, $receipts, [$certificate], $validAfter))], $profile, $awards);
         }
-        foreach (self::CLUB_TITLE_RULES as $code => [$certificate, $count, $monobreed]) {
-            $receipts = $this->withCode($national, $certificate);
-            $specialties = array_values(array_filter($receipts, fn (array $receipt): bool => ($receipt['rank'] ?? '') === 'specialty'));
-            $working = $code !== 'CH_CLUB' || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false);
+        foreach (NationalShowEvidence::CLUB_RULES as $code => [$certificate, $count, $monobreed]) {
+            $receipts = $national->certificates($certificate);
+            $specialtyCount = $national->specialtyCount($certificate);
+            $working = NationalShowEvidence::meetsWorkingRequirement($profile, $code === 'CH_CLUB');
             $target = $this->criteria->target($receipts, [$certificate], $count);
-            if (count($specialties) < $monobreed) {
+            if ($specialtyCount < $monobreed) {
                 $target['rank'] = 'specialty';
             }
             $goals[] = $this->criteria->goal($code, [$this->criteria->path('standard', $receipts,
                 [...$nationalGates, ...$this->criteria->receiptRequirements($receipts, [$certificate], $count, $count),
-                    $this->criteria->requirement('specialty_certificates', 'count', count($specialties), $monobreed, [$certificate]),
+                    $this->criteria->requirement('specialty_certificates', 'count', $specialtyCount, $monobreed, [$certificate]),
                     $this->criteria->requirement('working_certificate', 'document', (int) $working, 1)],
                 [$target],
                 $this->criteria->excluded($history, $receipts, [$certificate], $validAfter))], $profile, $awards);
@@ -262,22 +255,6 @@ final class EventChampionshipRules
     }
 
     /**
-     * @param  list<array<string,mixed>>  $history
-     * @param  list<array<string,mixed>>  $credits
-     * @return list<array<string,mixed>>
-     */
-    private function progressCreditSources(array $history, array $credits, string $code, string $champion): array
-    {
-        $unconverted = array_values(array_filter($this->withCode($history, 'R_'.$code),
-            fn (array $receipt): bool => ! in_array($champion, $receipt['details']['winner_championships'] ?? [], true)));
-        if (count($unconverted) >= 2 && in_array($unconverted[1]['title_id'], array_column($credits, 'title_id'), true)) {
-            $credits[] = $unconverted[0];
-        }
-
-        return $credits;
-    }
-
-    /**
      * @param  array<string,mixed>  $profile
      * @param  list<array<string,mixed>>  $credentials
      * @return array<string,mixed>
@@ -285,37 +262,6 @@ final class EventChampionshipRules
     public function progression(string $discipline, array $profile, array $credentials): array
     {
         return (new SportProgression($this->balance, $this->criteria))->calculate($discipline, $profile, $credentials);
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $history
-     * @return list<array<string,mixed>>
-     */
-    private function credits(array $history, string $code, string $champion): array
-    {
-        $credits = $this->withCode($history, $code);
-        $unconverted = [];
-        foreach ($this->withCode($history, 'R_'.$code) as $reserve) {
-            if (in_array($champion, $reserve['details']['winner_championships'] ?? [], true)) {
-                $credits[] = $reserve;
-            } else {
-                $unconverted[] = $reserve;
-            }
-        }
-        if (count($unconverted) >= 2) {
-            $credits[] = $unconverted[1];
-        }
-
-        return $credits;
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $history
-     * @return list<array<string,mixed>>
-     */
-    private function withCode(array $history, string $code): array
-    {
-        return array_values(array_filter($history, fn (array $credential): bool => ($credential['code'] ?? '') === $code));
     }
 
     /**

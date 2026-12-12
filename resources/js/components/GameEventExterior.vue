@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
 import { useI18n } from '@/composables/useI18n';
-import type { EventExterior } from '@/types/game-event';
+import type { EventExterior, GameEventSummary } from '@/types/game-event';
 
-defineProps<{ exterior: EventExterior; showPresentationEffects: boolean }>();
+defineProps<{
+    event: Pick<GameEventSummary, 'exteriorWeight' | 'presentationWeight'>;
+    exterior: EventExterior;
+    showPresentationEffects: boolean;
+}>();
 const { t, number } = useI18n();
+const { showJudging } = useGameEventPresentation();
 </script>
 
 <template>
@@ -23,13 +29,7 @@ const { t, number } = useI18n();
             </div>
         </dl>
         <p class="event-note">
-            {{
-                t(
-                    showPresentationEffects
-                        ? 'Game judging keeps presentation to at most 20 points out of 100. Calm handling lowers risk; expressive handling strengthens presentation with more risk. Movement equipment affects only the movement stage’s presentation, never inherited exterior.'
-                        : 'Exterior contributes 80%; presentation contributes 20%. Cleanliness, health and focus support presentation.',
-                )
-            }}
+            {{ showJudging(event, showPresentationEffects) }}
         </p>
     </div>
 </template>

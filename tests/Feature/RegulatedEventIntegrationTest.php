@@ -181,7 +181,12 @@ test('a show freezes its presentation policy and records the actual handling con
     $this->travelTo($event->closes_at);
     app(GameEventProcessor::class)->processDue();
     $frozen = $entry->fresh()->snapshot;
-    config(['event_regulations.simulation.show_presentation' => ['careful' => 0.5, 'balanced' => 0.5, 'bold' => 0.5]]);
+    config([
+        'event_regulations.simulation.show_presentation' => ['careful' => 0.5, 'balanced' => 0.5, 'bold' => 0.5],
+        'event_regulations.simulation.exterior_weight' => 0.7,
+        'event_regulations.simulation.presentation_weight' => 0.3,
+        'event_regulations.simulation.minimum_error_probability' => 1,
+    ]);
     $this->travelTo($event->ends_at);
 
     app(GameEventProcessor::class)->processDue();
@@ -192,11 +197,25 @@ test('a show freezes its presentation policy and records the actual handling con
     expect($result['preparation']['careerExperience'])->toBe(40);
     expect(array_column(array_column($result['stages'], 'factors'), 'presentationMultiplier'))->toBe([1, 1, 1.07]);
     expect($result['stages'][2]['factors']['exterior'])->toBe($frozen['exterior']['movement']);
+    expect($result['stages'][2]['factors']['exteriorContribution'])->toEqualWithDelta($frozen['exterior']['movement'] * 0.8, 0.0001);
+    expect($result['stages'][2]['factors']['mistakeChance'])->toBeLessThan(1);
+    $details = app(GetGameEvents::class)->showState($pet->user, $event->fresh(), 'en');
+    expect($details['event'])->toMatchArray(['exteriorWeight' => 0.8, 'presentationWeight' => 0.2]);
     expect($result['stages'][2]['factors']['presentationContribution'])->toBeLessThanOrEqual(20);
     expect($pet->user->notifications()->get()->where('data.kind', 'show_result')->sole()->data['actionUrl'])
         ->toBe(route('game-events.show', $event->id, absolute: false));
     expect($gear->fresh()->remaining_uses)->toBe(4);
     $this->assertDatabaseCount('item_usages', 1);
+});
+
+test('historical shows without saved weights do not advertise the current balance in a replay', function () {
+    $event = regulatedIntegrationEvent('conformation', ['version' => 2]);
+    $event->update(['status' => 'settled', 'settled_at' => now()]);
+    config(['event_regulations.simulation.exterior_weight' => 0.7, 'event_regulations.simulation.presentation_weight' => 0.3]);
+
+    $details = app(GetGameEvents::class)->showState(User::factory()->create(), $event, 'en');
+
+    expect($details['event'])->not->toHaveKeys(['exteriorWeight', 'presentationWeight']);
 });
 
 test('a healthy ten year old dog sees real agility options and can enter its measured height category', function () {
@@ -301,14 +320,21 @@ test('new schedules expose regulated ranks and beginner odor tests without chang
     $oldRules = $legacy->rules;
     config([
         'event_regulations.simulation.canicross_fault_seconds' => 30,
+        'event_regulations.simulation.exterior_weight' => 0.7,
+        'event_regulations.simulation.presentation_weight' => 0.3,
         'event_regulations.simulation.stage_weights.canicross.0' => ['speed' => 1.0],
     ]);
 
     app(GameEventSchedule::class)->ensureUpcoming();
     $count = GameEvent::query()->count();
+    config(['event_regulations.simulation.exterior_weight' => 0.6, 'event_regulations.simulation.presentation_weight' => 0.4]);
     app(GameEventSchedule::class)->ensureUpcoming();
 
     expect(GameEvent::query()->count())->toBe($count);
+    $show = GameEvent::query()->where('discipline', 'conformation')->orderBy('starts_at')->firstOrFail();
+    $ring = GameEvent::query()->where('rules->linked_show_id', $show->id)->firstOrFail();
+    expect($show->rules['simulation'])->toMatchArray(['exterior_weight' => 0.7, 'presentation_weight' => 0.3])
+        ->and($ring->rules['simulation'])->toBe($show->rules['simulation']);
     $race = GameEvent::query()->where('discipline', 'canicross')->orderBy('starts_at')->firstOrFail();
     expect($race->rules['canicross_fault_seconds'])->toBe(30);
     config(['event_regulations.simulation.stage_weights.canicross.0' => ['strength' => 1.0]]);
@@ -513,6 +539,9 @@ test('settlement loads qualification histories together and applies each result 
     expect($first->regulatory_progress['nosework_tests']['pr1'])->toBe(['birch']);
     expect($second->starts)->toBe(3);
     expect($second->regulatory_progress['nosework_tests']['pr1'])->toBe(['anise', 'lavender']);
+    expect($event->entries()->where('experience_awarded', 20)->count())->toBe(2);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "game_event_entries" where "game_event_entries"."id" in')
+        && str_contains($sql, 'for update')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_sport_records"')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'insert into "pet_titles"')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_titles"')

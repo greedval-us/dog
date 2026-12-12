@@ -8,6 +8,7 @@ use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Inventory\Services\InventoryConsumption;
 use App\Modules\Pets\Calculators\GameEventRandomness;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventAdmissionData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
@@ -32,6 +33,7 @@ final class GameEventFreezing
         private InventoryConsumption $inventory,
         private PlayerWallet $wallet,
         private GameEventRandomness $randomness,
+        private RegulatedEventRules $rules,
         private GetShowGroup $groups,
         private GetPetEventProfile $profiles,
         private GameEventVirtualFinalists $virtualFinalists,
@@ -54,7 +56,11 @@ final class GameEventFreezing
         $registered = $entries->where('status', 'registered');
         $profiles = [];
         if (EventRegulationData::isRegulated($event)) {
+            if (! isset($event->rules['simulation'])) {
+                $event->rules = [...$event->rules, 'simulation' => $this->rules->simulationBalance()];
+            }
             $competitors = $pets->only($registered->where('is_npc', false)->pluck('pet_id')->filter()->all());
+            $competitors->loadMissing(['skills', 'activeDiseaseEpisodes']);
             $profiles = $this->profiles->forPets($competitors->all());
         }
         foreach ($registered as $entry) {

@@ -13,7 +13,11 @@ import type { GameEventDetail, GameEventEntry } from '@/types/game-event';
 const props = defineProps<{
     event: Pick<
         GameEventDetail,
-        'discipline' | 'regulation' | 'stages' | 'maxConsistencyBonus'
+        | 'discipline'
+        | 'regulation'
+        | 'stages'
+        | 'maxConsistencyBonus'
+        | 'presentationWeight'
     >;
     replay: GameEventEntry;
     ownResult: boolean;
@@ -22,7 +26,7 @@ const props = defineProps<{
     scoredResult: boolean;
 }>();
 const { t, number } = useI18n();
-const { decimal, modifierEffect } = useGameEventPresentation();
+const { decimal, modifierEffect, equipmentHelp } = useGameEventPresentation();
 const warmupEquipment = computed(
     () =>
         Boolean(props.event.regulation) && props.event.discipline === 'agility',
@@ -237,10 +241,9 @@ defineExpose({ focusHeading });
                 </div>
                 <p class="event-note">
                     {{
-                        t(
-                            showPresentationEffects
-                                ? 'Precision lowers base error risk in percentage points; focus adds starting focus points. Stamina reduces fatigue gained at each stage. Movement equipment changes only movement presentation within the 20-point presentation limit.'
-                                : 'Precision lowers the base error risk in percentage points. Focus adds starting focus points. Pace affects time; stamina reduces fatigue gained at each stage.',
+                        equipmentHelp(
+                            showPresentationEffects,
+                            event.presentationWeight,
                         )
                     }}
                 </p>

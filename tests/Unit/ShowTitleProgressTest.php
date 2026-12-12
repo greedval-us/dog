@@ -78,6 +78,24 @@ test('special doubled certificates show one missing certificate and another judg
     expect($path['ready'])->toBeFalse();
 });
 
+test('a reserve behind a champion and an ordinary reserve pair supply distinct credits for the same junior proof', function () {
+    $receipts = [
+        showProgressReceipt(1, 'R_JCAC'),
+        showProgressReceipt(2, 'R_JCAC', ['details' => ['winner_championships' => ['JCH_RUS']]]),
+        showProgressReceipt(3, 'R_JCAC'),
+        showProgressReceipt(4, 'JCAC'),
+    ];
+    $rules = showProgressRules();
+
+    $awards = array_column($rules->calculate(showProgressProfile(), $receipts, 1000), null, 'code');
+    $goal = showProgressGoal($rules->progress(showProgressProfile(), $receipts, 1000), 'JCH_RUS');
+    $path = array_column($goal['paths'], null, 'key')['standard'];
+
+    expect(array_column($path['requirements'], null, 'key')['certificates'])->toMatchArray(['current' => 3, 'required' => 3, 'met' => true]);
+    expect($path['proof_title_ids'])->toBe([1, 2, 3, 4]);
+    expect($awards['JCH_RUS']['details']['credential_title_ids'])->toBe([1, 2, 3, 4]);
+});
+
 test('a club title with missing specialty certificates targets a specialty show', function () {
     $receipts = array_map(fn (int $id): array => showProgressReceipt($id, 'KCHK', ['rank' => 'specialty_breed']), [1, 2, 3, 4]);
 

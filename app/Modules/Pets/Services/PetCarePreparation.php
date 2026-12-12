@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Services;
 
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Inventory\Calculators\ItemQuality;
 use App\Modules\Pets\Calculators\ItemEffectRules;
 use App\Modules\Pets\Calculators\PetCareRules;
 use App\Modules\Pets\Calculators\PetStatusRules;
@@ -74,7 +75,7 @@ final class PetCarePreparation
         }
 
         foreach ($this->careStatuses->handle()[$variant] ?? [] as $effect) {
-            $risks[] = ['effect' => $effect, 'chance' => 10000, 'item_name' => [], 'quality' => 10];
+            $risks[] = ['effect' => $effect, 'chance' => 10000, 'item_name' => [], 'quality' => ItemQuality::MAXIMUM];
         }
         $incidents = [];
         $grantedEffects = [];

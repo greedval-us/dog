@@ -14,6 +14,15 @@ use MoonShine\UI\Fields\Switcher;
 #[Icon('heart')]
 final class DogResource extends AdminResource
 {
+    private const int MAX_DATABASE_INTEGER = 2_147_483_647;
+
+    private const array POSITIVE_INTEGER_FIELDS = [
+        'endurance_potential', 'speed_potential', 'strength_potential',
+        'agility_potential', 'obedience_potential', 'intelligence_potential',
+        'health_max', 'energy_max', 'satiety_max', 'hydration_max',
+        'mood_max', 'cleanliness_max', 'bond_max', 'food_per_day', 'water_per_day',
+    ];
+
     protected string $model = Dog::class;
 
     protected string $titleKey = 'breeds';
@@ -35,21 +44,11 @@ final class DogResource extends AdminResource
             $this->nameField(),
             Switcher::make(__('admin.fields.is_starter'), 'is_starter'),
             $this->eventProfileField(),
-            Number::make(__('admin.fields.endurance_potential'), 'endurance_potential')->min(1)->required(),
-            Number::make(__('admin.fields.speed_potential'), 'speed_potential')->min(1)->required(),
-            Number::make(__('admin.fields.strength_potential'), 'strength_potential')->min(1)->required(),
-            Number::make(__('admin.fields.agility_potential'), 'agility_potential')->min(1)->required(),
-            Number::make(__('admin.fields.obedience_potential'), 'obedience_potential')->min(1)->required(),
-            Number::make(__('admin.fields.intelligence_potential'), 'intelligence_potential')->min(1)->required(),
-            Number::make(__('admin.fields.health_max'), 'health_max')->min(1)->required(),
-            Number::make(__('admin.fields.energy_max'), 'energy_max')->min(1)->required(),
-            Number::make(__('admin.fields.satiety_max'), 'satiety_max')->min(1)->required(),
-            Number::make(__('admin.fields.hydration_max'), 'hydration_max')->min(1)->required(),
-            Number::make(__('admin.fields.mood_max'), 'mood_max')->min(1)->required(),
-            Number::make(__('admin.fields.cleanliness_max'), 'cleanliness_max')->min(1)->required(),
-            Number::make(__('admin.fields.bond_max'), 'bond_max')->min(1)->required(),
-            Number::make(__('admin.fields.food_per_day'), 'food_per_day')->min(1)->required(),
-            Number::make(__('admin.fields.water_per_day'), 'water_per_day')->min(1)->required(),
+            ...array_map(
+                static fn (string $column): Number => Number::make(__('admin.fields.'.$column), $column)
+                    ->min(1)->max(self::MAX_DATABASE_INTEGER)->required(),
+                self::POSITIVE_INTEGER_FIELDS,
+            ),
         ];
     }
 
@@ -72,21 +71,7 @@ final class DogResource extends AdminResource
             'event_profile.height_ranges.male.1' => ['required_with:event_profile', 'numeric', 'between:5,150', 'gte:event_profile.height_ranges.male.0'],
             'event_profile.height_ranges.female.0' => ['required_with:event_profile', 'numeric', 'between:5,150'],
             'event_profile.height_ranges.female.1' => ['required_with:event_profile', 'numeric', 'between:5,150', 'gte:event_profile.height_ranges.female.0'],
-            'endurance_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'speed_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'strength_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'agility_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'obedience_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'intelligence_potential' => ['required', 'integer', 'between:1,2147483647'],
-            'health_max' => ['required', 'integer', 'between:1,2147483647'],
-            'energy_max' => ['required', 'integer', 'between:1,2147483647'],
-            'satiety_max' => ['required', 'integer', 'between:1,2147483647'],
-            'hydration_max' => ['required', 'integer', 'between:1,2147483647'],
-            'mood_max' => ['required', 'integer', 'between:1,2147483647'],
-            'cleanliness_max' => ['required', 'integer', 'between:1,2147483647'],
-            'bond_max' => ['required', 'integer', 'between:1,2147483647'],
-            'food_per_day' => ['required', 'integer', 'between:1,2147483647'],
-            'water_per_day' => ['required', 'integer', 'between:1,2147483647'],
+            ...array_fill_keys(self::POSITIVE_INTEGER_FIELDS, ['required', 'integer', 'between:1,'.self::MAX_DATABASE_INTEGER]),
         ];
     }
 

@@ -12,6 +12,7 @@ use App\Models\Puppy;
 use App\Models\PuppyPlacement;
 use App\Models\ShopOffer;
 use App\Models\User;
+use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Queries\GetPlayerGameStatistics;
 use App\Modules\Players\Services\PlayerProgress;
@@ -45,6 +46,27 @@ function recordedPlayerTitle(GameEventEntry $entry): PetTitle
         'discipline' => $entry->event->discipline, 'frequency' => $entry->event->frequency,
     ]);
 }
+
+test('batched event progress locks saved results and awards a retried or repeated entry only once', function () {
+    $player = User::factory()->create(['experience' => '50']);
+    $pet = Pet::factory()->for($player)->create();
+    $first = recordedPlayerEvent($player, $pet, 'agility', 'daily', 1, 0, 0);
+    $second = recordedPlayerEvent($player, $pet, 'agility', 'weekly', 2, 0, 0);
+    GameEventEntry::query()->whereKey([$first->id, $second->id])->update(['experience_awarded' => null]);
+    $first->rank = 2;
+    $facts = static fn (GameEventEntry $entry): PlayerProgressFact => new PlayerProgressFact(
+        'competition', $entry->completed_at, competitionWin: $entry->rank === 1,
+    );
+
+    $progress = app(PlayerProgress::class);
+    $progress->awardEventEntries([$second, $first, $second], $facts);
+    $progress->awardEventEntries([$first, $second], $facts);
+
+    expect($player->refresh()->experience)->toBe('90')
+        ->and($player->competition_wins)->toBe(1)
+        ->and($player->pet_statistics['competition'])->toBe(2)
+        ->and($first->fresh()->rank)->toBe(1);
+});
 
 test('public statistics aggregate saved human event receipts without losing history after a dog changes owners', function () {
     $owner = User::factory()->create(['coins' => 317, 'experience' => '90']);
@@ -83,6 +105,28 @@ test('public statistics aggregate saved human event receipts without losing hist
 
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 317, 'experience' => '90', 'competition_wins' => 0]);
     $this->assertDatabaseCount('currency_transactions', 0);
+});
+
+test('only championships and legacy wins count as titles even when a win has multiple award records', function () {
+    $owner = User::factory()->create();
+    $pet = Pet::factory()->for($owner)->create();
+    $winner = recordedPlayerEvent($owner, $pet, 'agility', 'daily', 1, 25, 100);
+    foreach (['AGILITY_START' => 'qualification', 'PLACE_1' => 'placement', 'CACAg' => 'certificate'] as $code => $kind) {
+        PetTitle::factory()->create(['pet_id' => $pet->id, 'game_event_entry_id' => $winner->id, 'code' => $code, 'kind' => $kind]);
+    }
+    $litter = BreedingLitter::factory()->create(['initiator_id' => $owner->id, 'delivered_at' => now()]);
+    Puppy::factory()->for($litter, 'litter')->create(['pet_id' => $pet->id, 'status' => 'placed']);
+    $another = Pet::factory()->for($owner)->create();
+    $runnerUp = recordedPlayerEvent($owner, $another, 'agility', 'weekly', 2, 100, 300);
+    Puppy::factory()->for($litter, 'litter')->create(['pet_id' => $another->id, 'status' => 'placed']);
+    PetTitle::factory()->create(['pet_id' => $another->id, 'game_event_entry_id' => $runnerUp->id, 'code' => 'SPORT_NATIONAL_CH', 'kind' => 'championship']);
+
+    $statistics = app(GetPlayerGameStatistics::class)->handle($owner);
+
+    expect($statistics->titlesCount)->toBe(1);
+    expect($statistics->titledDogsCount)->toBe(1);
+    expect($statistics->titledOffspring)->toBe(1);
+    expect($statistics->achievementMetrics()['titled_offspring'])->toBe(0);
 });
 
 test('collective group wins remain separate statistics and count once in exhibition totals for the entry owner', function () {
@@ -189,6 +233,7 @@ test('breeding and puppy trade statistics follow initiator and placement receipt
     expect($statistics->puppiesSold)->toBe(1);
     expect($statistics->puppySalesCoins)->toBe(120);
     expect($statistics->titledOffspring)->toBe(1);
+    expect($statistics->achievementMetrics()['titled_offspring'])->toBe(1);
     expect($statistics->titlesCount)->toBe(0);
 });
 

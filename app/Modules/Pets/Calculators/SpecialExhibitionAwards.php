@@ -17,7 +17,7 @@ final class SpecialExhibitionAwards
         $policy = $this->policy($regulation);
         if ($policy === null) {
             $awards = $this->base->calculate($regulation, $entries);
-            if (($regulation['version'] ?? 1) < 2 || ($regulation['rank'] ?? '') !== 'specialty'
+            if (! RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1) || ($regulation['rank'] ?? '') !== 'specialty'
                 || ($regulation['system'] ?? '') !== 'rkf' || ($regulation['country'] ?? '') !== 'RU') {
                 return $awards;
             }
@@ -130,7 +130,7 @@ final class SpecialExhibitionAwards
     private function policy(array $regulation): ?array
     {
         $policy = $this->balance['special_exhibitions']['shows'][$regulation['specialShow'] ?? ''] ?? null;
-        if (! is_array($policy) || ($regulation['version'] ?? 1) < 2 || ($regulation['country'] ?? '') !== 'RU'
+        if (! is_array($policy) || ! RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1) || ($regulation['country'] ?? '') !== 'RU'
             || ($regulation['system'] ?? '') !== 'rkf' || ($regulation['rank'] ?? '') !== $policy['rank']
             || ! in_array($regulation['showLeg'] ?? '', $policy['legs'], true)
             || ! is_int($regulation['showYear'] ?? null) || ! is_string($regulation['showEdition'] ?? null)

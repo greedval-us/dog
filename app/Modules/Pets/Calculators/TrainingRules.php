@@ -2,6 +2,7 @@
 
 namespace App\Modules\Pets\Calculators;
 
+use App\Modules\Inventory\Calculators\ItemQuality;
 use App\Modules\Pets\Enums\PetStat;
 
 final class TrainingRules
@@ -37,7 +38,7 @@ final class TrainingRules
      */
     public function gains(array $base, int $quality, array $states, array $remaining): array
     {
-        $factor = (0.5 + max(1, min(10, $quality)) / 10)
+        $factor = (0.5 + ItemQuality::clamp($quality) / ItemQuality::MAXIMUM)
             * (0.5 + max(0, min(100, $states['mood'])) / 200)
             * (0.5 + max(0, min(100, $states['bond'])) / 200);
         $gains = [];

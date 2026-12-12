@@ -92,6 +92,7 @@ test('skipped steps can be resumed and hiding tips preserves a players progress'
 });
 
 test('chapter completion awards an atomic one-time wallet entry and badge across retries', function () {
+    config(['player-progress.onboarding_chapter_coins' => 37]);
     $journal = app(QuestJournal::class);
     $user = User::factory()->create(['coins' => 0]);
     $chapterId = array_key_first(QuestCatalog::chapters());
@@ -122,7 +123,7 @@ test('chapter completion awards an atomic one-time wallet entry and badge across
     expect($notice['kind'])->toBe('onboarding_chapter')
         ->and($notice['actionUrl'])->toBe('/onboarding')
         ->and($notice['message']['en'])->toContain($chapter['badge'])
-        ->and($notice['message']['ru'])->toContain('Первая дружба', '25');
+        ->and($notice['message']['ru'])->toContain('Первая дружба', '37');
     expect($state['earned'])->toContain($chapterId)
         ->and($entry->amount)->toBe($chapter['coins'])
         ->and($entry->reason)->toBe('onboarding_chapter')

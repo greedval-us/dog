@@ -8,12 +8,14 @@ use App\Models\User;
 use App\Modules\Pets\Calculators\EventChampionshipRules;
 use App\Modules\Pets\Calculators\GameEventCalendar;
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\SpecialExhibitionChampionships;
 use App\Modules\Pets\DTO\EventTitleCredentialData;
 use App\Modules\Pets\DTO\PetTitleProgressData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Config;
 
 final class GetPetTitleProgress
 {
@@ -81,7 +83,9 @@ final class GetPetTitleProgress
     /** @return Collection<int,PetTitle> */
     private function credentials(Pet $pet, CarbonImmutable $at): Collection
     {
-        return $pet->titles()->whereIn('regulation_version', ['1', '2'])->where('awarded_at', '<=', $at)
+        $versions = RegulatedEventRules::credentialVersions(Config::integer('event_regulations.version'));
+
+        return $pet->titles()->whereIn('regulation_version', $versions)->where('awarded_at', '<=', $at)
             ->whereIn('kind', ['certificate', 'qualification', 'comparison', 'championship'])
             ->whereHas('entry', fn (Builder $entries) => $entries->where('pet_id', $pet->id)->where('status', 'completed')->where('is_npc', false)
                 ->whereHas('event', fn (Builder $events) => $events->where('status', 'settled')))

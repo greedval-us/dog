@@ -14,7 +14,7 @@ final class RegulatedEventSimulator
 
     private NoseworkSimulation $nosework;
 
-    private ExhibitionSimulation $exhibition;
+    private RegulatedEventRules $regulations;
 
     private GroupRingSimulation $rings;
 
@@ -24,7 +24,7 @@ final class RegulatedEventSimulator
         $regulations = new RegulatedEventRules($balance);
         $this->agility = new AgilitySimulation($balance['regulations']['agility'], $performance);
         $this->nosework = new NoseworkSimulation($balance['regulations']['nosework'], $regulations);
-        $this->exhibition = new ExhibitionSimulation($balance['simulation'], $regulations);
+        $this->regulations = $regulations;
         $this->rings = new GroupRingSimulation($balance['simulation'], $performance, $regulations);
     }
 
@@ -69,7 +69,7 @@ final class RegulatedEventSimulator
         if (in_array($discipline, ['progeny', 'couple', 'breeders'], true) && ($rules['regulation']['format'] ?? '') === $discipline.'_ring') {
             return $this->rings->simulate($discipline, $snapshot, $plan, $rules, $draws);
         }
-        if ($discipline === 'agility' && ($rules['regulation']['version'] ?? 1) >= 2 && ($rules['regulation']['format'] ?? '') === 'agility_combined') {
+        if ($discipline === 'agility' && AgilityEntryRules::isCombined($rules['regulation'] ?? [])) {
             return $this->agility->combined($snapshot, $plan, $rules, $draws, $this->simulate(...));
         }
         $stageKeys = $rules['stages'] ?? null;
@@ -89,10 +89,11 @@ final class RegulatedEventSimulator
             $snapshot['modifiers'] = $this->agility->warmupModifiers($snapshot['gear'] ?? []);
         }
         $preparation = $this->performance->preparation($discipline, $snapshot);
-        $simulation = $this->balance['simulation'];
+        $simulation = $rules['simulation'] ?? $this->balance['simulation'];
+        $exhibition = new ExhibitionSimulation($simulation, $this->regulations);
         $noseworkTimeLimit = $discipline === 'nosework'
             ? $this->nosework->timeLimit($snapshot, $rules, $plan) : null;
-        $progeny = $discipline === 'progeny' ? $this->exhibition->documentaryProgeny($snapshot) : null;
+        $progeny = $discipline === 'progeny' ? $exhibition->documentaryProgeny($snapshot) : null;
         $fatigue = $preparation['initialFatigue'];
         $focus = $preparation['initialFocus'];
         $stages = [];
@@ -131,7 +132,7 @@ final class RegulatedEventSimulator
                 $stageQualified = $extra['qualified'];
                 $foundAll = $foundAll && ! $search['miss'];
             } elseif ($discipline === 'conformation') {
-                ['score' => $stageScore, 'factors' => $showFactors] = $this->exhibition->stage($snapshot, $key, $decision, $preparation, $focus, $stagePenalties);
+                ['score' => $stageScore, 'factors' => $showFactors] = $exhibition->stage($snapshot, $key, $decision, $preparation, $focus, $stagePenalties);
             } elseif ($progeny !== null) {
                 $stageQualified = $progeny['qualified'];
                 $stageScore = $progeny['scores'][min(2, $index)];
@@ -170,7 +171,7 @@ final class RegulatedEventSimulator
         $qualified = true;
         if ($discipline === 'conformation') {
             $score /= count($stages);
-            ['grade' => $grade, 'qualified' => $qualified] = $this->exhibition->grade($plan, $score);
+            ['grade' => $grade, 'qualified' => $qualified] = $exhibition->grade($plan, $score);
         } elseif ($discipline === 'agility') {
             ['faults' => $faults, 'grade' => $grade, 'eliminated' => $eliminated] = $this->agility->finish($penalties, $refusals, $elapsed, $rules);
             $qualified = ! $eliminated;

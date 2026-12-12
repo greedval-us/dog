@@ -16,7 +16,7 @@ export const classificationKeys = [
     'handler_category',
 ] as const;
 
-export function eventClassificationKeys(
+function historicalClassificationKeys(
     event: GameEventSummary,
 ): readonly (typeof classificationKeys)[number][] {
     switch (event.discipline) {
@@ -34,6 +34,16 @@ export function eventClassificationKeys(
         case 'couple':
         case 'breeders':
             return [];
+    }
+}
+
+export function setEntryClassification(
+    plan: GameEventPlan,
+    classification: Partial<GameEventPlan> = {},
+): void {
+    for (const key of classificationKeys) {
+        if (classification[key]) plan[key] = classification[key];
+        else delete plan[key];
     }
 }
 
@@ -82,14 +92,25 @@ export function createEventPlan(
         return plan;
     }
 
+    if (entry) {
+        const options = dog?.entryOptions;
+        const keys = options?.length
+            ? classificationKeys.filter((key) =>
+                  options.some((option) => option.plan[key] !== undefined),
+              )
+            : historicalClassificationKeys(event);
+        for (const key of keys) {
+            if (entry.plan[key]) plan[key] = entry.plan[key];
+        }
+        return plan;
+    }
     const requestedOption = dog?.entryOptions?.find(
         (option) =>
             option.key === requestedOptionKey && option.eligible !== false,
     );
-    const classification =
-        entry?.plan ?? requestedOption?.plan ?? defaultEntryOption(dog)?.plan;
-    for (const key of eventClassificationKeys(event)) {
-        if (classification?.[key]) plan[key] = classification[key];
-    }
+    setEntryClassification(
+        plan,
+        requestedOption?.plan ?? defaultEntryOption(dog)?.plan,
+    );
     return plan;
 }

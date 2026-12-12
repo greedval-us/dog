@@ -34,7 +34,7 @@ class BreedingController extends Controller
         try {
             $start->handle($user, (int) $request->validated('pet_id'), $request->validated('kind'), (int) $request->validated('partner_id'), (int) $request->validated('expected_price'), $request->validated('operation_token'));
         } catch (BreedingUnavailable $exception) {
-            throw ValidationException::withMessages(['breeding' => __(str_replace('breeding.errors.', 'breeding.', $exception->getMessage()))]);
+            throw ValidationException::withMessages(['breeding' => __($exception->translationKey(), $exception->translationParameters())]);
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('breeding.started')]);
 

@@ -52,7 +52,7 @@ class RegulatedEventResults
             }
         }
 
-        $expanded = ($regulation['version'] ?? 1) >= 2;
+        $expanded = RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1);
         $awards = match (true) {
             $groupRing => $this->rankGroups($protocol, $regulation['format']),
             $discipline === 'conformation' => ($expanded ? $this->specialShows : $this->shows)->calculate($regulation, array_values($protocol)),

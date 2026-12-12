@@ -3,6 +3,7 @@
 namespace App\MoonShine\Resources;
 
 use App\Models\Item;
+use App\Modules\Inventory\Calculators\ItemQuality;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\Support\Attributes\Icon;
 use MoonShine\UI\Fields\ID;
@@ -23,14 +24,14 @@ final class ItemResource extends AdminResource
 
     public function listFields(): array
     {
-        return [ID::make()->sortable(), $this->valueField('code'), $this->valueField('name'), $this->valueField('quality'), $this->valueField('usage_limit'), $this->valueField('is_active')];
+        return [ID::make()->sortable(), $this->valueField('code'), $this->valueField('name'), $this->valueField('quality', $this->qualityLabel()), $this->valueField('usage_limit'), $this->valueField('is_active')];
     }
 
     public function editFields(): array
     {
         return [
             ...$this->catalogueFields(),
-            Number::make(__('admin.fields.quality'), 'quality')->min(1)->max(10)->required(),
+            Number::make($this->qualityLabel(), 'quality')->min(ItemQuality::MINIMUM)->max(ItemQuality::MAXIMUM)->required(),
             Number::make(__('admin.fields.usage_limit'), 'usage_limit')->min(1)->max(2147483647)->required(),
         ];
     }
@@ -39,7 +40,7 @@ final class ItemResource extends AdminResource
     {
         return [
             ...$this->catalogueRules(),
-            'quality' => ['required', 'integer', 'between:1,10'],
+            'quality' => ['required', 'integer', 'between:'.ItemQuality::MINIMUM.','.ItemQuality::MAXIMUM],
             'usage_limit' => ['required', 'integer', 'between:1,2147483647'],
         ];
     }
@@ -52,5 +53,10 @@ final class ItemResource extends AdminResource
     protected function search(): array
     {
         return ['id', 'code'];
+    }
+
+    private function qualityLabel(): string
+    {
+        return __('admin.fields.quality', ['min' => ItemQuality::MINIMUM, 'max' => ItemQuality::MAXIMUM]);
     }
 }

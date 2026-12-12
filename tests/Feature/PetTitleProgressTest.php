@@ -134,6 +134,21 @@ test('regional sport recommendations keep the subject and ignore a different sub
     expect(collect($goal['paths'][0]['events'])->pluck('id'))->toContain($moscow->id)->not->toContain($petersburg->id, $legacy->id);
 });
 
+test('career progress includes regional certificates through the configured regulation revision', function () {
+    $this->freezeSecond();
+    config(['event_regulations.version' => 3]);
+    $pet = titleProgressPet();
+    foreach ([2, 3, 4] as $version) {
+        titleProgressCertificate($pet, 'REG_CACAg', 'judge-'.$version, 'agility', at: now()->subHours($version))
+            ->update(['regulation_version' => (string) $version]);
+    }
+
+    $progress = app(GetPetCareer::class)->handle($pet->user, $pet->id, 'en')['titleProgress'];
+
+    $goal = collect($progress['goals'])->first(fn (array $goal): bool => $goal['code'] === 'SPORT_REGIONAL_CH' && $goal['discipline'] === 'agility' && str_contains($goal['key'], 'region:moscow'));
+    expect(collect($goal['paths'][0]['requirements'])->firstWhere('key', 'count:REG_CACAg'))->toMatchArray(['current' => 2, 'target' => 3, 'met' => false]);
+});
+
 test('an existing entry only marks its actual exhibition class as registered', function () {
     $this->freezeSecond();
     $pet = titleProgressPet(['born_at' => now()->subDays(16)]);

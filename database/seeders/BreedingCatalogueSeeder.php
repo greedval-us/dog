@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\BreedingPartner;
 use App\Models\CoatInheritanceRule;
 use App\Models\Dog;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\DTO\NewPetData;
 use App\Modules\Pets\Enums\PetSex;
 use App\Modules\Pets\Enums\PetStat;
@@ -125,7 +126,10 @@ class BreedingCatalogueSeeder extends Seeder
                 $pet->setAttribute($stat->value, max(1, (int) round($pet->getAttribute($stat->potentialColumn()) * 0.7)));
             }
 
-            $pet->forceFill(['user_id' => null, 'born_at' => now()->subDays(config('doglive.breeding_minimum_age_days', 7))])->save();
+            $pet->forceFill([
+                'user_id' => null,
+                'born_at' => now()->subSeconds(PetAgeRules::secondsForMonths(PetAgeRules::BREEDING_MINIMUM_MONTHS)),
+            ])->save();
             BreedingPartner::query()->create(['pet_id' => $pet->id, 'code' => $code, 'price' => 100, 'is_active' => true]);
         }
     }

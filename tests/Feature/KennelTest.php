@@ -211,12 +211,12 @@ test('adoption grants one active dog and restores the free gift after the last d
 });
 
 test('an active pet prevents a free gift even when another place is open', function () {
-    $user = User::factory()->create(['pet_slots' => 2]);
+    $user = User::factory()->create(['pet_slots' => 2, 'locale' => 'ru']);
     $dog = Dog::factory()->create(['is_starter' => true]);
     Pet::factory()->for($user)->for($dog)->create();
 
     $this->actingAs($user)->post(route('kennel.store'), ['dog_id' => $dog->id, 'age_months' => 3, 'name' => 'Рэй'])
-        ->assertSessionHasErrors('adoption');
+        ->assertSessionHasErrors(['adoption' => 'Ты можешь забрать собаку бесплатно, когда у тебя нет активных собак.']);
     $this->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
         ->where('canClaimStarterPet', false)
     );

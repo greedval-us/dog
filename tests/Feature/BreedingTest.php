@@ -16,6 +16,7 @@ use App\Modules\Pets\Exceptions\BreedingUnavailable;
 use App\Modules\Players\Services\PlayerWallet;
 use Database\Seeders\BreedingCatalogueSeeder;
 use Database\Seeders\DogSeeder;
+use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -143,6 +144,26 @@ test('level comes from earned experience and ownership is rechecked', function (
     $this->assertDatabaseCount('breeding_litters', 0);
     expect($owner->fresh()->coins)->toBe(1000);
 });
+
+test('breeding and listing errors show the configured minimum level in the player language', function (string $locale, string $message) {
+    config(['doglive.breeding_minimum_level' => 7]);
+    $owner = User::factory()->createOne(['locale' => $locale, 'experience' => '1500']);
+    $pet = Pet::factory()->for($owner)->createOne();
+    $offer = BreedingListing::factory()->createOne();
+
+    $this->actingAs($owner)->post(route('breeding.listings.store'), ['pet_id' => $pet->id, 'price' => 100])
+        ->assertSessionHasErrors(['listing' => $message]);
+    $this->post(route('breeding.store'), [
+        'pet_id' => $pet->id, 'kind' => 'listing', 'partner_id' => $offer->id,
+        'expected_price' => $offer->price, 'operation_token' => (string) Str::uuid(),
+    ])->assertSessionHasErrors(['breeding' => $message]);
+
+    $this->assertDatabaseMissing('breeding_listings', ['pet_id' => $pet->id]);
+    $this->assertDatabaseCount('breeding_litters', 0);
+})->with([
+    'english' => ['en', 'Breeding unlocks at level 7.'],
+    'russian' => ['ru', 'Разведение доступно с 7 уровня.'],
+]);
 
 test('an untreated disease in either player parent refuses mating before payment', function (int $parentIndex) {
     $this->freezeSecond();
@@ -323,6 +344,11 @@ test('invalid breeding form fields return validation errors before writes', func
 
 test('the mating market paginates offers and forecasts a selected offer beyond the first page', function () {
     [$owner, $seller, $dam] = breedingPair();
+    $expired = Pet::factory()->for($seller)->for($dam->dog)->createOne(['state_updated_at' => now()->subDays(3)]);
+    BreedingListing::factory()->for($expired)->for($seller)->createOne();
+    $underLevel = User::factory()->createOne(['experience' => '1499']);
+    $ineligible = Pet::factory()->for($underLevel)->for($dam->dog)->createOne();
+    BreedingListing::factory()->for($ineligible)->for($underLevel)->createOne();
     $last = null;
     for ($index = 0; $index < 12; $index++) {
         $pet = Pet::factory()->for($seller)->for($dam->dog)->create(['born_at' => now()->subDays(18)]);
@@ -337,7 +363,19 @@ test('the mating market paginates offers and forecasts a selected offer beyond t
             return true;
         });
     });
-    $this->get(route('breeding.index', ['pet' => $dam->id, 'cursor' => $cursor]))->assertInertia(fn (Assert $page) => $page->has('listings', 1));
+    $previous = null;
+    $this->get(route('breeding.index', ['pet' => $dam->id, 'cursor' => $cursor]))->assertInertia(function (Assert $page) use ($last, &$previous): void {
+        $page->has('listings', 1)->where('listings.0.id', $last->id)->where('listingPagination.nextCursor', null)
+            ->where('listingPagination.previousCursor', function (string $value) use (&$previous): bool {
+                $previous = $value;
+
+                return true;
+            });
+    });
+    $this->get(route('breeding.index', ['pet' => $dam->id, 'cursor' => $previous]))
+        ->assertInertia(fn (Assert $page) => $page->has('listings', 12)->where('listingPagination.previousCursor', null));
+    $this->get(route('breeding.index', ['pet' => $dam->id, 'cursor' => (new Cursor([]))->encode()]))
+        ->assertInertia(fn (Assert $page) => $page->has('listings', 12)->where('listingPagination.previousCursor', null));
     $this->get(route('breeding.index', ['pet' => $dam->id, 'kind' => 'listing', 'partner' => $last->id]))->assertInertia(fn (Assert $page) => $page->where('selection.partnerId', $last->id)->where('preview.reason', null)->has('preview.ranges', 6));
 });
 

@@ -80,7 +80,7 @@ final class GameEventRosterParticipant
                 $reference['nosework_time_limit'] = $this->regulations->noseworkTimeLimit($regulation, $plan);
             }
             if ($discipline === 'conformation') {
-                $reference['show_presentation_multipliers'] = $this->regulations->showPresentationMultipliers();
+                $reference['show_presentation_multipliers'] = $this->regulations->showPresentationMultipliers($rules);
             }
         }
         $snapshot = $this->dogs->generate($reference, $division, $key, $index, $identity['name'],

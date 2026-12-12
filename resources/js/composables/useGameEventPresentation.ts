@@ -2,7 +2,9 @@ import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import { useGameEventTime } from '@/composables/useGameEventTime';
 import type { CompetitionGear } from '@/types/competition-gear';
-import type { EventDiscipline } from '@/types/game-event';
+import type { EventDiscipline, GameEventSummary } from '@/types/game-event';
+
+const legacyShowWeights = { exteriorWeight: 0.8, presentationWeight: 0.2 };
 
 const decisionLabels: Record<string, string> = {
     careful: 'Careful',
@@ -16,6 +18,9 @@ export function useGameEventPresentation() {
     const decimalFormatter = computed(
         () => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }),
     );
+    const presentationPoints = (
+        weight = legacyShowWeights.presentationWeight,
+    ) => number(weight * 100);
 
     return {
         date,
@@ -45,6 +50,36 @@ export function useGameEventPresentation() {
                 : (gear.description?.[locale.value] ?? gear.description?.en),
         modifier: (value: number) =>
             `${value > 0 ? '+' : ''}${number(value * 100)}%`,
+        showJudging: (
+            event: Pick<
+                GameEventSummary,
+                'exteriorWeight' | 'presentationWeight'
+            >,
+            showPresentationEffects: boolean,
+        ) =>
+            t(
+                showPresentationEffects
+                    ? 'events.judging.movement'
+                    : 'events.judging.base',
+                {
+                    exterior: number(
+                        (event.exteriorWeight ??
+                            legacyShowWeights.exteriorWeight) * 100,
+                    ),
+                    presentation: presentationPoints(event.presentationWeight),
+                },
+            ),
+        equipmentHelp: (
+            showPresentationEffects: boolean,
+            presentationWeight?: number,
+        ) =>
+            showPresentationEffects
+                ? t('events.judging.equipment', {
+                      limit: presentationPoints(presentationWeight),
+                  })
+                : t(
+                      'Precision lowers the base error risk in percentage points. Focus adds starting focus points. Pace affects time; stamina reduces fatigue gained at each stage.',
+                  ),
         modifierEffect: (
             key: string,
             value: number,

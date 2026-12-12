@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Inventory\Calculators\ItemQuality;
 use App\Modules\Pets\Calculators\GameplayTiming;
 
 return [
@@ -12,8 +13,8 @@ return [
     ],
 
     'quality_bonuses' => [
-        'toys' => ['state' => 'mood', 'per_level' => 1, 'base_quality' => 1, 'max_quality' => 10],
-        'care' => ['state' => 'cleanliness', 'per_level' => 1, 'base_quality' => 1, 'max_quality' => 10],
+        'toys' => ['state' => 'mood', 'per_level' => 1, 'base_quality' => ItemQuality::MINIMUM, 'max_quality' => ItemQuality::MAXIMUM],
+        'care' => ['state' => 'cleanliness', 'per_level' => 1, 'base_quality' => ItemQuality::MINIMUM, 'max_quality' => ItemQuality::MAXIMUM],
     ],
 
     // Duration and cooldown are seconds. Cooldown begins when the activity ends.

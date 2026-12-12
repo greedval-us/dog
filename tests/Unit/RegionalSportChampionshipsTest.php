@@ -79,6 +79,17 @@ test('saved regional proof consumes its exact certificates and the following iss
     expect($awards[0]['details']['credential_title_ids'])->toBe([4, 5, 6]);
 });
 
+test('regional exchanges combine compatible regulation revisions and respect later proof consumption', function () {
+    $credentials = array_map(fn (int $id): array => regionalSportCredential($id, changes: ['regulation_version' => $id > 4 ? '3' : '2']), range(1, 6));
+    $credentials[] = regionalSportCredential(7, 'SPORT_REGIONAL_CH', ['regulation_version' => '3',
+        'details' => ['proof_purpose' => 'sport_exchange', 'credential_title_ids' => [1, 2, 3], 'region' => 'moscow']]);
+
+    $awards = regionalSportChampionships()->calculate('agility', regionalSportProfile(), $credentials, 100);
+
+    expect(array_column($awards, 'code'))->toBe(['SPORT_REGIONAL_CH']);
+    expect($awards[0]['details']['credential_title_ids'])->toBe([4, 5, 6]);
+});
+
 test('the consumption registry prevents reusing primary certificates across exchanges', function () {
     $credentials = array_map(fn (int $id): array => regionalSportCredential($id, changes: $id === 1 ? ['details' => ['used_for' => ['sport_exchange']]] : []), [1, 2, 3]);
 

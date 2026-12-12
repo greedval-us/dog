@@ -31,7 +31,7 @@ final class PublishBreedingListing
             if ($owner->status !== PlayerStatus::Active) {
                 throw new BreedingUnavailable('breeding.errors.blocked');
             }
-            if (PlayerLevelRules::progress($owner->experience)['level'] < config('doglive.breeding_minimum_level', 5)) {
+            if (PlayerLevelRules::progress($owner->experience)['level'] < config('doglive.breeding_minimum_level')) {
                 throw new BreedingUnavailable('breeding.errors.level');
             }
             $pet = Pet::query()->lockForUpdate()->find($petId);

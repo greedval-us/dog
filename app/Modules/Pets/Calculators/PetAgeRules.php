@@ -28,6 +28,11 @@ final class PetAgeRules
 
     public const int MAXIMUM_AGING_PERCENT = 50;
 
+    public static function secondsForMonths(int $months): int
+    {
+        return $months * self::SECONDS_PER_MONTH;
+    }
+
     public function monthsAt(DateTimeInterface $birth, DateTimeInterface $at): int
     {
         return max(0, intdiv($at->getTimestamp() - $birth->getTimestamp(), self::SECONDS_PER_MONTH));

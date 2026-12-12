@@ -190,6 +190,8 @@ export type GameEventSummary = {
     prizes: number[];
     entryCount: number;
     calculationVersion: number;
+    exteriorWeight?: number;
+    presentationWeight?: number;
     offspringLimits: { min: number; max: number };
     regulation?: EventRegulation | null;
     linkedShow?: {
@@ -236,7 +238,7 @@ export type GameEventPlan = {
 export type EventEntryOption = {
     key: string;
     label: string;
-    plan: Omit<GameEventPlan, 'stages' | 'offspring_ids' | 'member_ids'>;
+    plan: Partial<Omit<GameEventPlan, 'offspring_ids' | 'member_ids'>>;
     categoryLabel?: string;
     eligible?: boolean;
     reason?: string | null;

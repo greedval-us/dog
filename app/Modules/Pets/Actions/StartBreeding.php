@@ -60,7 +60,8 @@ final class StartBreeding
 
                 return $existing;
             }
-            if (PlayerLevelRules::progress($owner->experience)['level'] < config('doglive.breeding_minimum_level', 5)) {
+            $minimumLevel = config('doglive.breeding_minimum_level');
+            if (PlayerLevelRules::progress($owner->experience)['level'] < $minimumLevel) {
                 throw new BreedingUnavailable('breeding.errors.level');
             }
             if (CurrencyTransaction::query()->whereIn('user_id', $ownerIds)->where('operation_key', 'breeding:'.$token)->exists()) {
@@ -82,7 +83,7 @@ final class StartBreeding
             }
             $otherOwner = $other->user_id === null ? null : $owners->get($other->user_id);
             if ($offer instanceof BreedingListing && ($offer->user_id !== $other->user_id || $otherOwner === null || $otherOwner->status !== PlayerStatus::Active
-                || PlayerLevelRules::progress($otherOwner->experience)['level'] < config('doglive.breeding_minimum_level', 5)
+                || PlayerLevelRules::progress($otherOwner->experience)['level'] < $minimumLevel
                 || $own->sex !== PetSex::Female || $other->sex !== PetSex::Male)) {
                 throw new BreedingUnavailable('breeding.errors.unavailable');
             }
