@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import DogCompetitionCredentials from '@/components/DogCompetitionCredentials.vue';
 import { useI18n } from '@/composables/useI18n';
-import type { EventDog } from '@/types/game-event';
+import type { EventDog, GameEventSummary } from '@/types/game-event';
 
 defineProps<{
     dog: EventDog;
-    system: 'rkf' | 'fci';
+    system?: 'rkf' | 'fci';
+    limits: GameEventSummary['offspringLimits'];
+    invalid: boolean;
     disabled: boolean;
 }>();
 const selectedIds = defineModel<number[]>({ default: () => [] });
@@ -13,45 +16,63 @@ const { t, number } = useI18n();
 
 <template>
     <fieldset class="event-offspring" :disabled="disabled">
-        <legend>{{ t('Parent + 3–5 direct offspring') }}</legend>
-        <p class="event-note">
+        <legend>
             {{
                 t(
-                    'All members must be entered individually in the linked show. Admission follows the individual ring; old titles do not replace today’s assessment.',
+                    system
+                        ? 'Parent + {min}–{max} direct offspring'
+                        : 'Choose {min}–{max} direct offspring',
+                    limits,
                 )
             }}
-        </p>
-        <p class="event-note">
-            {{
-                t(
-                    system === 'rkf'
-                        ? 'RKF: Very good or higher for every member. Baby and Puppy cannot enter.'
-                        : 'FCI: Compulsory individual classes in this show are required for every member.',
-                )
-            }}
-        </p>
-        <p
-            v-if="dog.progenyEligibility?.reason"
-            class="event-note"
-            role="status"
-        >
-            {{ dog.progenyEligibility.reason }}
-        </p>
-        <p
-            v-else-if="
-                dog.progenyEligibility?.gradeLabel ||
-                dog.progenyEligibility?.grade
-            "
-            class="event-note"
-        >
-            {{ dog.name }} ·
-            {{
-                dog.progenyEligibility.gradeLabel ??
-                dog.progenyEligibility.grade
-            }}
-        </p>
+        </legend>
+        <template v-if="system">
+            <p class="event-note">
+                {{
+                    t(
+                        'All members must be entered individually in the linked show. Admission follows the individual ring; old titles do not replace today’s assessment.',
+                    )
+                }}
+            </p>
+            <p class="event-note">
+                {{
+                    t(
+                        system === 'rkf'
+                            ? 'RKF: Very good or higher for every member. Baby and Puppy cannot enter.'
+                            : 'FCI: Compulsory individual classes in this show are required for every member.',
+                    )
+                }}
+            </p>
+            <p
+                v-if="dog.progenyEligibility?.reason"
+                class="event-note"
+                role="status"
+            >
+                {{ dog.progenyEligibility.reason }}
+            </p>
+            <p
+                v-else-if="
+                    dog.progenyEligibility?.gradeLabel ||
+                    dog.progenyEligibility?.grade
+                "
+                class="event-note"
+            >
+                {{ dog.name }} ·
+                {{
+                    dog.progenyEligibility.gradeLabel ??
+                    dog.progenyEligibility.grade
+                }}
+            </p>
+            <p v-else class="event-note">
+                {{ t('Admission follows the individual ring') }}
+            </p>
+        </template>
         <p v-else class="event-note">
-            {{ t('Admission follows the individual ring') }}
+            {{
+                t(
+                    'Titles of offspring matter in the progeny competition, alongside breed type and consistency.',
+                )
+            }}
         </p>
         <label
             v-for="offspring in dog.offspring"
@@ -64,37 +85,69 @@ const { t, number } = useI18n();
                 :value="offspring.id"
                 :disabled="
                     !selectedIds.includes(offspring.id) &&
-                    (offspring.eligible === false || selectedIds.length >= 5)
+                    (selectedIds.length >= limits.max ||
+                        (system && offspring.eligible === false))
                 "
             />
-            <span
-                >{{ offspring.name
-                }}<small>{{
+            <span>
+                {{ offspring.name }}
+                <small v-if="system">{{
                     offspring.reason ??
                     offspring.gradeLabel ??
                     offspring.grade ??
                     t('Admission follows the individual ring')
-                }}</small></span
-            >
+                }}</small>
+                <template v-else>
+                    <small>{{
+                        t('Titles: {count}', {
+                            count: number(offspring.titlesCount),
+                        })
+                    }}</small>
+                    <DogCompetitionCredentials :exterior="offspring.exterior" />
+                </template>
+            </span>
         </label>
         <p class="event-note">
             {{
-                t('Selected offspring: {count} of 3–5', {
+                t('Selected offspring: {count} of {min}–{max}', {
+                    ...limits,
                     count: number(selectedIds.length),
                 })
             }}
         </p>
-        <p class="event-note">
+        <template v-if="system">
+            <p class="event-note">
+                {{
+                    t(
+                        'Individual show equipment is reused. No second item use or separate group tactic is needed.',
+                    )
+                }}
+            </p>
+            <p class="event-note">
+                {{
+                    t(
+                        'Every member must be healthy and available for the group ring. Care and calm presentation still affect the result.',
+                    )
+                }}
+            </p>
+        </template>
+        <p v-if="dog.offspring.length < limits.min" class="event-note">
             {{
                 t(
-                    'Individual show equipment is reused. No second item use or separate group tactic is needed.',
+                    'This dog needs at least {min} direct offspring for this class.',
+                    limits,
                 )
             }}
         </p>
-        <p class="event-note">
+        <p v-else-if="invalid" class="event-note" role="status">
             {{
                 t(
-                    'Every member must be healthy and available for the group ring. Care and calm presentation still affect the result.',
+                    system &&
+                        selectedIds.length >= limits.min &&
+                        selectedIds.length <= limits.max
+                        ? 'Remove ineligible members and select {min}–{max} admitted offspring.'
+                        : 'Select {min}–{max} direct offspring before entering.',
+                    limits,
                 )
             }}
         </p>

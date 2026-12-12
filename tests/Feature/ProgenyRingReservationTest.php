@@ -12,6 +12,7 @@ use App\Modules\Pets\Queries\GetPendingEventRegistrations;
 use App\Modules\Pets\Queries\PetOwnershipEligibility;
 use App\Modules\Pets\Services\PetEventReservation;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /** @return array{GameEvent,GameEventEntry,Pet,Pet} */
 function reservedProgenyRing(array $eventChanges = []): array
@@ -61,6 +62,33 @@ test('closed unprocessed progeny registration also protects a foreign offspring 
     expect($pending->handle($child->user, now()->subSecond()))->toBeFalse();
     $entry->update(['status' => 'cancelled']);
     expect($pending->handle($child->user, now()))->toBeFalse();
+});
+
+test('the registration gate keeps a fixed query size as a foreign ring members kennel grows', function () {
+    $this->freezeSecond();
+    [, $entry, , $child] = reservedProgenyRing(['closes_at' => now()]);
+    $owner = $child->user;
+    $pending = app(GetPendingEventRegistrations::class);
+    $check = function () use ($owner, $pending): string {
+        DB::enableQueryLog();
+        try {
+            expect($pending->handle($owner, now()))->toBeTrue();
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        expect($queries)->toHaveCount(1);
+
+        return $queries[0]['query'];
+    };
+
+    $single = $check();
+    $others = Pet::factory()->count(6)->deceased()->for($owner)->create();
+
+    expect($check())->toBe($single);
+    expect(GameEventEntry::query()->involvingPets($others->modelKeys())->exists())->toBeFalse();
+    expect(GameEventEntry::query()->involvingPets([...$others->modelKeys(), $child->id])->pluck('id')->all())->toBe([$entry->id]);
 });
 
 test('the breeding board blocks an offspring during its physical progeny reservation', function () {

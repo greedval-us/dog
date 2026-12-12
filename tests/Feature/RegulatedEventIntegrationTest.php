@@ -473,14 +473,19 @@ test('nosework records the podium of each qualified search category separately f
     expect($entry->titles()->where('code', 'PLACE_1')->count())->toBe(1);
 });
 
-test('settling a qualification reads its credential history once when no championship is issued', function () {
+test('settlement loads qualification histories together and applies each result to its own dog', function () {
     $this->freezeSecond();
     $pet = Pet::factory()->create(['born_at' => now()->subDays(6)]);
+    $other = Pet::factory()->create(['born_at' => now()->subDays(8)]);
+    PetSportRecord::factory()->for($other)->create(['discipline' => 'nosework', 'starts' => 2,
+        'regulatory_progress' => ['nosework_tests' => ['pr1' => ['anise'], 'pr2' => []]]]);
     $event = regulatedIntegrationEvent('nosework', ['version' => 2, 'format' => 'odor_test']);
     $entry = regulatedClearFrozenEntry($event, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'birch']);
+    regulatedClearFrozenEntry($event, $other, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'lavender']);
     $this->travelTo($event->ends_at);
 
     DB::enableQueryLog();
+    DB::flushQueryLog();
     try {
         app(GameEventProcessor::class)->processDue();
         $queries = array_column(DB::getQueryLog(), 'query');
@@ -490,6 +495,42 @@ test('settling a qualification reads its credential history once when no champio
     }
 
     expect($entry->titles()->pluck('code')->all())->toBe(['NW_ODOR_TEST']);
+    $first = $pet->sportRecords()->sole();
+    $second = $other->sportRecords()->sole();
+    expect($first->starts)->toBe(1);
+    expect($first->regulatory_progress['nosework_tests']['pr1'])->toBe(['birch']);
+    expect($second->starts)->toBe(3);
+    expect($second->regulatory_progress['nosework_tests']['pr1'])->toBe(['anise', 'lavender']);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_sport_records"')))->toHaveCount(1);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'insert into "pet_titles"')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_titles"')
         && str_contains($sql, '"regulation_version" in')))->toHaveCount(1);
+});
+
+test('events ending together update the same career once per start and exclude unowned NPC entries', function () {
+    $this->freezeSecond();
+    $pet = Pet::factory()->create(['born_at' => now()->subDays(6)]);
+    $regulation = ['version' => 2, 'format' => 'odor_test'];
+    $weekly = regulatedIntegrationEvent('nosework', $regulation);
+    $weekly->update(['frequency' => 'weekly']);
+    $entry = regulatedClearFrozenEntry($weekly, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'birch']);
+    $npc = GameEventEntry::factory()->for($weekly, 'event')->create([
+        'status' => 'frozen', 'is_npc' => true, 'user_id' => null, 'pet_id' => null, 'fee' => 0,
+        'plan' => $entry->plan, 'snapshot' => $entry->snapshot, 'division' => $entry->division,
+    ]);
+    $daily = regulatedIntegrationEvent('nosework', $regulation);
+    regulatedClearFrozenEntry($daily, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'lavender']);
+    $this->travelTo($daily->ends_at);
+
+    $processor = app(GameEventProcessor::class);
+    expect($processor->processDue())->toBe(2)
+        ->and($processor->processDue())->toBe(0);
+
+    $career = $pet->sportRecords()->sole();
+    expect($career->starts)->toBe(2)
+        ->and($career->regulatory_progress['nosework_tests']['pr1'])->toEqualCanonicalizing(['birch', 'lavender'])
+        ->and($pet->titles()->where('code', 'NW_ODOR_TEST')->count())->toBe(2)
+        ->and($npc->fresh()->status)->toBe('completed')
+        ->and($npc->fresh()->experience_awarded)->toBeNull()
+        ->and($npc->titles()->exists())->toBeFalse();
 });

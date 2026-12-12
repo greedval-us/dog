@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
+use App\Modules\Pets\Calculators\ShowGroupRules;
 use App\Modules\Pets\Enums\ExhibitionClass;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,11 +37,11 @@ class UpdateGameEventRequest extends FormRequest
             'plan.handler_category' => ['sometimes', 'string', 'max:40'],
             'plan.stages' => ['required', 'array', 'min:1', 'max:6'],
             'plan.stages.*' => ['required', 'in:careful,balanced,bold'],
-            'plan.offspring_ids' => ['sometimes', 'array', 'max:5'],
+            'plan.offspring_ids' => ['sometimes', 'array', 'max:'.config('event_regulations.regulations.shows.progeny_maximum')],
             'plan.offspring_ids.*' => ['integer', 'min:1', 'distinct'],
-            'plan.member_ids' => ['sometimes', 'array', 'max:4'],
+            'plan.member_ids' => ['sometimes', 'array', 'max:'.(max(array_column(ShowGroupRules::MEMBER_LIMITS, 'max')) - 1)],
             'plan.member_ids.*' => ['integer', 'min:1', 'distinct'],
-            'gear_ids' => ['present', 'array', 'max:4'],
+            'gear_ids' => ['present', 'array', 'max:'.count(CompetitionAmmunitionRules::SLOTS)],
             'gear_ids.*' => ['integer', 'min:1', 'distinct'],
         ];
     }

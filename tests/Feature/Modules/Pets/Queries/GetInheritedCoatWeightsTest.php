@@ -4,6 +4,8 @@ use App\Models\CoatInheritanceRule;
 use App\Models\Dog;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Pets\Queries\BreedingEligibility;
+use App\Modules\Pets\Queries\BreedingPedigree;
 use App\Modules\Pets\Queries\GetInheritedCoatWeights;
 use Database\Seeders\BreedingCatalogueSeeder;
 use Database\Seeders\DogSeeder;
@@ -60,6 +62,41 @@ test('ancestral weights include great grandparents and repeated lineage paths us
     DB::disableQueryLog();
     expect($weights)->toBe(['black' => 30612, 'blue' => 14286, 'fawn' => 55102]);
     expect(count($queries))->toBeLessThanOrEqual(3);
+});
+
+test('a pair reuses the ancestor read for coat weights and follows configured tones', function () {
+    $dog = Dog::factory()->createOne([
+        'breed' => 'sample_breed',
+        'coat_colors' => array_fill_keys(['black', 'brindle', 'fawn'], ['ru' => 'Окрас', 'en' => 'Coat']),
+    ]);
+    foreach (['brindle', 'fawn'] as $color) {
+        CoatInheritanceRule::factory()->for($dog)->createOne([
+            'first_color' => 'fawn', 'second_color' => 'fawn', 'offspring_color' => $color, 'weight' => 1,
+        ]);
+    }
+    $grandparent = Pet::factory()->for($dog)->createOne(['coat_color' => 'black']);
+    $father = Pet::factory()->for($dog)->createOne(['coat_color' => 'fawn', 'father_id' => $grandparent->id]);
+    $mother = Pet::factory()->for($dog)->female()->createOne(['coat_color' => 'fawn']);
+    $father->load('dog');
+    $query = app(GetInheritedCoatWeights::class);
+    $baseline = $query->handle($father, $mother);
+    config(['doglive.breeding_coat_tones.sample_breed' => ['black' => 'dark', 'brindle' => 'dark']]);
+    $pedigree = new BreedingPedigree;
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    try {
+        $related = app(BreedingEligibility::class)->related($father, $mother, $pedigree);
+        $weights = $query->handle($father, $mother, $pedigree);
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($related)->toBeFalse();
+    expect($queries)->toHaveCount(2);
+    expect($weights['brindle'])->toBeGreaterThan($baseline['brindle']);
 });
 
 test('missing ancestors and corrupt self cycles do not invent or duplicate inherited colors', function () {

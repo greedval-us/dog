@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Risk from \App\Modules\Pets\Calculators\ItemEffectRules
  *
  * @phpstan-type OptionView array{id: string, group: string, label: string, duration: int, cooldown: int, energy: int, requirements: list<string>, optional: list<string>, uses: array<string, int>, effects: array<string, int>, statGains?: array<string, int>, trainingName?: array<string, string>, risks?: list<Risk>, baseEnergy: int, grantedEffects: list<Effect>, statusRecovery: array<string, int>, gainsByQuality: array<int, array<string, int>>, reasonCode: string|null, reason: string|null}
- * @phpstan-type CareView array{token: string, serverNow: string, buffs: list<Effect>, debuffs: list<Effect>, modifierKeys: list<string>, recentIncidents: list<array{id: int, occurredAt: string, incidents: list<Risk>|null}>, blocked: bool, busy: bool, working: bool, cooldowns: \Illuminate\Support\Collection<string, string>, options: list<OptionView>, active: array{token: string, label: string, startedAt: string, endsAt: string, effects: array<string, int|float>, statGains: array<string, int>|null}|null}
+ * @phpstan-type CareView array{token: string, serverNow: string, buffs: list<Effect>, debuffs: list<Effect>, modifierKeys: list<string>, limits: array{minimumModifier: int, maximumModifier: int, maximumItemBonus: int, minimumTrainingNeed: int}, recentIncidents: list<array{id: int, occurredAt: string, incidents: list<Risk>|null}>, blocked: bool, busy: bool, working: bool, cooldowns: \Illuminate\Support\Collection<string, string>, options: list<OptionView>, active: array{token: string, label: string, startedAt: string, endsAt: string, effects: array<string, int|float>, statGains: array<string, int>|null}|null}
  */
 final class GetPetCare
 {
@@ -93,6 +93,12 @@ final class GetPetCare
             'serverNow' => $at->toIso8601String(),
             'buffs' => $status->buffs,
             'modifierKeys' => $this->statuses->modifierKeys(),
+            'limits' => [
+                'minimumModifier' => PetStatusRules::MIN_MODIFIER_PERCENT,
+                'maximumModifier' => PetStatusRules::MAX_MODIFIER_PERCENT,
+                'maximumItemBonus' => PetCareRules::MAX_ITEM_BONUS,
+                'minimumTrainingNeed' => PetCareRules::MIN_TRAINING_NEED,
+            ],
             'debuffs' => $status->debuffs,
             'recentIncidents' => array_values(PetCareAction::query()->where('user_id', $user->id)->where('pet_id', $petId)
                 ->whereNotNull('completed_at')->whereNotNull('incidents')->latest('completed_at')->latest('id')->limit(3)->get()

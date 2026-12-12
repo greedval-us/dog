@@ -21,11 +21,16 @@ beforeEach(function () {
 });
 
 test('boarding is disabled by default and its prices are private profile settings', function () {
+    config(['pet_boarding.cheap_stat_decay_multiplier' => 4, 'pet_boarding.state_decay_per_hour.premium.mood' => 0.25]);
     $user = User::factory()->create();
 
     $this->actingAs($user)->get(route('profile.edit'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('boarding', [
             'plan' => 'off', 'inactivitySeconds' => 3600, 'hourlyPrices' => ['cheap' => 1, 'premium' => 3],
+            'hourlyDecay' => [
+                'cheap' => ['bond' => 1, 'mood' => 0.5, 'statMultiplier' => 4],
+                'premium' => ['bond' => 0.5, 'mood' => 0.25, 'statPerHour' => 0.03],
+            ],
         ]));
 
     $this->get(route('players.show', $user->username))->assertOk()

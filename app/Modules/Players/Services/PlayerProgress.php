@@ -73,7 +73,7 @@ final class PlayerProgress
             $statistics = $owner->pet_statistics;
             $statistics[$code] = ($statistics[$code] ?? 0) + 1;
             $awardedAt = CarbonImmutable::now();
-            $dayTimezone = config('doglive.work_timezone', 'Europe/Moscow');
+            $dayTimezone = config('doglive.work_timezone');
 
             $owner->forceFill([
                 'experience' => $totalExperience,
@@ -89,7 +89,7 @@ final class PlayerProgress
 
             $completed->forceFill(['experience_awarded' => $experience])->save();
             $receipt->setAttribute('experience_awarded', $experience);
-            $this->achievements->synchronize($owner, $onlyAffectedAchievements ? $this->affectedMetrics($fact) : null, notifyOnUnlock: true);
+            $this->achievements->synchronizeLocked($owner, $onlyAffectedAchievements ? $this->affectedMetrics($fact) : null, notifyOnUnlock: true);
             $questEvent = match ($code) {
                 'care.attention', 'care.toy' => 'care.play',
                 'care.nap', 'care.sleep' => 'care.rest',

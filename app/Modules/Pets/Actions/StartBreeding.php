@@ -11,15 +11,9 @@ use App\Models\Puppy;
 use App\Models\User;
 use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Calculators\GameplayTiming;
-use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Enums\PetSex;
-use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Exceptions\BreedingUnavailable;
-use App\Modules\Pets\Exceptions\PetUnavailable;
-use App\Modules\Pets\Generators\PuppyGenerator;
-use App\Modules\Pets\Queries\BreedingEligibility;
-use App\Modules\Pets\Queries\GetInheritedCoatWeights;
-use App\Modules\Pets\Services\PetEventReservation;
+use App\Modules\Pets\Services\BreedingPreparation;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -27,11 +21,15 @@ use App\Modules\Players\Exceptions\InsufficientFunds;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Random\Randomizer;
 
 final class StartBreeding
 {
-    public function __construct(private PetLifecycle $lifecycle, private BreedingEligibility $eligibility, private PuppyGenerator $generator, private PlayerWallet $wallet, private Randomizer $randomizer, private GetInheritedCoatWeights $coatWeights, private PetDecayCalculator $states, private PetEventReservation $reservations, private QuestJournal $journal) {}
+    public function __construct(
+        private PetLifecycle $lifecycle,
+        private BreedingPreparation $preparation,
+        private PlayerWallet $wallet,
+        private QuestJournal $journal,
+    ) {}
 
     public function handle(User $user, int $petId, string $kind, int $partnerId, int $expectedPrice, string $token): BreedingLitter
     {
@@ -95,44 +93,9 @@ final class StartBreeding
             foreach ($owners as $lockedOwner) {
                 $this->lifecycle->assertCanAdvance($lockedOwner, $at);
             }
-            $own->advanceTo($at, $this->states);
-            if ($kind === 'listing') {
-                $other->advanceTo($at, $this->states);
-            }
-            foreach ([[$own, false], [$other, $kind === 'partner']] as [$pet, $system]) {
-                if (! $system) {
-                    try {
-                        $this->reservations->assertAvailable($pet, $at->toImmutable(), $at->toImmutable()->addSecond());
-                    } catch (PetUnavailable) {
-                        throw new BreedingUnavailable('breeding.errors.unavailable');
-                    }
-                }
-                $reason = $this->eligibility->reason($pet, $at, $system);
-                if ($reason !== null) {
-                    throw new BreedingUnavailable($reason);
-                }
-            }
-            if ($own->dog_id !== $other->dog_id || $own->sex === $other->sex || $own->id === $other->id || ! $own->is_purebred || ! $other->is_purebred) {
-                throw new BreedingUnavailable('breeding.errors.incompatible');
-            }
-            if ($this->eligibility->related($own, $other)) {
-                throw new BreedingUnavailable('breeding.errors.related');
-            }
-            $father = $own->sex === PetSex::Male ? $own : $other;
-            $mother = $own->sex === PetSex::Female ? $own : $other;
-            $weights = $this->coatWeights->handle($father, $mother);
-            if ($weights === [] || array_sum($weights) < 1) {
-                throw new BreedingUnavailable('breeding.errors.unavailable');
-            }
-            $fatherStats = $this->stats($father);
-            $motherStats = $this->stats($mother);
-            $rollKey = hash('sha256', serialize([$fatherStats, $motherStats, $weights, $father->exterior, $mother->exterior]));
-            if (! isset($rolls[$rollKey])) {
-                $puppies = $this->generator->generate($fatherStats, $motherStats, $weights, $father->exterior, $mother->exterior);
-                $rolls[$rollKey] = ['puppies' => $puppies, 'sirePuppyIndex' => $this->randomizer->getInt(0, count($puppies) - 1)];
-            }
-            $puppies = $rolls[$rollKey]['puppies'];
-            $sirePuppyIndex = $rolls[$rollKey]['sirePuppyIndex'];
+            $prepared = $this->preparation->prepare($own, $other, $kind === 'partner', $at, $rolls);
+            $father = $prepared['father'];
+            $mother = $prepared['mother'];
             if ($expectedPrice > 0 && $other->user_id !== $owner->id) {
                 try {
                     $this->wallet->change($owner, 'coins', -$expectedPrice, 'breeding:'.$token, 'breeding_payment');
@@ -145,25 +108,21 @@ final class StartBreeding
             }
             $bornAt = $at->addSeconds(config('doglive.breeding_birth_seconds', GameplayTiming::BREEDING_BIRTH_SECONDS));
             $expiresAt = $bornAt->addDays(config('doglive.puppy_decision_days', 7));
-            $breederKey = $mother->user_id === null ? 'system:'.$mother->id : 'player:'.$mother->user_id;
-            $kennelName = $mother->user_id === null ? 'DogLive System #'.$mother->id : 'DogLive #'.$mother->user_id;
             $litter = BreedingLitter::query()->create([
                 'operation_token' => $token, 'initiator_id' => $owner->id, 'own_pet_id' => $own->id,
                 'listing_id' => $kind === 'listing' ? $offer->id : null, 'partner_id' => $kind === 'partner' ? $offer->id : null,
                 'father_id' => $father->id, 'mother_id' => $mother->id, 'price' => $expectedPrice,
-                'snapshots' => ['father' => $fatherStats, 'mother' => $motherStats, 'colors' => $weights, 'sirePuppyIndex' => $sirePuppyIndex,
-                    'exterior' => ['father' => $father->exterior, 'mother' => $mother->exterior],
-                    'breeding_origin' => ['breeder_key' => $breederKey, 'kennel_key' => $breederKey, 'kennel_name' => $kennelName]],
+                'snapshots' => $prepared['snapshots'],
                 'born_at' => $bornAt, 'expires_at' => $expiresAt,
             ]);
-            foreach ($puppies as $index => $puppy) {
+            foreach ($prepared['puppies'] as $index => $puppy) {
                 $caps = [];
                 foreach ($puppy['potentials'] as $stat => $potential) {
                     $caps[$stat.'_potential'] = $potential;
                 }
                 Puppy::query()->create([
                     'litter_id' => $litter->id, 'dog_id' => $own->dog_id, 'father_id' => $father->id, 'mother_id' => $mother->id,
-                    'user_id' => $index === $sirePuppyIndex ? $father->user_id : $mother->user_id,
+                    'user_id' => $index === $prepared['sirePuppyIndex'] ? $father->user_id : $mother->user_id,
                     'status' => 'unborn', 'name' => '№'.($index + 1), 'sex' => $puppy['sex'], 'coat_color' => $puppy['coat_color'],
                     'generation' => max($father->generation, $mother->generation) + 1, 'exterior' => $puppy['exterior'], 'expires_at' => $expiresAt, ...$caps,
                 ]);
@@ -179,16 +138,5 @@ final class StartBreeding
 
             return $litter;
         }, attempts: 3);
-    }
-
-    /** @return array<string, array{value:int,potential:int}> */
-    private function stats(Pet $pet): array
-    {
-        $stats = [];
-        foreach (PetStat::cases() as $stat) {
-            $stats[$stat->value] = ['value' => (int) $pet->getAttribute($stat->value), 'potential' => (int) $pet->getAttribute($stat->potentialColumn())];
-        }
-
-        return $stats;
     }
 }

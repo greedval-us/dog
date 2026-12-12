@@ -79,7 +79,19 @@ const { t, number } = useI18n();
                     <p class="field-hint">
                         {{
                             t(
-                                'Bond −1 percentage point/h, mood −0.5 percentage points/h. Attributes decay twice as fast as normal.',
+                                'Hourly loss in percentage points: bond {bond}, mood {mood}. Attribute decay is {multiplier}× normal.',
+                                {
+                                    bond: number(
+                                        boarding.hourlyDecay.cheap.bond,
+                                    ),
+                                    mood: number(
+                                        boarding.hourlyDecay.cheap.mood,
+                                    ),
+                                    multiplier: number(
+                                        boarding.hourlyDecay.cheap
+                                            .statMultiplier,
+                                    ),
+                                },
                             )
                         }}
                     </p>
@@ -94,7 +106,19 @@ const { t, number } = useI18n();
                     <p class="field-hint">
                         {{
                             t(
-                                'Bond −0.5 percentage points/h, mood stays steady. Attributes decay by 0.03 points/h.',
+                                'Hourly loss in percentage points: bond {bond}, mood {mood}. Attributes lose {rate} points per hour.',
+                                {
+                                    bond: number(
+                                        boarding.hourlyDecay.premium.bond,
+                                    ),
+                                    mood: number(
+                                        boarding.hourlyDecay.premium.mood,
+                                    ),
+                                    rate: number(
+                                        boarding.hourlyDecay.premium
+                                            .statPerHour,
+                                    ),
+                                },
                             )
                         }}
                     </p>

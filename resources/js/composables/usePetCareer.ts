@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { dashboard } from '@/routes';
 import type { PetCareer } from '@/types/pet-career';
@@ -10,9 +10,16 @@ export function usePetCareer(
     const loading = ref(false);
     const failed = ref(false);
     const currentCursor = ref<string | null>(null);
-    const data = computed(() =>
-        career()?.petId === petId() ? career() : undefined,
-    );
+    type ResultPage = Pick<PetCareer, 'petId' | 'results'>;
+    const page = usePage<{ careerResults?: ResultPage | null }>();
+    const data = computed(() => {
+        const current = career();
+        if (!current || current.petId !== petId()) return undefined;
+        const history = page.props.careerResults;
+        return history?.petId === current.petId
+            ? { ...current, results: history.results }
+            : current;
+    });
     let cancel: (() => void) | undefined;
     let alive = false;
 
@@ -21,13 +28,15 @@ export function usePetCareer(
         loading.value = true;
         failed.value = false;
         currentCursor.value = cursor;
+        const resultsOnly = cursor !== null && data.value !== undefined;
+        const prop = resultsOnly ? 'careerResults' : 'career';
         router.get(
             dashboard.url({
                 query: { pet: petId(), career_cursor: cursor ?? undefined },
             }),
             {},
             {
-                only: ['career'],
+                only: [prop],
                 async: true,
                 preserveState: true,
                 preserveScroll: true,
@@ -38,8 +47,8 @@ export function usePetCareer(
                 },
                 onSuccess: (page) => {
                     if (!alive) return;
-                    const result = page.props.career as
-                        | PetCareer
+                    const result = page.props[prop] as
+                        | ResultPage
                         | null
                         | undefined;
                     failed.value = result?.petId !== petId();

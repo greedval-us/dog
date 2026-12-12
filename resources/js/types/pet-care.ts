@@ -105,6 +105,12 @@ export type CareOption = {
 export type PetCare = {
     token: string;
     modifierKeys: CareModifier[];
+    limits: {
+        minimumModifier: number;
+        maximumModifier: number;
+        maximumItemBonus: number;
+        minimumTrainingNeed: number;
+    };
     buffs: StatusEffect[];
     debuffs: StatusEffect[];
     recentIncidents: {

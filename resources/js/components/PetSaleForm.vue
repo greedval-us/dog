@@ -40,8 +40,8 @@ const { t } = useI18n();
                     name="price"
                     type="number"
                     :default-value="ownership.listing?.price ?? ''"
-                    min="1"
-                    max="1000000"
+                    :min="ownership.listingPrice.min"
+                    :max="ownership.listingPrice.max"
                     step="1"
                     required
                     :disabled="processing || Boolean(ownership.reason)"

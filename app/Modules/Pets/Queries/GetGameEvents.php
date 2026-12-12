@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Queries;
 
 use App\Models\GameEvent;
 use App\Models\User;
+use App\Modules\Pets\DTO\EventRegulationData;
 use Illuminate\Pagination\Cursor;
 
 final class GetGameEvents
@@ -32,7 +33,7 @@ final class GetGameEvents
         return [
             ...$this->showState($user, $event, $locale),
             'dogs' => $this->registrationDogs($user, $locale, $event),
-            'equipment' => $this->registrationEquipment($user, $locale),
+            'equipment' => $this->registrationEquipment($user, $locale, $event),
         ];
     }
 
@@ -49,8 +50,12 @@ final class GetGameEvents
     }
 
     /** @return list<array<string, mixed>> */
-    public function registrationEquipment(User $user, string $locale): array
+    public function registrationEquipment(User $user, string $locale, ?GameEvent $event = null): array
     {
+        if ($event !== null && (EventRegulationData::isGroupRing($event) || EventRegulationData::isDocumentary($event))) {
+            return [];
+        }
+
         return $this->equipment->handle($user, $locale);
     }
 }

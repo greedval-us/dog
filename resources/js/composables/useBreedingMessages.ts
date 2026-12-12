@@ -1,4 +1,5 @@
 import { useI18n } from '@/composables/useI18n';
+import { formatAgeMonths } from '@/lib/petAge';
 
 export function useBreedingMessages() {
     const { t, locale } = useI18n();
@@ -20,5 +21,21 @@ export function useBreedingMessages() {
             hour: '2-digit',
             minute: '2-digit',
         }).format(new Date(value));
-    return { reason, date };
+    const puppyAge = (months: number) =>
+        t('Age: {age}', { age: formatAgeMonths(months, locale.value) });
+    const puppyDecision = (days: number) => {
+        const duration = new Intl.NumberFormat(locale.value, {
+            style: 'unit',
+            unit: 'day',
+            unitDisplay: 'long',
+        }).format(days);
+        return {
+            label: t('Decide within {duration}', { duration }),
+            description: t(
+                'You have {duration} after birth to keep each puppy, sell it or send it to the kennel. Unclaimed puppies go to the kennel automatically.',
+                { duration },
+            ),
+        };
+    };
+    return { reason, date, puppyAge, puppyDecision };
 }

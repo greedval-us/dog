@@ -72,6 +72,23 @@ test('the selected owned dog keeps completed career results and titles from its 
         ->assertJsonMissingPath('props.pet');
 });
 
+test('paging career results skips titles, recommendations and summary data', function () {
+    $pet = Pet::factory()->create();
+    $entry = careerCompletedEntry($pet);
+    $initial = $this->actingAs($pet->user)->get(route('dashboard'));
+    $cursor = new Cursor(['completed_at' => now()->format('Y-m-d H:i:s'), 'id' => $entry->id]);
+    $this->withHeaders([
+        'X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'Dashboard', 'X-Inertia-Partial-Data' => 'careerResults',
+        'X-Inertia-Version' => $initial->viewData('page')['version'],
+    ])->get(route('dashboard', ['pet' => $pet->id, 'career_cursor' => $cursor->encode()]))
+        ->assertJsonPath('props.careerResults.petId', $pet->id)
+        ->assertJsonPath('props.careerResults.results.entries.0.id', $entry->id)
+        ->assertJsonMissingPath('props.career')
+        ->assertJsonMissingPath('props.careerResults.titleProgress')
+        ->assertJsonMissingPath('props.careerResults.titles')
+        ->assertJsonMissingPath('props.careerResults.summary');
+});
+
 test('career summaries count valid wins and podiums while excluding unfinished cancelled and NPC results', function () {
     $pet = Pet::factory()->create();
     $earlier = careerCompletedEntry($pet, completedAt: CarbonImmutable::now()->subDays(2));

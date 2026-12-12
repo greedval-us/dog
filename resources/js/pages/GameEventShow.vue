@@ -27,7 +27,7 @@ import type { GameEventEntryProps } from '@/types/game-event';
 
 const props = defineProps<GameEventEntryProps>();
 const { t, number } = useI18n();
-const { date } = useGameEventPresentation();
+const { date, timezone } = useGameEventPresentation();
 const ownEntry = computed(() => props.entry ?? props.event.ownEntry ?? null);
 const groupRing = computed(() => isGroupRing(props.event.regulation?.format));
 const { now } = useServerClock(() =>
@@ -67,8 +67,8 @@ const groupDescription = computed(() =>
     props.event.discipline === 'couple'
         ? 'One male + one female of the same breed and owner'
         : props.event.discipline === 'breeders'
-          ? '3–5 dogs of one breed from the same breeder or kennel'
-          : 'Parent + 3–5 direct offspring',
+          ? '{min}–{max} dogs of one breed from the same breeder or kennel'
+          : 'Parent + {min}–{max} direct offspring',
 );
 </script>
 
@@ -107,7 +107,7 @@ const groupDescription = computed(() =>
                     t(`events.status.${event.status}`)
                 }}</span
                 ><span>{{
-                    t('All event times are shown in Moscow time.')
+                    t('Event time zone: {timezone}', { timezone })
                 }}</span>
             </div>
             <EventRegulationSummary :regulation="event.regulation" />
@@ -131,7 +131,14 @@ const groupDescription = computed(() =>
                     </li>
                     <li>
                         <span
-                            >2. {{ t(groupDescription) }} —
+                            >2.
+                            {{
+                                t(
+                                    groupDescription,
+                                    event.memberLimits ?? event.offspringLimits,
+                                )
+                            }}
+                            —
                             {{
                                 t('Save the group before the common deadline.')
                             }}</span

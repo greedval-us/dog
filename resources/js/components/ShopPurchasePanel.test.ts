@@ -56,6 +56,7 @@ async function renderPurchase(
                     rememberedState: {},
                     props: {
                         locale: 'en',
+                        eventTimezone: 'Europe/Moscow',
                         errors: {},
                         auth: { user: { username: 'player', coins } },
                         offer,
@@ -110,7 +111,7 @@ describe('shop purchase feedback', () => {
         expect(html).toContain('-4%');
         expect(html).toContain('Nylon');
         expect(html).toContain('06:00');
-        expect(html).toContain('(Moscow time)');
+        expect(html).toContain('MSK');
         expect(html).not.toContain('[object Object]');
         expect(html).not.toContain('<dt>Quality</dt>');
     });

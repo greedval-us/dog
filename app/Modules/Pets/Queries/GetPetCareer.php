@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Support\Collection;
 
+/** @phpstan-type ResultPage array{entries: list<array{id: int, eventId: int, kind: string, discipline: string, frequency: string, division: string, divisionLabel: string, rank: int, prize: int, completedAt: string, petName: string, eliminated: bool}>, nextCursor: string|null, previousCursor: string|null} */
 final class GetPetCareer
 {
     public function __construct(private GetPetTitleProgress $titleProgress) {}
@@ -23,19 +24,49 @@ final class GetPetCareer
      *     titleProgress: array{generatedAt:string,goals:list<array<string,mixed>>},
      *     titles: list<array{name: string, discipline: string, frequency: string, awardedAt: string, count: int, eventId: int|null}>,
      *     summary: array{competitionStarts: int, competitionWins: int, exhibitionStarts: int, exhibitionWins: int, podiums: int, cups: int},
-     *     results: array{entries: list<array{id: int, eventId: int, kind: string, discipline: string, frequency: string, division: string, divisionLabel: string, rank: int, prize: int, completedAt: string, petName: string, eliminated: bool}>, nextCursor: string|null, previousCursor: string|null}
+     *     results: ResultPage
      * }
      */
     public function handle(User $user, int $petId, string $locale, ?Cursor $cursor = null): array
     {
         $pet = $user->pets()->with('dog')->findOrFail($petId);
         $titleProgress = $this->titleProgress->handle($user, $pet, $locale);
-        $entries = GameEventEntry::query()->involvingPets([$pet->id])
+        $entries = $this->completedEntries($pet);
+
+        return [
+            'petId' => $pet->id,
+            'titleProgress' => $titleProgress,
+            'titles' => $this->titles($pet, $entries, $locale),
+            'summary' => $this->summary($entries),
+            'results' => $this->page($pet, $entries, $locale, $cursor),
+        ];
+    }
+
+    /** @return array{petId:int,results:ResultPage} */
+    public function results(User $user, int $petId, string $locale, ?Cursor $cursor): array
+    {
+        $pet = $user->pets()->with('dog')->findOrFail($petId);
+
+        return ['petId' => $pet->id, 'results' => $this->page($pet, $this->completedEntries($pet), $locale, $cursor)];
+    }
+
+    /** @return Builder<GameEventEntry> */
+    private function completedEntries(Pet $pet): Builder
+    {
+        return GameEventEntry::query()->involvingPets([$pet->id])
             ->where(fn (Builder $visible) => $visible->where('game_event_entries.pet_id', $pet->id)
                 ->orWhereHas('event', fn (Builder $events) => $events->whereIn('discipline', ['couple', 'breeders'])))
             ->where('game_event_entries.is_npc', false)->where('game_event_entries.status', 'completed')
             ->whereNotNull('game_event_entries.completed_at')->whereNotNull('game_event_entries.result')
             ->whereHas('event', fn (Builder $events) => $events->where('status', 'settled'));
+    }
+
+    /**
+     * @param  Builder<GameEventEntry>  $entries
+     * @return ResultPage
+     */
+    private function page(Pet $pet, Builder $entries, string $locale, ?Cursor $cursor): array
+    {
         $page = (clone $entries)->with('event:id,discipline,frequency')
             ->select(['id', 'game_event_id', 'pet_id', 'division', 'rank', 'prize', 'completed_at', 'result'])
             ->selectRaw("snapshot->>'name' AS historical_name")
@@ -43,24 +74,18 @@ final class GetPetCareer
             ->orderByDesc('completed_at')->orderByDesc('id')->cursorPaginate(20, ['*'], 'career_cursor', $cursor);
 
         return [
-            'petId' => $pet->id,
-            'titleProgress' => $titleProgress,
-            'titles' => $this->titles($pet, $entries, $locale),
-            'summary' => $this->summary($entries),
-            'results' => [
-                'entries' => array_values(array_map(fn (GameEventEntry $entry): array => [
-                    'id' => $entry->id, 'eventId' => $entry->game_event_id,
-                    'kind' => GameEventDiscipline::from($entry->event->discipline)->isExhibition() ? 'exhibition' : 'competition',
-                    'discipline' => $entry->event->discipline, 'frequency' => $entry->event->frequency,
-                    'divisionLabel' => GameEventDivisionData::label($entry->division, $locale, $pet->dog),
-                    'division' => $entry->division, 'rank' => $entry->rank, 'prize' => $entry->pet_id === $pet->id ? $entry->prize : 0,
-                    'completedAt' => $entry->completed_at->toIso8601String(),
-                    'petName' => $this->historicalMemberName($entry, $pet),
-                    'eliminated' => $entry->getAttribute('was_eliminated') !== 'false',
-                ], $page->items())),
-                'nextCursor' => $page->nextCursor()?->encode(),
-                'previousCursor' => $page->previousCursor()?->encode(),
-            ],
+            'entries' => array_values(array_map(fn (GameEventEntry $entry): array => [
+                'id' => $entry->id, 'eventId' => $entry->game_event_id,
+                'kind' => GameEventDiscipline::from($entry->event->discipline)->isExhibition() ? 'exhibition' : 'competition',
+                'discipline' => $entry->event->discipline, 'frequency' => $entry->event->frequency,
+                'divisionLabel' => GameEventDivisionData::label($entry->division, $locale, $pet->dog),
+                'division' => $entry->division, 'rank' => $entry->rank, 'prize' => $entry->pet_id === $pet->id ? $entry->prize : 0,
+                'completedAt' => $entry->completed_at->toIso8601String(),
+                'petName' => $this->historicalMemberName($entry, $pet),
+                'eliminated' => $entry->getAttribute('was_eliminated') !== 'false',
+            ], $page->items())),
+            'nextCursor' => $page->nextCursor()?->encode(),
+            'previousCursor' => $page->previousCursor()?->encode(),
         ];
     }
 

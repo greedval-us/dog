@@ -11,6 +11,13 @@ final class CompetitionAmmunitionRules
 
     public const METRICS = ['precision', 'stamina', 'pace', 'focus'];
 
+    public const float MODIFIER_CAP = 0.2;
+
+    public static function capModifier(float $value): float
+    {
+        return max(-self::MODIFIER_CAP, min(self::MODIFIER_CAP, $value));
+    }
+
     /**
      * @param  list<array{modifiers:array{precision?:float|int, stamina?:float|int, pace?:float|int, focus?:float|int}, ...}>  $gear
      * @return array{precision:float, stamina:float, pace:float, focus:float}
@@ -24,7 +31,7 @@ final class CompetitionAmmunitionRules
             }
         }
 
-        return array_map(static fn (float $value): float => max(-0.2, min(0.2, $value)), $modifiers);
+        return array_map(self::capModifier(...), $modifiers);
     }
 
     /** @param array<string, mixed> $characteristics

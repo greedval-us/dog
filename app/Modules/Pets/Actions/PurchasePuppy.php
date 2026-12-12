@@ -21,7 +21,8 @@ final class PurchasePuppy
 {
     public function __construct(private PuppyLifecycle $puppies, private PetLifecycle $lifecycle, private PuppyPlacementService $placements, private PlayerWallet $wallet) {}
 
-    public function handle(User $user, int $puppyId, string $name, int $expectedPrice, string $token): PuppyPlacement
+    /** A null seller identifies an offer from the kennel. */
+    public function handle(User $user, int $puppyId, string $name, int $expectedPrice, ?int $expectedSellerId, string $token): PuppyPlacement
     {
         $name = trim($name);
         $token = strtolower($token);
@@ -37,18 +38,19 @@ final class PurchasePuppy
         }
 
         try {
-            return DB::transaction(function () use ($user, $puppyId, $name, $expectedPrice, $token, $ownerIds): PuppyPlacement {
+            return DB::transaction(function () use ($user, $puppyId, $name, $expectedPrice, $expectedSellerId, $token, $ownerIds): PuppyPlacement {
                 $owners = User::query()->whereIn('id', $ownerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
                 $buyer = $owners->get($user->id);
                 if ($buyer === null || $buyer->status !== PlayerStatus::Active) {
                     throw new PetUnavailable('Your account is blocked.');
                 }
-                $existing = $this->placements->replay($buyer, $puppyId, $name, $token, 'purchase', $expectedPrice);
+                $existing = $this->placements->replay($buyer, $puppyId, $name, $token, 'purchase', $expectedPrice, $expectedSellerId);
                 if ($existing !== null) {
                     return $existing;
                 }
                 $puppy = Puppy::query()->lockForUpdate()->findOrFail($puppyId);
-                if (! in_array($puppy->status, ['listed', 'kennel'], true) || $puppy->user_id === $buyer->id
+                if ($puppy->status !== ($expectedSellerId === null ? 'kennel' : 'listed')
+                    || $puppy->user_id !== $expectedSellerId || $puppy->user_id === $buyer->id
                     || $puppy->litter->born_at->lessThanOrEqualTo(now()->subSeconds(PetAgeRules::MINIMUM_LIFESPAN_SECONDS))) {
                     throw new PetUnavailable('This puppy is no longer available to purchase.');
                 }

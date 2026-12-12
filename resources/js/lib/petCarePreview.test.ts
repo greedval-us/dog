@@ -73,8 +73,19 @@ function pet(): Pick<PlayerPet, 'energy' | 'states'> {
 }
 function care(
     attributes: Partial<PetCare> = {},
-): Pick<PetCare, 'modifierKeys' | 'buffs' | 'debuffs'> {
-    return { modifierKeys: [], buffs: [], debuffs: [], ...attributes };
+): Pick<PetCare, 'modifierKeys' | 'limits' | 'buffs' | 'debuffs'> {
+    return {
+        limits: {
+            minimumModifier: -50,
+            maximumModifier: 50,
+            maximumItemBonus: 30,
+            minimumTrainingNeed: 50,
+        },
+        modifierKeys: [],
+        buffs: [],
+        debuffs: [],
+        ...attributes,
+    };
 }
 
 describe('care result preview', () => {
@@ -133,6 +144,40 @@ describe('care result preview', () => {
             { state: 'hydration', amount: -5 },
             { state: 'health', amount: 10 },
         ]);
+    });
+
+    it('uses server limits for bonuses and modifiers when deciding whether an energy gain is capped', () => {
+        const status = care({
+            limits: {
+                minimumModifier: -20,
+                maximumModifier: 25,
+                maximumItemBonus: 10,
+                minimumTrainingNeed: 50,
+            },
+            modifierKeys: ['energy_gain_percent', 'mood_gain_percent'],
+            buffs: [
+                effect({
+                    modifiers: {
+                        energy_gain_percent: -60,
+                        mood_gain_percent: 90,
+                    },
+                }),
+            ],
+        });
+
+        const preview = petCarePreview(
+            option({ effects: { energy: 80, mood: 10 } }),
+            [item({ bonuses: { mood: 40 } })],
+            pet(),
+            status,
+            now,
+        );
+
+        expect(preview.stateEffects).toEqual([
+            { state: 'energy', amount: 64 },
+            { state: 'mood', amount: 25 },
+        ]);
+        expect(preview.energyGainCapped).toBe(false);
     });
 
     it('previews energy gained after its immediate cost with the actual energy maximum', () => {

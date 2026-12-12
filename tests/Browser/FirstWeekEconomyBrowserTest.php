@@ -6,6 +6,7 @@ use App\Models\PetCareAction;
 use App\Models\Training;
 use App\Models\User;
 use App\Models\WorkShift;
+use App\Modules\Pets\Services\Events\GameEventMaintenance;
 use Carbon\CarbonInterface;
 use Database\Seeders\CharacterTraitSeeder;
 use Database\Seeders\DiseaseSeeder;
@@ -14,6 +15,7 @@ use Database\Seeders\PetHistorySeeder;
 use Database\Seeders\ShopItemSeeder;
 use Database\Seeders\TrainingSeeder;
 use Database\Seeders\WorkTypeSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Vite;
 
 test('daily work supports a new player and their dog through the first week', function () {
@@ -26,6 +28,9 @@ test('daily work supports a new player and their dog through the first week', fu
     ]);
     $firstMorning = now(config('doglive.work_timezone'))->toImmutable()->startOfDay()->addHours(9);
     $this->travelTo($firstMorning);
+
+    /** Simulate a healthy scheduler across time jumps so care requests do not catch up a week of events. */
+    Cache::forever(GameEventMaintenance::RECENT_RUN_KEY, true);
 
     $username = 'first_week_player';
     $page = visit(route('register', absolute: false), ['viewport' => ['width' => 1440, 'height' => 900]]);
@@ -71,18 +76,24 @@ test('daily work supports a new player and their dog through the first week', fu
     }
     $page->assertPresent('.wallet [title="Coins: 100"]');
 
+    $openDashboard = function () use ($page, $dashboard): void {
+        $page->navigate($dashboard);
+        /** Match the frozen server clock even when a request takes longer than a care action. */
+        $page->script('window.careClock = performance.now(); performance.now = () => window.careClock');
+        $page->assertSeeIn('.pet-hero h1', 'Sunny');
+    };
     $advanceClock = function (CarbonInterface $time) use ($page): void {
         $milliseconds = ($time->getTimestamp() - now()->getTimestamp()) * 1000;
         $this->travelTo($time);
-        $page->script("performance.now = ((original) => () => original() + {$milliseconds})(performance.now.bind(performance))");
+        $page->script("window.careClock += {$milliseconds}");
     };
     $finish = function (string $variant) use ($page, $pet, $advanceClock): void {
         $page->assertPresent('#pet-care .pet-care-progress');
         $action = PetCareAction::query()->where('pet_id', $pet->id)->where('variant', $variant)->latest('id')->firstOrFail();
         expect($action->completed_at)->toBeNull();
         $advanceClock($action->ends_at);
-        $page->assertMissing('#pet-care .pet-care-progress');
-        expect($action->fresh()->completed_at)->not->toBeNull();
+        $page->page()->locator('#pet-care .pet-care-progress')->waitFor(['state' => 'detached', 'timeout' => 15_000]);
+        expect($action->fresh()->completed_at)->toEqual($action->ends_at);
         $advanceClock($action->available_at);
     };
     $care = function (string $button, string $variant, int $seconds) use ($page, $finish): void {
@@ -98,11 +109,11 @@ test('daily work supports a new player and their dog through the first week', fu
 
         return (float) $value;
     };
-    $replenish = function (string $state, int $target, string $variant) use ($page, $readState, $owner, $foodId, $dashboard, $buy, $care): void {
+    $replenish = function (string $state, int $target, string $variant) use ($readState, $owner, $foodId, $openDashboard, $buy, $care): void {
         for ($attempt = 0; $attempt < 5 && $readState($state) < $target; $attempt++) {
             if ($variant === 'meal' && ! $owner->inventoryItems()->where('item_id', $foodId)->where('remaining_uses', '>', 0)->exists()) {
                 $buy('Food', 'Everyday kibble', 35);
-                $page->navigate($dashboard);
+                $openDashboard();
             }
             $care('Feed', $variant, 5);
         }
@@ -119,9 +130,8 @@ test('daily work supports a new player and their dog through the first week', fu
             ->assertSeeIn('.player-work-job', '50 coins')
             ->press('Go to work')
             ->assertSeeIn('.player-work-complete', '50 coins')
-            ->assertPresent('.wallet [title="Coins: '.$balanceAfterShift.'"]')
-            ->navigate($dashboard)
-            ->assertSeeIn('.pet-hero h1', 'Sunny');
+            ->assertPresent('.wallet [title="Coins: '.$balanceAfterShift.'"]');
+        $openDashboard();
 
         if ($readState('Energy') < 35) {
             $care('Sleep', 'nap', 10);
@@ -137,7 +147,7 @@ test('daily work supports a new player and their dog through the first week', fu
         $replenish('Hydration', 95, 'water');
 
         $this->travelTo($morning->addHours(12));
-        $page->navigate($dashboard)->assertSeeIn('.pet-hero h1', 'Sunny');
+        $openDashboard();
         $replenish('Satiety', 90, 'meal');
         $replenish('Hydration', 95, 'water');
         expect($readState('Health'))->toBeGreaterThanOrEqual(90);

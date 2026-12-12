@@ -54,7 +54,7 @@ test('all five levels cost coins in order and a mastered skill cannot be purchas
         $this->travel(10)->seconds();
     }
     $this->post(route('pets.skills.store', $pet), skillLessonPayload($skill, 5))
-        ->assertSessionHasErrors(['skill' => __('Your dog has mastered all five levels of this skill.')]);
+        ->assertSessionHasErrors(['skill' => __('Your dog has mastered all levels of this skill.')]);
 
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 0]);
     $this->assertDatabaseCount('pet_skill_lessons', 5);

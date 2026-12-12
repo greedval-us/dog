@@ -53,6 +53,7 @@ const resetsAt = computed(() =>
         hour: '2-digit',
         minute: '2-digit',
         timeZone: props.board.timezone,
+        timeZoneName: 'short',
     }).format(new Date(props.board.resetsAt)),
 );
 const poll = usePoll(
@@ -147,7 +148,7 @@ function countdown(seconds: number) {
                     </div>
                     <p>
                         {{
-                            t('New jobs at {time} (Moscow time)', {
+                            t('New jobs at {time}', {
                                 time: resetsAt,
                             })
                         }}

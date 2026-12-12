@@ -69,9 +69,7 @@ final class GameEventProcessor
                 ->where(fn (Builder $ready) => $ready->whereNull('rules->group_freezes_at')->orWhere('rules->group_freezes_at', '<=', $at->utc()->toIso8601String())))
             ->orWhere(fn (Builder $frozen) => $frozen->where('status', 'frozen')->where('ends_at', '<=', $at)));
         if ($owner !== null) {
-            $petIds = array_values($owner->pets()->get(['id'])->map(static fn (Pet $pet): int => $pet->id)->all());
-            $query->whereHas('entries', fn (Builder $entries) => $entries->where(fn (Builder $participants) => $participants->where('user_id', $owner->id)
-                ->orWhere(fn (Builder $members) => $members->involvingPets($petIds)))->whereIn('status', ['registered', 'frozen']));
+            $query->whereHas('entries', fn (Builder $entries) => $entries->involvingOwner($owner->id)->whereIn('status', ['registered', 'frozen']));
         }
 
         return $query;
@@ -122,7 +120,7 @@ final class GameEventProcessor
             }
             if (EventRegulationData::isGroupRing($event) && $event->status === 'registration') {
                 $source = $this->groups->source($event);
-                if ($source !== null && (! in_array($source->status, ['settled', 'cancelled'], true) || $this->groups->freezeAt($event)->isAfter($at))) {
+                if ($source !== null && (! in_array($source->status, ['settled', 'cancelled'], true) || $this->groups->freezeAt($event, $source)->isAfter($at))) {
                     return false;
                 }
             }
@@ -158,7 +156,7 @@ final class GameEventProcessor
                 }
             }
             if ($event->status === 'registration') {
-                $this->coverBoardingOwners($boardingOwners, $pets, EventRegulationData::isGroupRing($event) ? $this->groups->freezeAt($event) : $event->closes_at, $thresholds);
+                $this->coverBoardingOwners($boardingOwners, $pets, EventRegulationData::isGroupRing($event) ? $this->groups->freezeAt($event, $source ?? null) : $event->closes_at, $thresholds);
                 $this->freezing->freeze($event, $entries, $owners, $pets, $at, $thresholds);
             }
             if ($event->status === 'frozen' && $at->greaterThanOrEqualTo($event->ends_at)) {
@@ -176,8 +174,12 @@ final class GameEventProcessor
      */
     private function coverBoardingOwners(Collection $owners, Collection $pets, CarbonImmutable $at, array &$thresholds): void
     {
+        if ($owners->isEmpty()) {
+            return;
+        }
+        $byOwner = $pets->filter(fn (Pet $pet): bool => $pet->archivedAt() === null)->groupBy('user_id', preserveKeys: true);
         foreach ($owners as $owner) {
-            $this->boarding->cover($owner, $pets->filter(fn (Pet $pet): bool => $pet->user_id === $owner->id && $pet->archivedAt() === null), $at, $thresholds);
+            $this->boarding->cover($owner, $byOwner->get($owner->id) ?? new Collection, $at, $thresholds);
         }
     }
 }

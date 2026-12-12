@@ -83,7 +83,8 @@ final class GameEventRosterParticipant
                 $reference['show_presentation_multipliers'] = $this->regulations->showPresentationMultipliers();
             }
         }
-        $snapshot = $this->dogs->generate($reference, $division, $key, $index, $identity['name']);
+        $snapshot = $this->dogs->generate($reference, $division, $key, $index, $identity['name'],
+            $discipline === 'progeny' ? $this->regulations->offspringLimits()['min'] : 0);
         if ($family !== null) {
             $snapshot['show_family'] = $family;
             $snapshot['offspring'] = [];

@@ -95,6 +95,37 @@ test('the website market still resolves the request cursor when no explicit curs
         ->assertInertia(fn (Assert $page) => $page->has('listings', 1)->where('listings.0.id', $listings->last()->id));
 });
 
+test('market cursors count projected survivors across batches in both directions', function () {
+    $viewer = User::factory()->create();
+    $seller = User::factory()->create();
+    $breed = Dog::factory()->create();
+    $list = fn (int $count, bool $expired = false) => Pet::factory()->count($count)->for($seller)->for($breed)
+        ->create($expired ? ['born_at' => now()->subDays(144), 'lifespan_months' => 144] : [])
+        ->map(fn (Pet $pet): PetSaleListing => PetSaleListing::factory()->for($pet, 'pet')->create());
+    $expired = $list(12, true);
+    $firstHalf = $list(6);
+    $list(2, true);
+    $lastHalf = $list(6);
+    $list(1, true);
+    $last = $list(1)->sole();
+    $list(1, true);
+    $market = app(GetPetMarket::class);
+
+    $first = $market->handle($viewer, 'en');
+    expect(array_column($first['listings'], 'id'))->toBe($firstHalf->concat($lastHalf)->pluck('id')->all());
+    $second = $market->handle($viewer, 'en', Cursor::fromEncoded($first['pagination']['nextCursor']));
+    expect(array_column($second['listings'], 'id'))->toBe([$last->id]);
+    expect($second['pagination']['nextCursor'])->toBeNull();
+    $previous = $market->handle($viewer, 'en', Cursor::fromEncoded($second['pagination']['previousCursor']));
+    expect($previous)->toBe($first);
+    expect($expired->first()->pet->fresh()->died_at)->toBeNull();
+
+    $last->update(['is_active' => false]);
+    $refreshed = $market->handle($viewer, 'en', Cursor::fromEncoded($first['pagination']['nextCursor']));
+    expect($refreshed['listings'])->toBe($first['listings']);
+    expect($refreshed['pagination'])->toBe(['nextCursor' => null, 'previousCursor' => null]);
+});
+
 test('market sex filters apply to both public and own listings', function (PetSex $sex) {
     $viewer = User::factory()->create();
     $seller = User::factory()->create();

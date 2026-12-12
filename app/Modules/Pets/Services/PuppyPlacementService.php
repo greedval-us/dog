@@ -18,11 +18,11 @@ final class PuppyPlacementService
 {
     public function __construct(private PlayerProgress $progress, private PlayerNotifications $notifications, private QuestJournal $journal) {}
 
-    public function replay(User $owner, int $puppyId, string $name, string $token, string $kind, int $price): ?PuppyPlacement
+    public function replay(User $owner, int $puppyId, string $name, string $token, string $kind, int $price, ?int $sellerId = null): ?PuppyPlacement
     {
         $placement = PuppyPlacement::query()->where('operation_token', $token)->first();
         if ($placement !== null && ($placement->user_id !== $owner->id || $placement->puppy_id !== $puppyId || $placement->name !== $name
-            || $placement->kind !== $kind || $placement->price !== $price)) {
+            || $placement->kind !== $kind || $placement->price !== $price || $placement->seller_id !== $sellerId)) {
             throw new PetUnavailable('The token was already used for a different puppy placement.');
         }
 

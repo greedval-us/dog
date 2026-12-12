@@ -25,8 +25,9 @@ use Illuminate\Support\Facades\Lang;
 /**
  * @phpstan-import-type Participation from GameEventParticipationRules
  * @phpstan-import-type Origin from GetPetBreedingOrigin
+ * @phpstan-import-type Eligibility from GetShowGroup
  *
- * @phpstan-type GroupRegistration array{entries:Collection<int,GameEventEntry>,candidates:array<int,Pet>,origins:array<int,Origin>,saved:array<int,list<int>>}
+ * @phpstan-type GroupRegistration array{eligibility:array<int,Eligibility>,candidates:array<int,Pet>,origins:array<int,Origin>,saved:array<int,list<int>>}
  */
 final class GetGameEventRegistrationDogs
 {
@@ -53,22 +54,16 @@ final class GetGameEventRegistrationDogs
             ? Pet::query()->where(fn (Builder $query) => $query->whereIn('father_id', $ids)->orWhereIn('mother_id', $ids))
                 ->withCount('titles')->orderBy('id')->get(['id', 'dog_id', 'father_id', 'mother_id', 'name', 'exterior'])
             : new Collection;
-        $ringEntries = $event !== null && EventRegulationData::isProgenyRing($event)
-            ? $this->progeny->entries($event, [...$ids, ...$children->modelKeys()]) : null;
+        $ringMembers = $event !== null && EventRegulationData::isProgenyRing($event)
+            ? $this->groups->previewMembers($event, $this->progeny->entries($event, [...$ids, ...$children->modelKeys()])) : null;
         $groupData = $event !== null && EventRegulationData::isGroupRing($event) && ! EventRegulationData::isProgenyRing($event)
             ? $this->groupRegistrationData($user, $event, $ids, array_values($pets->map(static fn (Pet $pet): int => $pet->dog_id)->unique()->all())) : null;
-        $eligibility = function (?GameEventEntry $entry) use ($event, $locale): array {
-            $data = $this->progeny->member($event, $entry);
 
-            return [...$data, 'reason' => $data['reason'] === null ? null : __($data['reason'], [], $locale),
-                'gradeLabel' => $data['grade'] === null ? null : __('events.grades.'.$data['grade'], [], $locale)];
-        };
-
-        return array_values($pets->map(function (Pet $pet) use ($children, $locale, $event, $user, $participations, $ringEntries, $eligibility, $groupData): array {
+        return array_values($pets->map(function (Pet $pet) use ($children, $locale, $event, $user, $participations, $ringMembers, $groupData): array {
             $pet->advanceTo(now(), $this->decay);
             $ageMonths = $pet->ageMonthsAt($event->starts_at ?? now());
             $classes = $event?->discipline === GameEventDiscipline::Conformation->value ? ExhibitionClass::availableAt($ageMonths) : [];
-            $profile = $this->profiles->forPet($pet);
+            $profile = $this->profiles->forRegistration($pet);
             $entryOptions = $event !== null && EventRegulationData::isRegulated($event)
                 ? $this->regulatedRules->entryOptions($event->discipline, EventRegulationData::rules($event), $profile, $ageMonths) : [];
             $eligibleOptions = array_values(array_filter($entryOptions, fn (array $option): bool => $option['eligible']));
@@ -83,17 +78,17 @@ final class GetGameEventRegistrationDogs
                 'entryOptions' => array_map(fn (array $option): array => EventRegulationData::option($option, $locale, $pet->dog), $entryOptions),
                 'defaultEntryOption' => $eligibleOptions[0]['key'] ?? null,
                 'profile' => ['heightCm' => $profile['height_cm'], 'heightCategory' => $profile['height_category']],
-                'preparation' => $event === null ? null : $this->preparation($pet, $event, $locale, $user->id, $participations),
-                ...($ringEntries === null ? [] : ['progenyEligibility' => $eligibility($ringEntries->get($pet->id))]),
+                'preparation' => $event === null ? null : $this->preparation($pet, $event, $locale, $user->id, $participations, $eligibleOptions[0]['categoryKey'] ?? null),
+                ...($ringMembers === null ? [] : ['progenyEligibility' => $this->groupEligibility($event, $ringMembers[$pet->id] ?? null, $locale)]),
                 ...($groupData === null ? [] : [
                     'kennelName' => $groupData['origins'][$pet->id]['kennel_name'] ?? null,
-                    'groupEligibility' => $this->groupEligibility($event, $groupData['entries']->get($pet->id), $locale,
+                    'groupEligibility' => $this->groupEligibility($event, $groupData['eligibility'][$pet->id] ?? null, $locale,
                         $event->discipline === 'breeders' && ! isset($groupData['origins'][$pet->id]) ? 'events.errors.kennel_origin' : null),
                     'groupMembers' => $this->groupCandidates($event, $pet, $groupData, $locale),
                 ]),
                 'offspring' => array_values($children->filter(fn (Pet $child): bool => $child->dog_id === $pet->dog_id && ($child->father_id === $pet->id || $child->mother_id === $pet->id))->map(fn (Pet $child): array => [
                     'id' => $child->id, 'name' => $child->name, 'exterior' => $child->exterior, 'titlesCount' => (int) $child->getAttribute('titles_count'),
-                    ...($ringEntries === null ? [] : $eligibility($ringEntries->get($child->id))),
+                    ...($ringMembers === null ? [] : $this->groupEligibility($event, $ringMembers[$child->id] ?? null, $locale)),
                 ])->all()),
             ];
         })->all());
@@ -131,16 +126,17 @@ final class GetGameEventRegistrationDogs
         }
         ksort($candidates);
 
-        return ['entries' => $entries, 'candidates' => $candidates, 'saved' => $saved,
+        return ['eligibility' => $this->groups->previewMembers($event, $entries), 'candidates' => $candidates, 'saved' => $saved,
             'origins' => $event->discipline === 'breeders' ? $this->origins->forPets(array_values(array_unique([...$ids, ...array_keys($candidates)]))) : []];
     }
 
     /**
+     * @param  Eligibility|null  $data
      * @return array{eligible:bool,reason:?string,grade:?string,gradeLabel:?string,pending:bool,showEntryId:?int}
      */
-    private function groupEligibility(GameEvent $event, ?GameEventEntry $entry, string $locale, ?string $reason = null): array
+    private function groupEligibility(GameEvent $event, ?array $data, string $locale, ?string $reason = null): array
     {
-        $data = $this->groups->member($event, $entry);
+        $data ??= $this->groups->member($event, null);
         $reason ??= $data['reason'];
 
         return [...$data, 'eligible' => $reason === null, 'reason' => $reason === null ? null : Lang::string($reason, [], $locale),
@@ -162,7 +158,7 @@ final class GetGameEventRegistrationDogs
             }
             $members[] = ['id' => $candidate->id, 'name' => $candidate->name, 'sex' => $candidate->sex->value,
                 'ownerName' => $candidate->user?->username, 'kennelName' => $data['origins'][$candidate->id]['kennel_name'] ?? null,
-                ...$this->groupEligibility($event, $data['entries']->get($candidate->id), $locale, $reason)];
+                ...$this->groupEligibility($event, $data['eligibility'][$candidate->id] ?? null, $locale, $reason)];
         }
         foreach (array_diff($savedIds, array_keys($data['candidates'])) as $missingId) {
             $members[] = ['id' => $missingId, 'name' => '#'.$missingId, 'eligible' => false,
@@ -175,7 +171,7 @@ final class GetGameEventRegistrationDogs
     /** @param list<Participation> $participations
      * @return array<string, mixed>
      */
-    private function preparation(Pet $pet, GameEvent $event, string $locale, int $ownerId, array $participations): array
+    private function preparation(Pet $pet, GameEvent $event, string $locale, int $ownerId, array $participations, ?string $eligibleDivision): array
     {
         $performanceDiscipline = EventRegulationData::isGroupRing($event) ? 'conformation' : $event->discipline;
         $snapshot = PetCompetitionSnapshot::fromPet($pet, $this->skills, $performanceDiscipline);
@@ -202,10 +198,8 @@ final class GetGameEventRegistrationDogs
         if (EventRegulationData::isGroupRing($event)) {
             $division = $event->discipline.':breed-'.$pet->dog_id;
         } elseif (EventRegulationData::isRegulated($event)) {
-            $options = $this->regulatedRules->entryOptions($event->discipline, EventRegulationData::rules($event), $this->profiles->forPet($pet), $pet->ageMonthsAt($event->starts_at));
-            $eligible = array_values(array_filter($options, fn (array $option): bool => $option['eligible']));
-            if ($eligible !== []) {
-                $division = $this->regulatedRules->division($event->discipline, EventRegulationData::rules($event), $this->profiles->forPet($pet), $eligible[0]['plan']);
+            if ($eligibleDivision !== null) {
+                $division = $eligibleDivision;
             } else {
                 $reasons[] = 'events.errors.qualification';
             }

@@ -222,6 +222,9 @@ test('historical results unlock the new achievement cards on viewing without rep
     recordedPlayerEvent($owner, $pet, 'canicross', 'monthly', 1, 300, 2000);
     recordedPlayerEvent($owner, $pet, 'conformation', 'daily', 1, 25, 100);
     recordedPlayerEvent($owner, $pet, 'progeny', 'daily', 3, 25, 40);
+    $experienceByEntry = static fn (): array => GameEventEntry::query()->where('user_id', $owner->id)
+        ->orderBy('id')->pluck('experience_awarded', 'id')->all();
+    $savedExperience = $experienceByEntry();
 
     $this->actingAs($owner)->get(route('players.achievements', $owner->username))->assertInertia(fn (Assert $page) => $page->has('achievements', 35));
     $unlocked = PlayerAchievement::query()->where('user_id', $owner->id)->whereNotNull('unlocked_at')
@@ -238,7 +241,7 @@ test('historical results unlock the new achievement cards on viewing without rep
     expect(PlayerAchievement::query()->where('user_id', $owner->id)->pluck('unlocked_at', 'achievement_id')->all())->toEqual($savedUnlocks);
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'coins' => 317, 'gems' => 9, 'experience' => '90']);
     $this->assertDatabaseCount('currency_transactions', 0);
-    expect(GameEventEntry::query()->where('user_id', $owner->id)->pluck('experience_awarded')->unique()->values()->all())->toBe([null, 20]);
+    expect($experienceByEntry())->toBe($savedExperience);
 });
 
 test('twenty completed competitions unlock the lifetime start target and exclude unfinished registrations', function () {

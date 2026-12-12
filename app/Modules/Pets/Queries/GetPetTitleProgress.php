@@ -23,6 +23,7 @@ final class GetPetTitleProgress
         private SpecialExhibitionChampionships $shows,
         private RegionalSportChampionships $sports,
         private GetTitleProgressEvents $events,
+        private GetTitleRecommendations $recommendations,
         private GameEventCalendar $calendar,
     ) {}
 
@@ -49,7 +50,7 @@ final class GetPetTitleProgress
             }
         }
         $candidates = $this->events->candidates($owner, $pet, $profile, $locale, $at);
-        $goals = $this->events->attach($goals, $candidates, $profile, $locale, $credentials);
+        $goals = $this->recommendations->attach($goals, $candidates, $profile, $locale, $credentials);
         foreach ($goals as &$goal) {
             $earned = $this->earned($goal, $titles);
             $goal['earnedCount'] = $earned->count();

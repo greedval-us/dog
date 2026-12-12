@@ -16,6 +16,7 @@ use App\Modules\Pets\DTO\GameEventAdmissionData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
+use App\Modules\Pets\Queries\GetPetEventProfile;
 use App\Modules\Pets\Queries\GetShowGroup;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerWallet;
@@ -34,6 +35,7 @@ final class GameEventFreezing
         private DogWorkCompletion $workCompletion,
         private GameEventRandomness $randomness,
         private GetShowGroup $groups,
+        private GetPetEventProfile $profiles,
         private GameEventVirtualFinalists $virtualFinalists,
     ) {}
 
@@ -49,8 +51,14 @@ final class GameEventFreezing
     {
         $physical = ! EventRegulationData::isDocumentary($event);
         $source = EventRegulationData::isGroupRing($event) ? $this->groups->source($event) : null;
-        $closedAt = $source === null ? $event->closes_at : $this->groups->freezeAt($event);
-        foreach ($entries->where('status', 'registered') as $entry) {
+        $closedAt = $source === null ? $event->closes_at : $this->groups->freezeAt($event, $source);
+        $registered = $entries->where('status', 'registered');
+        $profiles = [];
+        if (EventRegulationData::isRegulated($event)) {
+            $competitors = $pets->only($registered->where('is_npc', false)->pluck('pet_id')->filter()->all());
+            $profiles = $this->profiles->forPets($competitors->all());
+        }
+        foreach ($registered as $entry) {
             if ($entry->is_npc) {
                 $entry->update(['status' => 'frozen']);
 
@@ -88,7 +96,7 @@ final class GameEventFreezing
 
                 continue;
             }
-            $this->freezeEntry($event, $entry, $owner, $pet, $preparation);
+            $this->freezeEntry($event, $entry, $owner, $pet, $preparation, $profiles[$pet->id] ?? null);
             if (EventRegulationData::isGroupRing($event)) {
                 foreach (array_diff(EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id), [$entry->pet_id]) as $id) {
                     if (($child = $pets->get($id)) !== null) {
@@ -137,13 +145,14 @@ final class GameEventFreezing
         }
     }
 
-    private function freezeEntry(GameEvent $event, GameEventEntry $entry, User $owner, Pet $pet, GameEventAdmissionData $preparation): void
+    /** @param array<string,mixed>|null $profile */
+    private function freezeEntry(GameEvent $event, GameEventEntry $entry, User $owner, Pet $pet, GameEventAdmissionData $preparation, ?array $profile): void
     {
         if ($event->discipline === GameEventDiscipline::Conformation->value || EventRegulationData::isRegulated($event)) {
             $entry->division = $this->admission->division($event, $pet, $preparation->plan);
             $entry->plan = $preparation->plan;
         }
-        $entry->snapshot = $this->admission->snapshot($event, $pet, $preparation->plan, $preparation->gear);
+        $entry->snapshot = $this->admission->snapshot($event, $pet, $preparation->plan, $preparation->gear, $profile);
         $entry->status = 'frozen';
         $entry->save();
         foreach ($preparation->gear as $item) {

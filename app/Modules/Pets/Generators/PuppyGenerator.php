@@ -9,6 +9,7 @@ use App\Modules\Pets\Enums\PetStat;
 use InvalidArgumentException;
 use Random\Randomizer;
 
+/** @phpstan-type Offspring array{sex: string, coat_color: string, potentials: array<string, int>, exterior: array{type: int, structure: int, movement: int}} */
 final class PuppyGenerator
 {
     public function __construct(private Randomizer $randomizer, private BreedingGeneticsCalculator $genetics, private ExteriorGeneticsCalculator $exterior = new ExteriorGeneticsCalculator) {}
@@ -19,7 +20,7 @@ final class PuppyGenerator
      * @param  array<string, int>  $colorWeights
      * @param  array{type: int, structure: int, movement: int}  $fatherExterior
      * @param  array{type: int, structure: int, movement: int}  $motherExterior
-     * @return list<array{sex: string, coat_color: string, potentials: array<string, int>, exterior: array{type: int, structure: int, movement: int}}>
+     * @return list<Offspring>
      */
     public function generate(array $fatherStats, array $motherStats, array $colorWeights, array $fatherExterior = ['type' => 75, 'structure' => 75, 'movement' => 75], array $motherExterior = ['type' => 75, 'structure' => 75, 'movement' => 75]): array
     {

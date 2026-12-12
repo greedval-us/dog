@@ -94,9 +94,8 @@ final class RegulatedEventRules
             'agility' => $this->balance['regulations']['agility'][($regulation['system'] ?? 'rkf') === 'fci' ? 'international_months' : 'national_months'],
             'canicross' => $this->balance['regulations']['canicross']['minimum_months'],
             'nosework' => $this->balance['regulations']['nosework']['minimum_months'][$plan['sport_class'] ?? 'nw_0'] ?? PHP_INT_MAX,
-            'conformation' => match ($plan['exhibition_class'] ?? '') {
-                '', 'baby' => 3, 'puppy' => 6, 'junior' => 9, 'veteran' => 96, default => 15,
-            },
+            'conformation' => ($plan['exhibition_class'] ?? '') === '' ? ExhibitionClass::MINIMUM_MONTHS
+                : (ExhibitionClass::tryFrom($plan['exhibition_class']) ?? ExhibitionClass::Open)->minimumMonths(),
             'progeny' => 15,
             'couple', 'breeders' => ($regulation['system'] ?? 'rkf') === 'fci' ? 3 : 9,
             default => PHP_INT_MAX,
@@ -140,8 +139,7 @@ final class RegulatedEventRules
         if ($discipline === 'progeny') {
             $offspring = $plan['offspring_ids'] ?? null;
             if (! is_array($offspring) || ! array_is_list($offspring)
-                || count($offspring) < $this->balance['regulations']['shows']['progeny_minimum']
-                || count($offspring) > $this->balance['regulations']['shows']['progeny_maximum']
+                || ! $this->allowsOffspringCount(count($offspring))
                 || count(array_filter($offspring, fn (mixed $id): bool => is_int($id) && $id > 0)) !== count($offspring)
                 || count(array_unique($offspring)) !== count($offspring)) {
                 return false;
@@ -149,9 +147,7 @@ final class RegulatedEventRules
         }
         if (in_array($discipline, ['couple', 'breeders'], true)) {
             $companions = $plan['member_ids'] ?? null;
-            $minimum = $discipline === 'couple' ? 1 : 2;
-            $maximum = $discipline === 'couple' ? 1 : 4;
-            if (! is_array($companions) || ! array_is_list($companions) || count($companions) < $minimum || count($companions) > $maximum
+            if (! is_array($companions) || ! array_is_list($companions) || ! ShowGroupRules::allowsMemberCount($discipline, count($companions) + 1)
                 || count(array_filter($companions, static fn (mixed $id): bool => is_int($id) && $id > 0)) !== count($companions)
                 || count(array_unique($companions)) !== count($companions) || in_array($profile['id'] ?? null, $companions, true)
                 || ($plan['stages'] ?? []) !== array_fill(0, 3, 'balanced')) {
@@ -187,8 +183,23 @@ final class RegulatedEventRules
         };
     }
 
+    /** @return array{min:int,max:int} */
+    public function offspringLimits(): array
+    {
+        $shows = $this->balance['regulations']['shows'];
+
+        return ['min' => $shows['progeny_minimum'], 'max' => $shows['progeny_maximum']];
+    }
+
+    public function allowsOffspringCount(int $count): bool
+    {
+        $limits = $this->offspringLimits();
+
+        return $count >= $limits['min'] && $count <= $limits['max'];
+    }
+
     /** @param array<string,mixed> $profile */
-    private function heightCategory(array $profile): string
+    public function heightCategory(array $profile): string
     {
         if (is_numeric($profile['height_cm'] ?? null) && $profile['height_cm'] > 0) {
             foreach ($this->balance['regulations']['agility']['height_boundaries'] as $category => $height) {

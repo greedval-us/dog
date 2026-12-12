@@ -7,25 +7,10 @@ use App\Models\Pet;
 
 final class GetInheritedCoatWeights
 {
-    /** @var array<string, array<string, string>> */
-    private const Tones = [
-        'german_shepherd' => ['black' => 'dark', 'black_tan' => 'dark', 'sable' => 'dark', 'liver' => 'medium'],
-        'pit_bull' => ['black' => 'dark', 'brindle' => 'dark', 'fawn' => 'light', 'blue' => 'medium'],
-        'dachshund' => ['black_tan' => 'dark', 'chocolate_tan' => 'dark', 'red' => 'medium', 'cream' => 'light'],
-        'border_collie' => ['black_white' => 'dark', 'red_white' => 'medium', 'blue_merle' => 'medium'],
-        'labrador_retriever' => ['yellow' => 'light', 'black' => 'dark', 'chocolate' => 'dark'],
-        'siberian_husky' => ['gray_white' => 'medium', 'black_white' => 'dark', 'red_white' => 'medium'],
-        'beagle' => ['tricolor' => 'dark', 'lemon_white' => 'light', 'red_white' => 'medium'],
-        'pembroke_welsh_corgi' => ['red_white' => 'medium', 'tricolor' => 'dark', 'sable_white' => 'medium'],
-        'miniature_schnauzer' => ['salt_pepper' => 'medium', 'black' => 'dark', 'black_silver' => 'dark'],
-        'whippet' => ['fawn' => 'light', 'brindle' => 'medium', 'blue' => 'medium'],
-        'rottweiler' => ['black_tan' => 'dark', 'black_rust' => 'dark', 'black_mahogany' => 'dark'],
-        'shiba_inu' => ['red' => 'medium', 'black_tan' => 'dark', 'sesame' => 'medium'],
-        'newfoundland' => ['black' => 'dark', 'brown' => 'dark', 'white_black' => 'light'],
-    ];
+    private const int TOTAL_WEIGHT = 100_000;
 
     /** @return array<string, int> */
-    public function handle(Pet $father, Pet $mother): array
+    public function handle(Pet $father, Pet $mother, ?BreedingPedigree $pedigree = null): array
     {
         if ($father->dog_id !== $mother->dog_id) {
             return [];
@@ -56,8 +41,8 @@ final class GetInheritedCoatWeights
             return [];
         }
 
-        [$colorCounts, $toneCounts, $total] = $this->ancestry($father, $mother);
-        $tones = self::Tones[$father->dog->breed] ?? [];
+        $tones = config('doglive.breeding_coat_tones')[$father->dog->breed] ?? [];
+        [$colorCounts, $toneCounts, $total] = $this->ancestry($father, $mother, $tones, $pedigree ?? new BreedingPedigree);
         $weighted = [];
 
         foreach ($baseWeights as $color => $weight) {
@@ -69,10 +54,12 @@ final class GetInheritedCoatWeights
         return $this->normalize($weighted);
     }
 
-    /** @return array{array<string, float>, array<string, float>, float} */
-    private function ancestry(Pet $father, Pet $mother): array
+    /**
+     * @param  array<string, string>  $tones
+     * @return array{array<string, float>, array<string, float>, float}
+     */
+    private function ancestry(Pet $father, Pet $mother, array $tones, BreedingPedigree $pedigree): array
     {
-        $tones = self::Tones[$father->dog->breed] ?? [];
         $colors = [];
         $toneCounts = [];
         $total = 0.0;
@@ -81,7 +68,7 @@ final class GetInheritedCoatWeights
             ['pet' => $mother, 'path' => [$mother->id]],
         ];
 
-        for ($depth = 1; $depth <= 3; $depth++) {
+        for ($depth = 1; $depth <= BreedingPedigree::COAT_GENERATIONS; $depth++) {
             $weight = 1 / (2 ** ($depth - 1));
             $next = [];
 
@@ -95,7 +82,7 @@ final class GetInheritedCoatWeights
                     $toneCounts[$tone] = ($toneCounts[$tone] ?? 0.0) + $weight;
                 }
 
-                if ($depth < 3) {
+                if ($depth < BreedingPedigree::COAT_GENERATIONS) {
                     foreach (array_filter([$pet->father_id, $pet->mother_id]) as $id) {
                         if (! in_array($id, $node['path'], true)) {
                             $next[] = ['id' => $id, 'path' => [...$node['path'], $id]];
@@ -108,12 +95,11 @@ final class GetInheritedCoatWeights
                 break;
             }
 
-            $parents = Pet::query()->whereIn('id', array_unique(array_column($next, 'id')))
-                ->get(['id', 'coat_color', 'father_id', 'mother_id'])->keyBy('id');
+            $parents = $pedigree->generation(array_column($next, 'id'), $depth + 1);
             $nodes = [];
 
             foreach ($next as $node) {
-                $pet = $parents->get($node['id']);
+                $pet = $parents[$node['id']] ?? null;
 
                 if ($pet !== null) {
                     $nodes[] = ['pet' => $pet, 'path' => $node['path']];
@@ -135,12 +121,12 @@ final class GetInheritedCoatWeights
         $fractions = [];
 
         foreach ($weights as $color => $weight) {
-            $exact = $weight / $total * 100000;
+            $exact = $weight / $total * self::TOTAL_WEIGHT;
             $normalized[$color] = max(1, (int) floor($exact));
             $fractions[$color] = $exact - $normalized[$color];
         }
 
-        $remaining = 100000 - array_sum($normalized);
+        $remaining = self::TOTAL_WEIGHT - array_sum($normalized);
         $colors = array_keys($normalized);
         usort($colors, static fn (string $first, string $second): int => ($fractions[$second] <=> $fractions[$first]) ?: strcmp($first, $second));
 

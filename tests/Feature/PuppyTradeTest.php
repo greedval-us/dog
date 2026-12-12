@@ -2,7 +2,10 @@
 
 use App\Models\BreedingLitter;
 use App\Models\CurrencyTransaction;
+use App\Models\GameEvent;
+use App\Models\GameEventEntry;
 use App\Models\Pet;
+use App\Models\PetTitle;
 use App\Models\Puppy;
 use App\Models\PuppyPlacement;
 use App\Models\User;
@@ -45,6 +48,7 @@ test('guests cannot view or change puppies', function () {
 });
 
 test('the puppy page shows only the owners puppies with localized breed and coat labels', function (string $locale, string $breed, string $coat) {
+    config(['doglive.puppy_decision_days' => 3]);
     $owner = User::factory()->create(['locale' => $locale]);
     $puppy = tradePuppy($owner);
     $puppy->dog->update(['name' => ['ru' => 'Пудель', 'en' => 'Poodle'], 'coat_colors' => ['black' => ['ru' => 'Чёрный', 'en' => 'Black']]]);
@@ -52,12 +56,38 @@ test('the puppy page shows only the owners puppies with localized breed and coat
 
     $this->actingAs($owner)->get(route('puppies.index'))->assertInertia(fn (Assert $page) => $page
         ->component('puppies/Index')->has('puppies', 1)->has('pregnancies', 0)
+        ->where('puppyDecisionDays', 3)->where('puppies.0.ageMonths', 0)
         ->where('parentId', null)->where('puppies.0.id', $puppy->id)
         ->where('puppies.0.breed', $breed)->where('puppies.0.coatLabel', $coat)
         ->where('puppies.0.potentials.speed', 100)
         ->where('puppies.0.price', null)->where('freeSlots', 1)
     );
 })->with([['ru', 'Пудель', 'Чёрный'], ['en', 'Poodle', 'Black']]);
+
+test('siblings share one set of titles per parent on each puppy page', function (string $route) {
+    $owner = User::factory()->create();
+    $litter = BreedingLitter::factory()->create(['born_at' => now(), 'delivered_at' => now()]);
+    Puppy::factory()->for($owner)->for($litter, 'litter')->count(2)->create(['status' => 'listed', 'sale_price' => 137]);
+    foreach (['daily' => $litter->father, 'monthly' => $litter->mother] as $frequency => $parent) {
+        $event = GameEvent::factory()->create(['frequency' => $frequency]);
+        $entry = GameEventEntry::factory()->for($event, 'event')->for($parent)->create();
+        PetTitle::factory()->for($entry, 'entry')->create(['code' => "agility_{$frequency}_winner", 'frequency' => $frequency]);
+    }
+
+    $this->actingAs($owner)->get(route($route))->assertInertia(fn (Assert $page) => $page
+        ->has('puppies', 2)->missing('puppies.0.parentTitles')->missing('puppies.1.parentTitles')
+        ->where('puppies.0.fatherId', $litter->father_id)->where('puppies.1.motherId', $litter->mother_id)
+        ->has('parentTitles', 2)
+        ->where("parentTitles.{$litter->father_id}.0.code", 'agility_daily_winner')
+        ->where("parentTitles.{$litter->mother_id}.0.code", 'agility_monthly_winner'));
+})->with(['puppies.index', 'puppies.market']);
+
+test('the suggested listing price follows the configured kennel price within the allowed range', function (int $kennelPrice, int $suggested) {
+    config(['doglive.kennel_price' => $kennelPrice]);
+
+    $this->actingAs(User::factory()->create())->get(route('puppies.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('listingPrice.min', 1)->where('listingPrice.max', 1000000)->where('listingPrice.default', $suggested));
+})->with([[725, 725], [1000001, 1000000]]);
 
 test('the unborn result stays hidden until the litter is delivered exactly at its due time', function () {
     $owner = User::factory()->create();
@@ -96,6 +126,7 @@ test('the puppy market separates active player listings from kennel puppies', fu
     $viewer = User::factory()->create();
     $listed = tradePuppy(User::factory()->create(), 'listed', ['sale_price' => 137]);
     $kennel = tradePuppy($viewer, 'kennel', ['user_id' => null, 'expires_at' => now()->subDay()]);
+    $kennel->litter->update(['born_at' => now()->subDays(121)]);
     tradePuppy($viewer);
     tradePuppy(User::factory()->create(['status' => 'blocked']), 'listed', ['sale_price' => 100]);
 
@@ -103,10 +134,11 @@ test('the puppy market separates active player listings from kennel puppies', fu
         ->component('puppies/Market')->where('source', 'players')->has('puppies', 1)
         ->where('serverNow', now()->toIso8601String())
         ->where('puppies.0.id', $listed->id)->where('puppies.0.price', 137)
+        ->where('puppies.0.seller.id', $listed->user_id)
         ->where('puppies.0.seller.username', $listed->user->username));
     $this->get(route('puppies.market', ['source' => 'kennel']))->assertInertia(fn (Assert $page) => $page
         ->where('source', 'kennel')->has('puppies', 1)->where('puppies.0.id', $kennel->id)
-        ->where('puppies.0.price', 500)->where('puppies.0.seller', null));
+        ->where('puppies.0.price', 500)->where('puppies.0.seller', null)->where('puppies.0.ageMonths', 121));
 });
 
 test('keeping a puppy preserves its genetics ancestry and original litter birth date', function () {
@@ -182,11 +214,12 @@ test('player puppy sales transfer the exact price and replay the durable placeme
     $buyer = User::factory()->create(['coins' => 500]);
     $puppy = tradePuppy($seller, 'listed', ['sale_price' => 137]);
     $token = (string) Str::uuid();
-    $payload = ['name' => 'Бим', 'expected_price' => 137, 'operation_token' => $token];
+    $payload = ['name' => 'Бим', 'expected_price' => 137, 'expected_seller_id' => $seller->id, 'operation_token' => $token];
 
     $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), $payload)->assertSessionHasNoErrors();
     $placement = PuppyPlacement::query()->sole();
     $this->post(route('puppies.purchase', $puppy), [...$payload, 'operation_token' => strtoupper($token)])->assertRedirect(route('dashboard', ['pet' => $placement->pet_id]));
+    $this->post(route('puppies.purchase', $puppy), [...$payload, 'expected_seller_id' => null])->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 363, 'experience' => '0']);
     $this->assertDatabaseHas('users', ['id' => $seller->id, 'coins' => 177, 'experience' => '0']);
@@ -207,9 +240,9 @@ test('a different buyer cannot buy an already placed puppy', function () {
     $firstBuyer = User::factory()->create(['coins' => 500]);
     $secondBuyer = User::factory()->create(['coins' => 500]);
     $puppy = tradePuppy($seller, 'listed', ['sale_price' => 137]);
-    app(PurchasePuppy::class)->handle($firstBuyer, $puppy->id, 'Бим', 137, (string) Str::uuid());
+    app(PurchasePuppy::class)->handle($firstBuyer, $puppy->id, 'Бим', 137, $seller->id, (string) Str::uuid());
 
-    $this->actingAs($secondBuyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 137, 'operation_token' => (string) Str::uuid()])->assertSessionHasErrors('puppy');
+    $this->actingAs($secondBuyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 137, 'expected_seller_id' => $seller->id, 'operation_token' => (string) Str::uuid()])->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseHas('users', ['id' => $secondBuyer->id, 'coins' => 500]);
     $this->assertDatabaseCount('puppy_placements', 1);
@@ -219,14 +252,35 @@ test('a different buyer cannot buy an already placed puppy', function () {
 test('a changed price or expired player listing cannot charge the buyer', function (bool $expired) {
     $seller = User::factory()->create();
     $buyer = User::factory()->create(['coins' => 500]);
-    $puppy = tradePuppy($seller, 'listed', ['sale_price' => 137, 'expires_at' => $expired ? now() : now()->addDay()]);
+    $puppy = tradePuppy($seller, 'listed', ['sale_price' => $expired ? 500 : 137, 'expires_at' => $expired ? now() : now()->addDay()]);
 
-    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 100, 'operation_token' => (string) Str::uuid()])->assertSessionHasErrors('puppy');
+    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), [
+        'name' => 'Рэй', 'expected_seller_id' => $seller->id, 'expected_price' => $expired ? 500 : 100, 'operation_token' => (string) Str::uuid(),
+    ])->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 500]);
     $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => $expired ? 'kennel' : 'listed']);
+    $this->assertDatabaseCount('puppy_placements', 0);
     $this->assertDatabaseCount('currency_transactions', 0);
-})->with(['changed price' => [false], 'deadline reached' => [true]]);
+})->with(['changed price' => [false], 'deadline reached with identical kennel price' => [true]]);
+
+test('buying a puppy requires the seller shown in the offer even after a previous kennel handoff', function () {
+    $seller = User::factory()->create();
+    $buyer = User::factory()->create(['coins' => 500]);
+    $puppy = tradePuppy($seller, 'listed', ['sale_price' => 500]);
+    $payload = ['name' => 'Рэй', 'expected_price' => 500, 'operation_token' => (string) Str::uuid()];
+    $url = route('puppies.purchase', $puppy);
+
+    $this->actingAs($buyer)->post($url, $payload)->assertSessionHasErrors('expected_seller_id');
+    $this->post($url, [...$payload, 'expected_seller_id' => $buyer->id])->assertSessionHasErrors('puppy');
+    $this->actingAs($seller)->post(route('puppies.surrender', $puppy))->assertSessionHasNoErrors();
+    $this->actingAs($buyer)->post($url, [...$payload, 'expected_seller_id' => $seller->id])->assertSessionHasErrors('puppy');
+
+    $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 500]);
+    $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => 'kennel', 'user_id' => null]);
+    $this->assertDatabaseCount('puppy_placements', 0);
+    $this->assertDatabaseCount('currency_transactions', 0);
+});
 
 test('the kennel hides puppies at the minimum lifespan and refuses stale purchases without charging', function (int $days) {
     $buyer = User::factory()->create(['coins' => 500]);
@@ -237,7 +291,7 @@ test('the kennel hides puppies at the minimum lifespan and refuses stale purchas
 
     $this->actingAs($buyer)->get(route('puppies.market', ['source' => 'kennel']))->assertInertia(fn (Assert $page) => $page
         ->has('puppies', 1)->where('puppies.0.id', $recent->id));
-    $this->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 500, 'operation_token' => (string) Str::uuid()])
+    $this->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 500, 'expected_seller_id' => null, 'operation_token' => (string) Str::uuid()])
         ->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 500]);
@@ -250,7 +304,7 @@ test('level one players can buy a kennel puppy for the configured price without 
     $buyer = User::factory()->create(['coins' => 500, 'experience' => '0', 'level' => 1]);
     $puppy = tradePuppy($buyer, 'kennel', ['user_id' => null, 'expires_at' => now()->subDay()]);
 
-    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 500, 'operation_token' => (string) Str::uuid()])->assertSessionHasNoErrors();
+    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 500, 'expected_seller_id' => null, 'operation_token' => (string) Str::uuid()])->assertSessionHasNoErrors();
 
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 0, 'experience' => '0']);
     $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => 'placed', 'user_id' => $buyer->id]);
@@ -265,7 +319,7 @@ test('insufficient funds or a full roster prevents both payment and puppy placem
         Pet::factory()->for($buyer)->create();
     }
 
-    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 137, 'operation_token' => (string) Str::uuid()])->assertSessionHasErrors('puppy');
+    $this->actingAs($buyer)->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 137, 'expected_seller_id' => $seller->id, 'operation_token' => (string) Str::uuid()])->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => 'listed', 'user_id' => $seller->id]);
     $this->assertDatabaseCount('currency_transactions', 0);
@@ -295,7 +349,7 @@ test('a blocked player cannot keep list surrender or purchase a puppy', function
         $puppy = tradePuppy(User::factory()->create(), 'listed', ['sale_price' => 137]);
     }
 
-    $this->actingAs($owner)->post(route($routeName, $puppy), ['name' => 'Рэй', 'operation_token' => (string) Str::uuid(), 'price' => 137, 'expected_price' => 137])->assertSessionHasErrors('puppy');
+    $this->actingAs($owner)->post(route($routeName, $puppy), ['name' => 'Рэй', 'operation_token' => (string) Str::uuid(), 'price' => 137, 'expected_price' => 137, 'expected_seller_id' => $puppy->user_id])->assertSessionHasErrors('puppy');
 
     $this->assertDatabaseCount('currency_transactions', 0);
     $this->assertDatabaseCount('puppy_placements', 0);
@@ -331,7 +385,7 @@ test('a failed seller payout rolls back buyer coins and the entire placement unt
     });
 
     try {
-        expect(fn () => app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Бим', 137, $token))->toThrow(RuntimeException::class, 'Cannot pay the puppy seller.');
+        expect(fn () => app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Бим', 137, $seller->id, $token))->toThrow(RuntimeException::class, 'Cannot pay the puppy seller.');
     } finally {
         CurrencyTransaction::flushEventListeners();
     }
@@ -341,7 +395,7 @@ test('a failed seller payout rolls back buyer coins and the entire placement unt
     $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => 'listed', 'pet_id' => null]);
     $this->assertDatabaseCount('currency_transactions', 0);
     $this->assertDatabaseCount('puppy_placements', 0);
-    app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Бим', 137, $token);
+    app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Бим', 137, $seller->id, $token);
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 363]);
 });
 
@@ -415,7 +469,7 @@ test('a payment without its placement receipt cannot be reused to issue a puppy'
     app(PlayerWallet::class)->change($side === 'buyer' ? $buyer : $seller, 'coins', $side === 'buyer' ? -137 : 137,
         'puppy-purchase:'.strtoupper($token), $side === 'buyer' ? 'puppy_purchase' : 'puppy_sale');
 
-    expect(fn () => app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $token))->toThrow(PetUnavailable::class);
+    expect(fn () => app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $seller->id, $token))->toThrow(PetUnavailable::class);
 
     $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => $buyerCoins]);
     $this->assertDatabaseHas('users', ['id' => $seller->id, 'coins' => $sellerCoins]);

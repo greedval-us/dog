@@ -7,12 +7,14 @@ const props = defineProps<{
     dog: EventDog;
     discipline: 'couple' | 'breeders';
     system: 'rkf' | 'fci';
+    limits: { min: number; max: number };
+    invalid: boolean;
     disabled: boolean;
 }>();
 const selectedIds = defineModel<number[]>({ default: () => [] });
 const { t, number } = useI18n();
 const couple = computed(() => props.discipline === 'couple');
-const maxCompanions = computed(() => (couple.value ? 1 : 4));
+const total = computed(() => selectedIds.value.length + 1);
 function admission(eligibility?: EventGroupEligibility): string {
     return (
         eligibility?.reason ??
@@ -30,7 +32,8 @@ function admission(eligibility?: EventGroupEligibility): string {
                 t(
                     couple
                         ? 'One male + one female of the same breed and owner'
-                        : '3–5 dogs of one breed from the same breeder or kennel',
+                        : '{min}–{max} dogs of one breed from the same breeder or kennel',
+                    limits,
                 )
             }}
         </legend>
@@ -79,7 +82,7 @@ function admission(eligibility?: EventGroupEligibility): string {
                 :value="member.id"
                 :disabled="
                     !selectedIds.includes(member.id) &&
-                    (!member.eligible || selectedIds.length >= maxCompanions)
+                    (!member.eligible || total >= limits.max)
                 "
             />
             <span
@@ -97,9 +100,19 @@ function admission(eligibility?: EventGroupEligibility): string {
             {{
                 t(
                     couple
-                        ? 'Selected dogs: {count} of 2'
-                        : 'Selected dogs: {count} of 3–5',
-                    { count: number(selectedIds.length + 1) },
+                        ? 'Selected dogs: {count} of {max}'
+                        : 'Selected dogs: {count} of {min}–{max}',
+                    { ...limits, count: number(total) },
+                )
+            }}
+        </p>
+        <p v-if="invalid" class="event-note" role="status">
+            {{
+                t(
+                    couple
+                        ? 'Remove ineligible members and select one admitted partner of the opposite sex.'
+                        : 'Remove ineligible members and select {min}–{max} admitted companions from the same breeder or kennel.',
+                    { min: limits.min - 1, max: limits.max - 1 },
                 )
             }}
         </p>

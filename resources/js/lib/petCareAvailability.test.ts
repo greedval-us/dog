@@ -99,6 +99,12 @@ describe('shared care group availability', () => {
             working: false,
             cooldowns: {},
             options: [option],
+            limits: {
+                minimumModifier: -50,
+                maximumModifier: 50,
+                maximumItemBonus: 30,
+                minimumTrainingNeed: 50,
+            },
         },
         group: 'feed' as const,
         now: Date.parse('2026-10-20T12:00:00Z'),

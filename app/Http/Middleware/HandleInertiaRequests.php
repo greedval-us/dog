@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Http\QuestGuide;
 use App\Models\User;
+use App\Modules\Pets\Calculators\SkillRules;
 use App\Modules\Players\Queries\GetUnreadSystemNotificationCount;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -48,6 +49,8 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'locale' => app()->getLocale(),
             'locales' => config('localization.supported'),
+            'eventTimezone' => config('game-events.timezone'),
+            'maxSkillLevel' => SkillRules::MAX_LEVEL,
             'onboarding' => Inertia::always(fn (): array => [
                 'hint' => $user instanceof User ? $this->guide->contextualHint($user, $request) : null,
                 'enabled' => $user instanceof User && ($user->onboarding_journal['enabled'] ?? false),

@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Actions;
 use App\Models\BreedingListing;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Enums\PetSex;
 use App\Modules\Pets\Exceptions\BreedingUnavailable;
@@ -20,7 +21,7 @@ final class PublishBreedingListing
 
     public function handle(User $user, int $petId, int $price): BreedingListing
     {
-        if ($price < 1 || $price > 1000000) {
+        if (! ListingPriceRules::allows($price)) {
             throw new BreedingUnavailable('breeding.errors.invalid');
         }
         $this->lifecycle->synchronizeOwner($user);

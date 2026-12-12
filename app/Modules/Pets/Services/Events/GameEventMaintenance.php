@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Cache;
 
 final class GameEventMaintenance
 {
-    private const RECENT_RUN = 'game-events:recent-run';
+    public const string RECENT_RUN_KEY = 'game-events:recent-run';
 
     private const REQUESTED_AT = 'game-events:recovery-requested-at';
 
@@ -22,7 +22,7 @@ final class GameEventMaintenance
 
     public static function needsRecovery(): bool
     {
-        return ! Cache::has(self::RECENT_RUN);
+        return ! Cache::has(self::RECENT_RUN_KEY);
     }
 
     public static function recoveryOverdue(): bool
@@ -82,7 +82,7 @@ final class GameEventMaintenance
 
     private function markSuccessful(int $seconds): void
     {
-        Cache::put(self::RECENT_RUN, true, $seconds);
+        Cache::put(self::RECENT_RUN_KEY, true, $seconds);
         Cache::forget(self::REQUESTED_AT);
         Cache::forget(self::LAST_FALLBACK);
     }

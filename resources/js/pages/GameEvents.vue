@@ -11,6 +11,7 @@ import Heading from '@/components/Heading.vue';
 import HelpHint from '@/components/HelpHint.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { useServerClock } from '@/composables/useServerClock';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
 import { index } from '@/routes/game-events';
@@ -30,6 +31,7 @@ const props = defineProps<{
     previousCursor?: string | null;
 }>();
 const { t, number } = useI18n();
+const { timezone } = useGameEventTime();
 const loading = ref(false);
 const frequency = ref(props.filters?.frequency ?? '');
 const kind = ref(props.filters?.kind ?? '');
@@ -256,7 +258,7 @@ function filter() {
                 {{
                     loading
                         ? t('Loading…')
-                        : t('All event times are shown in Moscow time.')
+                        : t('Event time zone: {timezone}', { timezone })
                 }}
             </p>
             <section

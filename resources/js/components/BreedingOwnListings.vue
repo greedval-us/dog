@@ -8,11 +8,13 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/composables/useI18n';
 import type { BreedingOwnListing, BreedingParent } from '@/types/breeding';
+import type { ListingPriceRange } from '@/types/pet-market';
 
 defineProps<{
     dogs: BreedingParent[];
     selectedDog: BreedingParent;
     listings: BreedingOwnListing[];
+    listingPrice: ListingPriceRange;
     disabled: boolean;
     publishing: boolean;
     priceError?: string;
@@ -39,8 +41,8 @@ const { t, number } = useI18n();
                     v-bind="field"
                     v-model="price"
                     type="number"
-                    min="1"
-                    max="1000000"
+                    :min="listingPrice.min"
+                    :max="listingPrice.max"
                     step="1"
                     required
                     :disabled="disabled"

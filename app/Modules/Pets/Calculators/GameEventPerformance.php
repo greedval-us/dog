@@ -2,6 +2,7 @@
 
 namespace App\Modules\Pets\Calculators;
 
+use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Pets\DTO\GameEventProtocol;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Enums\PetStat;
@@ -59,7 +60,7 @@ final class GameEventPerformance
         }
         if ($discipline === 'nosework') {
             $skill = $index === 1 ? 'search' : 'keen_nose';
-            $quality += max(0, min(5, $this->finite($skills[$skill] ?? 0))) * 2;
+            $quality += max(0, min(SkillRules::MAX_LEVEL, $this->finite($skills[$skill] ?? 0))) * 2;
         }
 
         return $quality;
@@ -100,10 +101,10 @@ final class GameEventPerformance
     public function modifiers(array $values): array
     {
         return [
-            'precision' => max(-0.2, min(0.2, $this->finite($values['precision'] ?? 0))),
-            'stamina' => max(-0.2, min(0.2, $this->finite($values['stamina'] ?? 0))),
-            'pace' => max(-0.2, min(0.2, $this->finite($values['pace'] ?? 0))),
-            'focus' => max(-0.2, min(0.2, $this->finite($values['focus'] ?? 0))),
+            'precision' => CompetitionAmmunitionRules::capModifier($this->finite($values['precision'] ?? 0)),
+            'stamina' => CompetitionAmmunitionRules::capModifier($this->finite($values['stamina'] ?? 0)),
+            'pace' => CompetitionAmmunitionRules::capModifier($this->finite($values['pace'] ?? 0)),
+            'focus' => CompetitionAmmunitionRules::capModifier($this->finite($values['focus'] ?? 0)),
         ];
     }
 

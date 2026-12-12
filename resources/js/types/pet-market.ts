@@ -1,5 +1,8 @@
 import type { EventTitle } from '@/types/game-event';
 
+export type ListingPriceRange = { min: number; max: number };
+export type ListingPriceWithDefault = ListingPriceRange & { default: number };
+
 export type KennelAgeOption = {
     months: number;
     label: string;
@@ -7,6 +10,7 @@ export type KennelAgeOption = {
 };
 export type PetOwnership = {
     listing: { id: number; price: number } | null;
+    listingPrice: ListingPriceRange;
     reason: string | null;
 };
 export type PetSale = {

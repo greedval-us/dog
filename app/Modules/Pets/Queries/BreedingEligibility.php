@@ -45,7 +45,7 @@ final class BreedingEligibility
         return null;
     }
 
-    public function related(Pet $first, Pet $second): bool
+    public function related(Pet $first, Pet $second, ?BreedingPedigree $pedigree = null): bool
     {
         if ($first->id === $second->id) {
             return true;
@@ -60,6 +60,8 @@ final class BreedingEligibility
 
         $frontier = array_fill_keys([...$firstParents, ...$secondParents], true);
         $visited = [];
+        $pedigree ??= new BreedingPedigree;
+        $depth = 2;
 
         while ($frontier !== []) {
             // Finding either root proves direct ancestry or a cycle involving that root.
@@ -68,7 +70,7 @@ final class BreedingEligibility
             }
 
             $visited += $frontier;
-            $parents = Pet::query()->whereKey(array_keys($frontier))->get(['id', 'father_id', 'mother_id']);
+            $parents = $pedigree->generation(array_keys($frontier), $depth++);
             $frontier = [];
 
             foreach ($parents as $parent) {

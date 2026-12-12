@@ -10,6 +10,7 @@ import type { PetCare } from '@/types/pet-care';
 async function renderActions(
     locale: string,
     state: 'active' | 'finished' | 'idle',
+    overrides: Partial<PetCare> = {},
 ) {
     const pet: PlayerPet = {
         id: 1,
@@ -55,6 +56,12 @@ async function renderActions(
     const care: PetCare = {
         token: 'next-action',
         modifierKeys: [],
+        limits: {
+            minimumModifier: -50,
+            maximumModifier: 50,
+            maximumItemBonus: 30,
+            minimumTrainingNeed: 50,
+        },
         buffs: [],
         debuffs: [],
         recentIncidents: [],
@@ -78,6 +85,7 @@ async function renderActions(
                       effects: {},
                       statGains: null,
                   },
+        ...overrides,
     };
     const panels = defineComponent({
         setup: () => () =>
@@ -104,6 +112,86 @@ async function renderActions(
 
     return renderToString(app);
 }
+
+const trainingOption: PetCare['options'][number] = {
+    id: 'training:1',
+    group: 'training',
+    label: 'Run',
+    duration: 30,
+    cooldown: 10,
+    energy: 7,
+    baseEnergy: 10,
+    grantedEffects: [],
+    statusRecovery: {},
+    optional: [],
+    requirements: ['sports'],
+    uses: { sports: 1 },
+    effects: {},
+    reason: null,
+    reasonCode: null,
+    gainsByQuality: {},
+};
+
+it.each([
+    ['en', 'health, satiety and hydration of at least 60%.'],
+    ['ru', 'здоровье, сытость и запас воды должны быть не ниже 60%.'],
+])(
+    'shows the minimum for all training needs and the refusal in %s',
+    async (locale, explanation) => {
+        const html = await renderActions(locale, 'idle', {
+            limits: {
+                minimumModifier: -50,
+                maximumModifier: 50,
+                maximumItemBonus: 30,
+                minimumTrainingNeed: 60,
+            },
+            options: [
+                {
+                    ...trainingOption,
+                    reasonCode: 'training_needs',
+                    reason: 'Training requires health, satiety and hydration of at least :minimum%.',
+                },
+            ],
+        });
+
+        expect(html.match(/≥ 60%/g)).toHaveLength(3);
+        expect(html).toContain(explanation);
+    },
+);
+
+it.each([
+    [0, 10],
+    [1, 7],
+])(
+    'shows the current training cost when a discount has %i seconds left',
+    async (remaining, cost) => {
+        const html = await renderActions('en', 'idle', {
+            modifierKeys: ['energy_cost_percent'],
+            buffs: [
+                {
+                    code: 'rested',
+                    name: { en: 'Rested' },
+                    description: {},
+                    kind: 'buff',
+                    modifiers: { energy_cost_percent: -30 },
+                    duration_seconds: 100,
+                    expires_at:
+                        Date.parse('2026-10-03T10:00:00Z') / 1000 + remaining,
+                    condition_state: null,
+                },
+            ],
+            options: [trainingOption],
+        });
+
+        expect(html).toContain(`aria-label="Energy: ${cost}"`);
+        expect(html).toMatch(
+            new RegExp(
+                `aria-label="Energy: ${cost}"[^>]*>.*?</svg>\\s*${cost}</span>`,
+                's',
+            ),
+        );
+    },
+);
 
 describe('shared activity timer', () => {
     it.each(['en', 'ru'])(

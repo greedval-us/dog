@@ -13,6 +13,9 @@ const props = defineProps<{
     discipline: EventDiscipline;
     equipment: EventEquipment[];
     selectedIds: number[];
+    missingSlots: string[];
+    removedEquipment: boolean;
+    modifierCap: number;
     hasDog: boolean;
     disabled: boolean;
     warmupEquipment: boolean;
@@ -20,7 +23,7 @@ const props = defineProps<{
     oneStageOdorTest: boolean;
 }>();
 const emit = defineEmits<{ toggle: [gear: EventEquipment] }>();
-const { t } = useI18n();
+const { t, number } = useI18n();
 const { modifierEffect } = useGameEventPresentation();
 
 const selectedModifiers = computed(() => {
@@ -32,7 +35,14 @@ const selectedModifiers = computed(() => {
             totals[key] = (totals[key] ?? 0) + value;
     }
     return Object.entries(totals).map(
-        ([key, value]) => [key, Math.max(-0.2, Math.min(0.2, value))] as const,
+        ([key, value]) =>
+            [
+                key,
+                Math.max(
+                    -props.modifierCap,
+                    Math.min(props.modifierCap, value),
+                ),
+            ] as const,
     );
 });
 </script>
@@ -48,7 +58,8 @@ const selectedModifiers = computed(() => {
                             'Choose one item per slot. The best fit depends on your dog and your plan.',
                         ),
                         t(
-                            'One use is spent when registration closes. Each combined modifier is capped at 20%.',
+                            'One use is spent when registration closes. Each combined modifier is capped at {limit}%.',
+                            { limit: number(modifierCap * 100) },
                         ),
                     ].join(' ')
                 "
@@ -58,6 +69,22 @@ const selectedModifiers = computed(() => {
             ><Link :href="shop()">{{ t('Visit the shop') }}</Link></Button
         >
     </div>
+    <p v-if="removedEquipment" class="event-note" role="status">
+        {{
+            t(
+                'Unavailable equipment was removed from your selection. Review and save your entry.',
+            )
+        }}
+    </p>
+    <p v-if="missingSlots.length" class="event-note" role="status">
+        {{
+            t('Choose the missing equipment before entering: {slots}.', {
+                slots: missingSlots
+                    .map((slot) => t(`events.kit.${slot}`))
+                    .join(', '),
+            })
+        }}
+    </p>
     <p class="event-note">
         {{
             t(

@@ -13,6 +13,7 @@ import { computed, shallowRef, useId } from 'vue';
 import FormField from '@/components/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { show } from '@/routes/game-events';
 import type {
     PetTitleCredential,
@@ -21,7 +22,7 @@ import type {
 } from '@/types/pet-title-progress';
 
 const props = defineProps<{ goal: PetTitleGoal }>();
-const { t, number, locale } = useI18n();
+const { t, number } = useI18n();
 const pathId = useId();
 const selectedKey = shallowRef<string | null>(null);
 const selectedPath = computed(
@@ -46,25 +47,7 @@ const statusLabel = computed(
             unavailable: 'Currently unavailable',
         })[props.goal.status],
 );
-const dateFormatter = computed(
-    () =>
-        new Intl.DateTimeFormat(locale.value, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'Europe/Moscow',
-        }),
-);
-const eventFormatter = computed(
-    () =>
-        new Intl.DateTimeFormat(locale.value, {
-            day: 'numeric',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: 'Europe/Moscow',
-        }),
-);
+const { awardDate, shortDate } = useGameEventTime();
 const credentialStatus = (status: PetTitleCredential['status']) =>
     ({
         counted: 'Counted for this path',
@@ -193,9 +176,7 @@ const eventLink = (event: PetTitleEvent) =>
                             <p class="pet-title-document-status">
                                 {{ t(credentialStatus(credential.status)) }} ·
                                 <time :datetime="credential.awardedAt">{{
-                                    dateFormatter.format(
-                                        new Date(credential.awardedAt),
-                                    )
+                                    awardDate(credential.awardedAt)
                                 }}</time>
                             </p>
                             <p v-if="credential.reason" class="pet-career-hint">
@@ -237,9 +218,7 @@ const eventLink = (event: PetTitleEvent) =>
                             <strong>{{ event.name }}</strong>
                             <p class="pet-career-hint">
                                 <time :datetime="event.startsAt">{{
-                                    eventFormatter.format(
-                                        new Date(event.startsAt),
-                                    )
+                                    shortDate(event.startsAt)
                                 }}</time>
                                 · {{ event.classLabel }}
                             </p>
@@ -249,9 +228,7 @@ const eventLink = (event: PetTitleEvent) =>
                             <p class="pet-career-hint">
                                 {{
                                     t('Registration closes: {date}', {
-                                        date: eventFormatter.format(
-                                            new Date(event.closesAt),
-                                        ),
+                                        date: shortDate(event.closesAt),
                                     })
                                 }}
                             </p>

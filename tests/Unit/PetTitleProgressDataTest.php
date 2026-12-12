@@ -3,6 +3,7 @@
 use App\Models\GameEventEntry;
 use App\Models\PetTitle;
 use App\Modules\Pets\DTO\PetTitleProgressData;
+use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Translation\FileLoader;
@@ -11,6 +12,7 @@ use Illuminate\Translation\Translator;
 beforeEach(function () {
     $this->originalProgressContainer = Container::getInstance();
     $container = new Container;
+    $container->instance('config', new Repository);
     $container->instance('translator', new Translator(new FileLoader(new Filesystem, dirname(__DIR__, 2).'/lang'), 'en'));
     Container::setInstance($container);
 });
@@ -71,7 +73,8 @@ test('title progress localizes goals and preserves the actual document status an
     'Russian' => ['ru', 'Чемпион России по красоте', 'Основная схема по сертификатам'],
 ]);
 
-test('interval progress is displayed in game months and requires a new certificate after its date', function () {
+test('interval progress is displayed in game months and requires a new certificate after its date', function (string $timezone, string $date) {
+    config(['game-events.timezone' => $timezone]);
     $goal = progressDataGoal();
     $goal['paths'][0]['requirements'] = [[
         'key' => 'interval', 'kind' => 'interval', 'current' => 86400, 'required' => 1036800, 'met' => false, 'ready_at' => 1792670400,
@@ -86,8 +89,11 @@ test('interval progress is displayed in game months and requires a new certifica
     expect($requirement['current'])->toEqual(1);
     expect($requirement['target'])->toEqual(12);
     expect($requirement['label'])->toContain('game months');
-    expect($requirement['note'])->toContain('new certificate')->toContain('22.10.2026 15:00')->toContain('Waiting alone');
-});
+    expect($requirement['note'])->toContain('new certificate')->toContain($date)->toContain('Waiting alone');
+})->with([
+    ['Europe/Moscow', '22.10.2026 15:00 MSK'],
+    ['UTC', '22.10.2026 12:00 UTC'],
+]);
 
 test('progress does not infer that individually fulfilled requirements are a compatible ready proof', function () {
     $goal = progressDataGoal();

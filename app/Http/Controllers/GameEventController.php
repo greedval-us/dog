@@ -82,7 +82,7 @@ class GameEventController extends Controller
             'dogs' => $registrationDogs,
             'selectedPetId' => fn () => $selection()['petId'],
             'selectedEntryOptionKey' => fn () => $selection()['optionKey'],
-            'equipment' => fn () => $events->registrationEquipment($user, $locale),
+            'equipment' => fn () => $events->registrationEquipment($user, $locale, $gameEvent),
             'serverNow' => fn () => now()->toIso8601String(),
         ]);
     }
@@ -158,6 +158,8 @@ class GameEventController extends Controller
         return str_starts_with($key, 'events.') ? __($key, [
             'pet_daily_limit' => (int) config('game-events.pet_daily_limit', 2),
             'pet_rest_hours' => (int) config('game-events.pet_rest_hours', 2),
+            'min' => (int) config('event_regulations.regulations.shows.progeny_minimum'),
+            'max' => (int) config('event_regulations.regulations.shows.progeny_maximum'),
         ]) : __('events.errors.unavailable');
     }
 }

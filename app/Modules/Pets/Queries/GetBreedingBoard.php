@@ -7,6 +7,7 @@ use App\Models\BreedingPartner;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Calculators\BreedingGeneticsCalculator;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\DTO\PetTitleData;
 use App\Modules\Pets\Enums\PetSex;
@@ -43,6 +44,8 @@ final class GetBreedingBoard
             'serverNow' => now()->toIso8601String(),
             'cooldownSeconds' => config('doglive.breeding_cooldown_seconds'),
             'pregnancySeconds' => config('doglive.breeding_birth_seconds'),
+            'puppyDecisionDays' => config('doglive.puppy_decision_days'),
+            'listingPrice' => ListingPriceRules::withDefault((int) config('doglive.breeding_listing_default_price')),
             'breedingMinimumMonths' => PetAgeRules::BREEDING_MINIMUM_MONTHS,
             'breedingMaximumMonths' => PetAgeRules::BREEDING_MAXIMUM_MONTHS,
             'access' => ['level' => $level, 'requiredLevel' => config('doglive.breeding_minimum_level', 5), 'allowed' => $level >= config('doglive.breeding_minimum_level', 5) && $user->status === PlayerStatus::Active],
@@ -64,10 +67,11 @@ final class GetBreedingBoard
      */
     private function preview(Pet $selected, Pet $other, string $locale, array $parentReasons, bool $ownPair): array
     {
+        $pedigree = new BreedingPedigree;
         $reason = $parentReasons[$selected->id] ?? $parentReasons[$other->id] ?? null;
         if ($selected->dog_id !== $other->dog_id || $selected->sex === $other->sex || ! $selected->is_purebred || ! $other->is_purebred) {
             $reason = 'breeding.errors.incompatible';
-        } elseif ($this->eligibility->related($selected, $other)) {
+        } elseif ($this->eligibility->related($selected, $other, $pedigree)) {
             $reason = 'breeding.errors.related';
         }
 
@@ -84,7 +88,7 @@ final class GetBreedingBoard
             ];
         }
 
-        $weights = $this->coatWeights->handle($father, $mother);
+        $weights = $this->coatWeights->handle($father, $mother, $pedigree);
         $total = array_sum($weights);
         $colors = [];
         foreach ($weights as $code => $weight) {

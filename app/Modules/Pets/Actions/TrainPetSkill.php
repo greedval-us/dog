@@ -78,7 +78,7 @@ final class TrainPetSkill
             $progress = PetSkill::query()->where('pet_id', $pet->id)->where('skill_id', $skill->id)->first();
             $currentLevel = $progress->level ?? 0;
             if ($currentLevel >= SkillRules::MAX_LEVEL) {
-                throw new PetUnavailable('Your dog has mastered all five levels of this skill.');
+                throw new PetUnavailable('Your dog has mastered all levels of this skill.');
             }
             if ($data->level !== $currentLevel + 1) {
                 throw new PetUnavailable('Learn skill levels in order. Refresh the page.');

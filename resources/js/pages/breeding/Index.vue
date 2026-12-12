@@ -31,16 +31,19 @@ import type {
     BreedingPlayerOffer,
     BreedingSelection,
 } from '@/types/breeding';
+import type { ListingPriceWithDefault } from '@/types/pet-market';
 
 const props = defineProps<{
     serverNow: string;
     cooldownSeconds: number;
     pregnancySeconds: number;
+    puppyDecisionDays: number;
     breedingMinimumMonths: number;
     breedingMaximumMonths: number;
     access: { level: number; requiredLevel: number; allowed: boolean };
     dogs: BreedingParent[];
     ownListings: BreedingOwnListing[];
+    listingPrice: ListingPriceWithDefault;
     listings: BreedingPlayerOffer[];
     partners: BreedingOffer[];
     selection: BreedingSelection;
@@ -77,7 +80,7 @@ const {
     () => pending.value,
 );
 const {
-    price: listingPrice,
+    price: offeredPrice,
     priceError,
     publishing,
     processing: listingProcessing,
@@ -110,8 +113,10 @@ const { now } = useDeadlineRefresh(
         ].flatMap((dog) => (dog.cooldownUntil ? [dog.cooldownUntil] : [])),
     [
         'access',
+        'puppyDecisionDays',
         'dogs',
         'ownListings',
+        'listingPrice',
         'listings',
         'listingPagination',
         'partners',
@@ -267,7 +272,8 @@ function listingPageLink(cursor: string): string {
             </BreedingPreview>
             <BreedingOwnListings
                 v-if="selectedDog"
-                v-model:price="listingPrice"
+                v-model:price="offeredPrice"
+                :listing-price="listingPrice"
                 :dogs="dogs"
                 :selected-dog="selectedDog"
                 :listings="ownListings"
@@ -282,6 +288,7 @@ function listingPageLink(cursor: string): string {
         <BreedingMatingDialog
             v-model:open="confirmOpen"
             :timing="breedingTiming"
+            :puppy-decision-days="puppyDecisionDays"
             :price="chargedPrice"
             :action-reason="actionReason"
             :processing="matingProcessing"

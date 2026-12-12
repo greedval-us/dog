@@ -12,6 +12,7 @@ use App\Modules\Pets\Actions\KeepPuppy;
 use App\Modules\Pets\Actions\ListPuppyForSale;
 use App\Modules\Pets\Actions\PurchasePuppy;
 use App\Modules\Pets\Actions\SurrenderPuppy;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetPlayerPuppies;
 use App\Modules\Pets\Queries\GetPuppyMarket;
@@ -37,6 +38,7 @@ class PuppyController extends Controller
         return Inertia::render('puppies/Index', [
             ...$puppies->handle($user, app()->getLocale(), $parentId),
             'parentId' => $parentId,
+            'listingPrice' => ListingPriceRules::withDefault((int) config('doglive.kennel_price')),
             'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
             'blocked' => $user->status !== PlayerStatus::Active,
         ]);
@@ -106,8 +108,12 @@ class PuppyController extends Controller
     public function purchase(PurchasePuppyRequest $request, Puppy $puppy, PurchasePuppy $purchase): RedirectResponse
     {
         try {
-            $placement = $purchase->handle($this->player($request), $puppy->id, $request->validated('name'),
-                (int) $request->validated('expected_price'), $request->validated('operation_token'));
+            $placement = $purchase->handle(
+                $this->player($request), $puppy->id, $request->validated('name'),
+                $request->integer('expected_price'),
+                $request->validated('expected_seller_id') === null ? null : $request->integer('expected_seller_id'),
+                $request->validated('operation_token'),
+            );
         } catch (PetUnavailable $exception) {
             throw ValidationException::withMessages(['puppy' => __($exception->getMessage())]);
         }

@@ -25,6 +25,10 @@ function eventFixture(): GameEventDetail {
         prizes: [70, 40, 25],
         entryCount: 0,
         calculationVersion: 2,
+        offspringLimits: { min: 3, max: 5 },
+        memberLimits: null,
+        requiredGearSlots: [],
+        modifierCap: 0.2,
         fieldSize: 8,
         hasOwnEntry: false,
         participationRules: {
@@ -183,6 +187,8 @@ function progenyRingFixture() {
 function showGroupFixture(discipline: 'couple' | 'breeders') {
     const { event, dog, entry } = progenyRingFixture();
     event.discipline = discipline;
+    event.memberLimits =
+        discipline === 'couple' ? { min: 2, max: 2 } : { min: 3, max: 5 };
     event.regulation = { ...event.regulation!, format: `${discipline}_ring` };
     dog.groupEligibility = {
         eligible: true,
@@ -246,6 +252,7 @@ async function renderEvent(
                         rememberedState: {},
                         props: {
                             locale,
+                            eventTimezone: 'Europe/Moscow',
                             errors: {},
                             auth: {
                                 user: {
@@ -749,6 +756,20 @@ it.each(['couple', 'breeders'] as const)(
     },
 );
 
+it('uses the server group size including the anchor in headings, counters and validation', async () => {
+    const { event, dog, entry } = showGroupFixture('breeders');
+    event.memberLimits = { min: 4, max: 6 };
+
+    const html = await renderEvent(event, entry, 'en', dog);
+
+    expect(html).toContain('4–6 dogs of one breed');
+    expect(html).toContain('Selected dogs: 3 of 4–6');
+    expect(html).toContain('select 3–5 admitted companions');
+    expect(html).toMatch(
+        /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/,
+    );
+});
+
 it('explains breeders provenance and different current owners in Russian', async () => {
     const { event, dog, entry } = showGroupFixture('breeders');
     const html = await renderEvent(event, entry, 'ru', dog);
@@ -986,6 +1007,31 @@ it('blocks a producer group when its parent loses individual admission before re
     );
 });
 
+it('uses the configured offspring range for ring headings, counters and checkboxes', async () => {
+    const { event, dog, entry } = progenyRingFixture();
+    event.offspringLimits = { min: 2, max: 3 };
+    dog.offspring[3].eligible = true;
+
+    const html = await renderEvent(event, entry, 'en', dog);
+
+    expect(html.match(/Parent \+ 2–3 direct offspring/g)).toHaveLength(2);
+    expect(html).toContain('Selected offspring: 3 of 2–3');
+    expect(html).toMatch(/<input(?=[^>]*value="5")(?=[^>]*disabled)[^>]*>/);
+    expect(html).not.toMatch(/<input(?=[^>]*value="2")(?=[^>]*disabled)[^>]*>/);
+});
+
+it('applies the configured offspring range in the documentary rules and entry form', async () => {
+    const { event, dog } = progenyRingFixture();
+    event.regulation = null;
+    event.offspringLimits = { min: 2, max: 4 };
+
+    const html = await renderEvent(event, null, 'ru', dog);
+
+    expect(html).toContain('Выбери 2–4 прямых потомков');
+    expect(html).toContain('Родитель участвует с 2–4 прямыми потомками.');
+    expect(html).toContain('Перед записью выбери 2–4 прямых потомков.');
+});
+
 it('explains why a saved group with three selected offspring is blocked when a member is no longer eligible', async () => {
     const { event, dog, entry } = progenyRingFixture();
     dog.offspring[1].eligible = false;
@@ -996,9 +1042,7 @@ it('explains why a saved group with three selected offspring is blocked when a m
     expect(html).toContain(
         'Remove ineligible members and select 3–5 admitted offspring.',
     );
-    expect(html).not.toContain(
-        'Select at least three direct offspring before entering.',
-    );
+    expect(html).not.toContain('Select 3–5 direct offspring before entering.');
     expect(html).toMatch(
         /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/,
     );
@@ -1294,7 +1338,7 @@ it.each(['en', 'ru'])(
         expect(html).toContain(
             locale === 'ru'
                 ? 'до 7 участий в день по МСК'
-                : 'up to 7 events per Moscow day',
+                : 'up to 7 events per day (MSK)',
         );
         expect(html).toContain(
             locale === 'ru'
@@ -1324,7 +1368,7 @@ it.each(['en', 'ru'])(
         expect(html).toContain(
             locale === 'ru'
                 ? 'до 7 участий в день по МСК'
-                : 'up to 7 events per Moscow day',
+                : 'up to 7 events per day (MSK)',
         );
         expect(html).toContain(
             locale === 'ru'
@@ -1705,6 +1749,7 @@ it('links division filters while retaining the own result outside the selected g
 it('does not count preparation-only equipment toward the required canicross kit', async () => {
     const event = eventFixture();
     event.discipline = 'canicross';
+    event.requiredGearSlots = ['body', 'line', 'handler'];
     const entry = entryFixture();
     entry.gearIds = [10, 11, 12];
     const equipment: EventEquipment[] = ['body', 'line', 'handler'].map(
@@ -1731,7 +1776,9 @@ it('does not count preparation-only equipment toward the required canicross kit'
     );
 
     expect(html).not.toContain('Invalid body');
-    expect(html).toContain('Select all three before entering.');
+    expect(html).toContain(
+        'Choose the missing equipment before entering: pulling harness, tugline, handler belt.',
+    );
     expect(html).toMatch(
         /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/,
     );
@@ -1770,6 +1817,7 @@ it('explains the mandatory canicross kit and disables entry when the kit is inco
     try {
         const event = eventFixture();
         event.discipline = 'canicross';
+        event.requiredGearSlots = ['body', 'line', 'handler'];
         event.stages = ['climb', 'turns', 'finish'].map((key) => ({
             key,
             label: key,
@@ -1779,7 +1827,7 @@ it('explains the mandatory canicross kit and disables entry when the kit is inco
         const html = await renderEvent(event, null);
 
         expect(html).toContain(
-            'Canicross requires a pulling harness, tugline and handler belt.',
+            'Choose the missing equipment before entering: pulling harness, tugline, handler belt.',
         );
         expect(html).toMatch(
             /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/,

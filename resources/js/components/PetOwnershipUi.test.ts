@@ -135,10 +135,16 @@ it.each([
 it('submits the listed price and exposes withdrawal for an existing listing', async () => {
     const html = await renderOwnershipComponent(PetSaleForm, {
         petId: 11,
-        ownership: { listing: { id: 7, price: 137 }, reason: null },
+        ownership: {
+            listing: { id: 7, price: 137 },
+            listingPrice: { min: 10, max: 950 },
+            reason: null,
+        },
     });
     expect(html).toContain('action="/pets/11/sale"');
     expect(html).toContain('name="price"');
+    expect(html).toContain('min="10"');
+    expect(html).toContain('max="950"');
     expect(html).toContain('value="137"');
     expect(html).toContain('action="/pets/11/sale?_method=DELETE"');
     expect(html).toContain('Withdraw listing');

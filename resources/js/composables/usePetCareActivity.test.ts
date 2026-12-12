@@ -11,6 +11,12 @@ function mountActivity() {
     const care: PetCare = {
         token: 'next-action',
         modifierKeys: [],
+        limits: {
+            minimumModifier: -50,
+            maximumModifier: 50,
+            maximumItemBonus: 30,
+            minimumTrainingNeed: 50,
+        },
         buffs: [],
         debuffs: [],
         recentIncidents: [],

@@ -10,7 +10,11 @@ use App\Modules\Pets\DTO\EventRegulationData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
-/** @phpstan-import-type Origin from GetPetBreedingOrigin */
+/**
+ * @phpstan-import-type Origin from GetPetBreedingOrigin
+ *
+ * @phpstan-type Eligibility array{eligible:bool,reason:?string,grade:?string,pending:bool,showEntryId:?int}
+ */
 final class GetShowGroup
 {
     public function __construct(private GetProgenyRing $progeny, private GetPetBreedingOrigin $origins, private ShowGroupRules $rules) {}
@@ -20,9 +24,9 @@ final class GetShowGroup
         return $this->progeny->source($event);
     }
 
-    public function freezeAt(GameEvent $event): CarbonImmutable
+    public function freezeAt(GameEvent $event, ?GameEvent $source = null): CarbonImmutable
     {
-        $source = $this->source($event);
+        $source ??= $this->source($event);
         if ($source === null) {
             return $event->closes_at;
         }
@@ -54,10 +58,38 @@ final class GetShowGroup
         return $this->progeny->frozenMembers($event);
     }
 
-    /** @return array{eligible:bool,reason:?string,grade:?string,pending:bool,showEntryId:?int} */
-    public function member(GameEvent $event, ?GameEventEntry $entry, bool $final = false, ?CarbonImmutable $at = null): array
+    /**
+     * @param  Collection<int,GameEventEntry>  $entries
+     * @return array<string, int>
+     */
+    public function reservedTokens(GameEvent $event, Collection $entries): array
     {
-        $data = $this->progeny->member($event, $entry, $final, $at);
+        $tokens = $entries->pluck('pet.activity_token')->filter(static fn (?string $token): bool => $token !== null)->unique()->values();
+
+        return $tokens->isEmpty() ? [] : $event->entries()->where('status', 'frozen')
+            ->whereIn('operation_token', $tokens)->pluck('operation_token')->flip()->all();
+    }
+
+    /**
+     * @param  Collection<int,GameEventEntry>  $entries
+     * @return array<int,Eligibility>
+     */
+    public function previewMembers(GameEvent $event, Collection $entries): array
+    {
+        $reserved = $this->reservedTokens($event, $entries);
+        $at = CarbonImmutable::now();
+        $members = [];
+        foreach ($entries as $petId => $entry) {
+            $members[$petId] = $this->member($event, $entry, at: $at, reservedHere: isset($reserved[$entry->pet?->activity_token]));
+        }
+
+        return $members;
+    }
+
+    /** @return Eligibility */
+    public function member(GameEvent $event, ?GameEventEntry $entry, bool $final = false, ?CarbonImmutable $at = null, ?bool $reservedHere = null): array
+    {
+        $data = $this->progeny->member($event, $entry, $final, $at, $reservedHere);
         if (! EventRegulationData::isProgenyRing($event) && $data['reason'] !== null) {
             $data['reason'] = str_replace('events.errors.progeny_', 'events.errors.group_', $data['reason']);
         }

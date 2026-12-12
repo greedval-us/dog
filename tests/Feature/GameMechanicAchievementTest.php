@@ -53,12 +53,12 @@ test('selling a puppy immediately unlocks the sellers achievement and a retry pr
     $puppy = Puppy::factory()->for($litter, 'litter')->for($seller)->create(['status' => 'listed', 'sale_price' => 137]);
     $token = (string) Str::uuid();
 
-    $placement = app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $token);
+    $placement = app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $seller->id, $token);
 
     $achievement = mechanicAchievement($seller, 'puppy-sold');
     expect($achievement->unlocked_at)->not->toBeNull();
     $this->assertDatabaseMissing('player_achievements', ['user_id' => $buyer->id, 'achievement_id' => $achievement->achievement_id]);
-    expect(app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $token)->id)->toBe($placement->id);
+    expect(app(PurchasePuppy::class)->handle($buyer, $puppy->id, 'Рэй', 137, $seller->id, $token)->id)->toBe($placement->id);
     expect($achievement->fresh()->unlocked_at)->toEqual($achievement->unlocked_at);
     expect($seller->fresh()->coins)->toBe(177);
     expect($seller->fresh()->experience)->toBe('0');

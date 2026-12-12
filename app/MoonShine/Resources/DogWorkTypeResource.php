@@ -4,6 +4,7 @@ namespace App\MoonShine\Resources;
 
 use App\Models\DogWorkType;
 use App\Modules\Pets\Calculators\GameplayTiming;
+use App\Modules\Pets\Calculators\SkillRules;
 use Illuminate\Database\Eloquent\Model;
 use MoonShine\Support\Attributes\Icon;
 use MoonShine\UI\Fields\ID;
@@ -31,7 +32,7 @@ final class DogWorkTypeResource extends AdminResource
     {
         return [
             ...$this->catalogueFields(),
-            Number::make(__('admin.fields.required_skill_level'), 'required_skill_level')->min(1)->max(5)->required(),
+            Number::make(__('admin.fields.required_skill_level'), 'required_skill_level')->min(1)->max(SkillRules::MAX_LEVEL)->required(),
             Number::make(__('admin.fields.coins_reward'), 'coins_reward')->min(0)->max(2147483647)->required(),
             Number::make(__('admin.fields.gems_reward'), 'gems_reward')->min(0)->max(2147483647)->required(),
             Number::make(__('admin.fields.daily_limit'), 'daily_limit')->min(1)->max(100000)->required(),
@@ -44,7 +45,7 @@ final class DogWorkTypeResource extends AdminResource
     {
         return [
             ...$this->catalogueRules(),
-            'required_skill_level' => ['required', 'integer', 'between:1,5'],
+            'required_skill_level' => ['required', 'integer', 'between:1,'.SkillRules::MAX_LEVEL],
             'coins_reward' => ['required', 'integer', 'between:0,2147483647'],
             'gems_reward' => ['required', 'integer', 'between:0,2147483647'],
             'daily_limit' => ['required', 'integer', 'between:1,100000'],

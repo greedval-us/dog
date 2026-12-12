@@ -119,6 +119,7 @@ const tabs = [
                     <StatusEffects
                         :effects="[...care.buffs, ...care.debuffs]"
                         :server-now="care.serverNow"
+                        :limits="care.limits"
                         compact
                     />
                 </div>

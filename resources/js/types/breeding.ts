@@ -59,6 +59,7 @@ export type BreedingOfferPagination = {
 export type Puppy = {
     id: number;
     name: string;
+    ageMonths: number;
     breed: string;
     breedCode: string;
     illustration: string | null;
@@ -70,10 +71,13 @@ export type Puppy = {
     status: 'pending' | 'listed' | 'kennel';
     price: number | null;
     expiresAt: string;
-    seller: { name: string; username: string } | null;
+    seller: { id: number; name: string; username: string } | null;
     exterior?: EventExterior;
-    parentTitles?: { father: EventTitle[]; mother: EventTitle[] };
+    fatherId: number;
+    motherId: number;
 };
+
+export type PuppyParentTitles = Record<number, EventTitle[]>;
 
 export type PuppyPagination = {
     nextCursor: string | null;

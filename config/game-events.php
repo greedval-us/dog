@@ -1,5 +1,7 @@
 <?php
 
+$epoch = '2026-01-01';
+
 return [
     'timezone' => 'Europe/Moscow',
     'field_size' => 8,
@@ -11,9 +13,9 @@ return [
     'progeny_ring' => ['delay_minutes' => 10, 'energy_cost' => 5, 'disciplines' => ['progeny', 'couple', 'breeders']],
     'career' => ['experience_cap' => 1000000, 'eliminated_experience' => 2, 'win_experience' => 10, 'finish_experience' => 5],
     'special_calendar' => [
-        'epoch' => '2026-01-01', 'first_year' => 2026, 'months_per_year' => 12,
+        'epoch' => $epoch, 'first_year' => 2026, 'months_per_year' => 12,
         'days_ahead' => 7, 'breed_time' => '10:00', 'breed_interval_minutes' => 1,
-        'reserved_times' => ['20:30'],
+        'reserved_times' => [],
         'events' => [
             ['specialShow' => 'eurasia', 'showLeg' => 'president', 'time' => '09:00'],
             ['specialShow' => 'eurasia', 'showLeg' => 'cis', 'time' => '12:00'],
@@ -23,6 +25,11 @@ return [
         ],
     ],
     'regulation_calendar' => [
+        'epoch' => $epoch,
+        'days_ahead' => 7,
+        'weekly_time' => '20:00',
+        'monthly_time' => '20:30',
+        'judge_rotation_days' => 7,
         'odor_test_lead_hours' => 3,
         'specialty_delay_hours' => 3,
         'maximum_course_seconds' => 360,
@@ -66,10 +73,10 @@ return [
         'monthly' => ['fee' => 300, 'prizes' => [2000, 1200, 600]],
     ],
     'disciplines' => [
-        'agility' => ['daily_time' => '12:00', 'stages' => ['approach', 'technical', 'finish'], 'energy_cost' => 20],
-        'nosework' => ['daily_time' => '18:00', 'stages' => ['containers', 'interior', 'exterior'], 'energy_cost' => 15],
-        'canicross' => ['daily_time' => '21:00', 'stages' => ['climb', 'turns', 'finish'], 'energy_cost' => 30],
-        'conformation' => ['daily_time' => '18:00', 'stages' => ['inspection', 'stance', 'movement'], 'energy_cost' => 10],
-        'progeny' => ['daily_time' => '21:00', 'stages' => ['type', 'uniformity', 'achievements'], 'energy_cost' => 0],
+        'agility' => ['daily_time' => '12:00', 'energy_cost' => 20],
+        'nosework' => ['daily_time' => '18:00', 'energy_cost' => 15],
+        'canicross' => ['daily_time' => '21:00', 'energy_cost' => 30],
+        'conformation' => ['daily_time' => '18:00', 'energy_cost' => 10],
+        'progeny' => ['daily_time' => '21:00', 'energy_cost' => 0],
     ],
 ];

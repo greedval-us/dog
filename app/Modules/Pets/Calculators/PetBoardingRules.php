@@ -32,14 +32,32 @@ final class PetBoardingRules
         };
     }
 
+    /** @return array{cheap:array{bond:float,mood:float,statMultiplier:int},premium:array{bond:float,mood:float,statPerHour:float}} */
+    public function hourlyDecay(): array
+    {
+        $states = $this->balance['state_decay_per_hour'];
+
+        return [
+            'cheap' => [
+                'bond' => (float) $states['cheap']['bond'], 'mood' => (float) $states['cheap']['mood'],
+                'statMultiplier' => max(0, $this->balance['cheap_stat_decay_multiplier']),
+            ],
+            'premium' => [
+                'bond' => (float) $states['premium']['bond'], 'mood' => (float) $states['premium']['mood'],
+                'statPerHour' => max(0.0, $this->balance['premium_stat_decay_per_hour']),
+            ],
+        ];
+    }
+
     /** @return BoardingPeriod */
     public function period(PetBoardingPlan $plan, int $startsAt, int $endsAt): array
     {
+        $decay = $this->hourlyDecay();
         $rates = [];
         foreach ($this->normalStatDecay as $stat => $rate) {
             $rates[$stat] = $plan === PetBoardingPlan::Premium
-                ? max(0, $this->balance['premium_stat_decay_per_hour'])
-                : max(0, $rate) * max(0, $this->balance['cheap_stat_decay_multiplier']);
+                ? $decay['premium']['statPerHour']
+                : max(0, $rate) * $decay['cheap']['statMultiplier'];
         }
 
         return [

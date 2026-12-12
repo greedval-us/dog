@@ -51,7 +51,7 @@ final class GetPetSkills
                 $pet->retired_at !== null => 'Retired dogs cannot learn skills.',
                 ! $pet->isActive() => 'This dog is no longer active.',
                 ! $skill->is_active || ! $valid => 'This skill is unavailable.',
-                $level >= SkillRules::MAX_LEVEL => 'Your dog has mastered all five levels of this skill.',
+                $level >= SkillRules::MAX_LEVEL => 'Your dog has mastered all levels of this skill.',
                 $pet->isBusy() => 'Finish your dog’s current activity before a skill lesson.',
                 $progress?->cooldown_until?->greaterThan($at) === true => 'Wait for the cooldown between lessons for the same skill.',
                 $next !== null && ! $this->rules->meets($attributes, $next['requirementPercentages']) => 'Raise your dog’s attributes to the lesson requirements.',

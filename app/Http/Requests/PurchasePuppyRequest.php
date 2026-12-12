@@ -19,6 +19,7 @@ class PurchasePuppyRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:64'],
             'expected_price' => ['required', 'integer', 'min:1'],
+            'expected_seller_id' => ['present', 'nullable', 'integer', 'min:1'],
             'operation_token' => ['required', 'uuid'],
         ];
     }

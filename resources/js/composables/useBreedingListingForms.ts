@@ -6,9 +6,14 @@ import type {
     BreedingParent,
     BreedingSelection,
 } from '@/types/breeding';
+import type { ListingPriceWithDefault } from '@/types/pet-market';
 
 export function useBreedingListingForms(
-    props: { selection: BreedingSelection; ownListings: BreedingOwnListing[] },
+    props: {
+        selection: BreedingSelection;
+        ownListings: BreedingOwnListing[];
+        listingPrice: ListingPriceWithDefault;
+    },
     selectedDog: () => BreedingParent | undefined,
     blocked: () => boolean,
 ) {
@@ -17,12 +22,14 @@ export function useBreedingListingForms(
             (offer) => offer.petId === props.selection.petId,
         ),
     );
+    const initialPrice = () =>
+        selectedListing.value?.price ?? props.listingPrice.default;
     const listingForm = useForm<{
         pet_id: number | null;
         price: number | string;
     }>({
         pet_id: props.selection.petId,
-        price: selectedListing.value?.price ?? 100,
+        price: initialPrice(),
     });
     const removeForm = useForm({});
     const price = toRef(listingForm, 'price');
@@ -47,7 +54,7 @@ export function useBreedingListingForms(
     watch(
         () => props.selection.petId,
         () => {
-            listingForm.price = selectedListing.value?.price ?? 100;
+            listingForm.price = initialPrice();
             listingForm.clearErrors();
         },
     );

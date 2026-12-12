@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Modules\Pets\Actions\PublishPetSale;
 use App\Modules\Pets\Actions\PurchasePetSale;
 use App\Modules\Pets\Actions\RetirePet;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\DTO\PetTitleData;
 use App\Modules\Pets\Queries\GetPetEventProfile;
 use App\MoonShine\Enums\StaffRole;
@@ -75,6 +76,16 @@ test('agility height category uses the individual height at each official bounda
     'intermediate lower' => [43.0, 'I'], 'intermediate upper' => [47.9, 'I'], 'large' => [48.0, 'L'],
 ]);
 
+test('the event profile and the agility division share configured height boundaries', function () {
+    config(['event_regulations.regulations.agility.height_boundaries.S' => 38]);
+    $pet = Pet::factory()->create(['event_profile' => ['height_cm' => 37]]);
+
+    $profile = app(GetPetEventProfile::class)->forPet($pet);
+
+    expect($profile['height_category'])->toBe('S')
+        ->and(app(RegulatedEventRules::class)->division('agility', [], $profile, []))->toBe('agility_1:S');
+});
+
 test('an unknown purebred catalogue entry is not automatically recognized or registered', function () {
     $pet = Pet::factory()->create(['is_purebred' => true]);
 
@@ -125,6 +136,30 @@ test('a full three generation pedigree qualifies while purity and a partial tree
 
     expect(app(GetPetEventProfile::class)->forPet($partial)['pedigree_complete'])->toBeFalse();
     expect(app(GetPetEventProfile::class)->forPet($complete)['pedigree_complete'])->toBeTrue();
+});
+
+test('a field shares three ancestor queries while each dog retains its own pedigree verdict', function () {
+    $breed = Dog::factory()->create();
+    $first = eventProfilePedigree($breed, 3);
+    $second = eventProfilePedigree($breed, 3);
+    $partial = Pet::factory()->for($breed)->create([
+        'father_id' => $first->father_id, 'mother_id' => $second->mother_id, 'is_purebred' => false,
+    ]);
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        $profiles = app(GetPetEventProfile::class)->forPets([$first, $partial, $second]);
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($profiles[$first->id]['pedigree_complete'])->toBeTrue()
+        ->and($profiles[$second->id]['pedigree_complete'])->toBeTrue()
+        ->and($profiles[$partial->id]['pedigree_complete'])->toBeFalse()
+        ->and(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pets"') && str_contains($sql, '"father_id"')))->toHaveCount(3);
 });
 
 test('cycles cannot manufacture a complete pedigree but an administrator can verify external papers', function () {

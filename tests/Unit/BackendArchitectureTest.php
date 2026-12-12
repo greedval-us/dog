@@ -4,8 +4,11 @@ use App\Modules\Inventory\Services\InventoryConsumption;
 use App\Modules\Pets\Services\DogWorkCompletion;
 use App\Modules\Pets\Services\Events\GameEventRoster;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
+use App\Modules\Pets\Services\Events\GameEventScheduleWriter;
 use App\Modules\Pets\Services\GameEventAdmission;
+use App\Modules\Pets\Services\GameEventEquipment;
 use App\Modules\Pets\Services\GameEventFreezing;
+use App\Modules\Pets\Services\GameEventParticipants;
 use App\Modules\Pets\Services\GameEventSettlement;
 use App\Modules\Pets\Services\PetActivityManager;
 use App\Modules\Pets\Services\PetCareCompletion;
@@ -64,7 +67,10 @@ arch('HTTP, console and jobs do not bypass Pets scenario transaction owners')
         PetHistoryRecorder::class,
         PetEventReservation::class,
         GameEventAdmission::class,
+        GameEventParticipants::class,
+        GameEventEquipment::class,
         GameEventSchedule::class,
+        GameEventScheduleWriter::class,
         GameEventRoster::class,
         GameEventFreezing::class,
         GameEventSettlement::class,

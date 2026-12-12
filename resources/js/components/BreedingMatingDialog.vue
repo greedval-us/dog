@@ -12,9 +12,11 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { useI18n } from '@/composables/useI18n';
+import { useBreedingMessages } from '@/composables/useBreedingMessages';
 
 defineProps<{
     timing: string;
+    puppyDecisionDays: number;
     price: number;
     actionReason: string | null;
     processing: boolean;
@@ -23,6 +25,7 @@ defineProps<{
 const open = defineModel<boolean>('open', { required: true });
 const emit = defineEmits<{ confirm: [] }>();
 const { t, number } = useI18n();
+const { puppyDecision } = useBreedingMessages();
 </script>
 
 <template>
@@ -32,13 +35,7 @@ const { t, number } = useI18n();
                 <DialogTitle>{{ t('Confirm breeding') }}</DialogTitle>
                 <DialogDescription>{{ timing }}</DialogDescription>
             </DialogHeader>
-            <p>
-                {{
-                    t(
-                        'Each puppy needs a decision within 7 days after birth: keep it, sell it or send it to the kennel. Unclaimed puppies go to the kennel automatically.',
-                    )
-                }}
-            </p>
+            <p>{{ puppyDecision(puppyDecisionDays).description }}</p>
             <p>
                 {{
                     t('Breeding fee: {amount} coins', {

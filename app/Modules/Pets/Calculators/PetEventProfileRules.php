@@ -67,13 +67,6 @@ final readonly class PetEventProfileRules
         ];
     }
 
-    public function heightCategory(float $height): string
-    {
-        return match (true) {
-            $height < 35 => 'S', $height < 43 => 'M', $height < 48 => 'I', default => 'L',
-        };
-    }
-
     public function clubSystem(mixed $registry, bool $recognized): string
     {
         return in_array($registry, ['nkp', 'breed', 'rspu', 'none'], true) ? $registry : ($recognized ? 'breed' : 'none');

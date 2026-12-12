@@ -1,10 +1,13 @@
-import { createRenderer, defineComponent, ref } from 'vue';
+import { createRenderer, defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
 import { usePetCareer } from './usePetCareer';
 import type { PetCareer } from '@/types/pet-career';
 
 const get = vi.hoisted(() => vi.fn());
-vi.mock('@inertiajs/vue3', () => ({ router: { get } }));
+const page = reactive<{
+    props: { careerResults?: Pick<PetCareer, 'petId' | 'results'> };
+}>({ props: {} });
+vi.mock('@inertiajs/vue3', () => ({ router: { get }, usePage: () => page }));
 let cleanup: (() => void) | undefined;
 
 function mountCareer(career?: PetCareer) {
@@ -55,6 +58,7 @@ function careerFixture(petId = 7): PetCareer {
 }
 beforeEach(() => {
     get.mockReset();
+    page.props = {};
 });
 afterEach(() => {
     cleanup?.();
@@ -104,8 +108,23 @@ it('loads a cursor page without replacing unrelated props or duplicating a pendi
     expect(get).toHaveBeenCalledExactlyOnceWith(
         '/dashboard?pet=7&career_cursor=older%2Bpage',
         {},
-        expect.objectContaining({ only: ['career'], replace: true }),
+        expect.objectContaining({ only: ['careerResults'], replace: true }),
     );
+    const results = { ...careerFixture().results, previousCursor: 'newer' };
+    page.props.careerResults = { petId: 7, results };
+    get.mock.calls[0][2].onSuccess(page);
+    expect(state.data.value?.results.previousCursor).toBe('newer');
+    expect(state.data.value?.summary.competitionStarts).toBe(0);
+});
+
+it('preserves the selected results page across tab changes only for its own dog', () => {
+    const results = { ...careerFixture().results, previousCursor: 'newer' };
+    page.props.careerResults = { petId: 7, results };
+    const { state } = mountCareer(careerFixture());
+    expect(state.data.value?.results.previousCursor).toBe('newer');
+    page.props.careerResults = { petId: 8, results };
+    expect(state.data.value?.results.previousCursor).toBeNull();
+    expect(get).not.toHaveBeenCalled();
 });
 
 it('keeps a failed request in the tab and allows a retry', () => {
@@ -133,7 +152,7 @@ it('retries the requested history page after a failure', () => {
         2,
         '/dashboard?pet=7&career_cursor=older',
         {},
-        expect.objectContaining({ only: ['career'] }),
+        expect.objectContaining({ only: ['careerResults'] }),
     );
 });
 

@@ -2,12 +2,15 @@
 
 namespace App\Modules\Pets\Calculators;
 
+/** @phpstan-import-type WinnerExchange from SpecialExhibitionEvidence */
 final class SpecialExhibitionChampionships
 {
     private const array BREED_TITLE_RULES = ['CH_BREED' => ['KCHP', 4], 'JCH_BREED' => ['JKCHP', 3], 'VCH_BREED' => ['VKCHP', 3]];
 
+    private const array NATIONAL_CERTIFICATES = ['CH_RUS' => 'CAC', 'JCH_RUS' => 'JCAC', 'VCH_RUS' => 'VCAC'];
+
     /** @param array<string,mixed> $balance */
-    public function __construct(private EventChampionshipRules $legacy, private array $balance) {}
+    public function __construct(private EventChampionshipRules $legacy, private array $balance, private ChampionshipProgress $criteria = new ChampionshipProgress) {}
 
     /**
      * @param  array<string,mixed>  $profile
@@ -16,18 +19,28 @@ final class SpecialExhibitionChampionships
      */
     public function calculate(array $profile, array $credentials, int $at): array
     {
-        $history = $this->history($credentials, $at);
+        return $this->awards($profile, new SpecialExhibitionEvidence($this->balance, $credentials, $at, $profile), $at);
+    }
+
+    /**
+     * @param  array<string,mixed>  $profile
+     * @return list<array<string,mixed>>
+     */
+    private function awards(array $profile, SpecialExhibitionEvidence $evidence, int $at): array
+    {
+        $history = $evidence->history;
         $awards = [];
-        ['history' => $standardHistory, 'profile' => $standardProfile] = $this->standardContext($history, $profile);
-        foreach ($this->legacy->calculate('conformation', $standardProfile, $this->legacyReceipts($standardHistory), $at) as $award) {
-            if (in_array($award['code'], ['GRAND_CH_RUS', 'JGRAND_CH_RUS', 'VGRAND_CH_RUS'], true)) {
+        $standardProfile = $evidence->standardProfile;
+        $standardHistory = $evidence->standardHistory;
+        foreach ($this->legacy->calculate('conformation', $standardProfile, $standardHistory, $at) as $award) {
+            if (isset($evidence->grandTitles[$award['code']])) {
                 continue;
             }
             $proof = $standardHistory;
             foreach (array_reverse(array_keys($proof)) as $index) {
                 $reduced = $proof;
                 unset($reduced[$index]);
-                if (in_array($award['code'], array_column($this->legacy->calculate('conformation', $standardProfile, $this->legacyReceipts(array_values($reduced)), $at), 'code'), true)) {
+                if (in_array($award['code'], array_column($this->legacy->calculate('conformation', $standardProfile, array_values($reduced), $at), 'code'), true)) {
                     $proof = $reduced;
                 }
             }
@@ -36,36 +49,22 @@ final class SpecialExhibitionChampionships
         if (! ($profile['registered'] ?? false) || ! ($profile['recognized_rkf'] ?? false)) {
             return $awards;
         }
-        $validity = ($this->balance['regulations']['certificate_validity_months'] ?? 60) * PetAgeRules::SECONDS_PER_MONTH;
-        $national = array_values(array_filter($history, fn (array $receipt): bool => ($receipt['country'] ?? '') === 'RU'
-            && $receipt['awarded_at'] >= $at - $validity));
         if (($profile['pedigree_complete'] ?? false) || ($profile['pedigree_exempt'] ?? false)) {
-            $this->nationalExchanges($awards, $national, $history, $profile);
-            $this->clubExchanges($awards, $national, $history, $profile);
-            $secondComponent = ($profile['has_nkp'] ?? true) ? 'CLUB' : 'BREED';
-            foreach (['GRAND_CH_RUS' => ['CH_RUS', 'CH_'.$secondComponent], 'JGRAND_CH_RUS' => ['JCH_RUS', 'JCH_'.$secondComponent], 'VGRAND_CH_RUS' => ['VCH_RUS', 'VCH_'.$secondComponent]] as $code => $required) {
-                $proof = [];
-                foreach ($required as $requiredCode) {
-                    $receipts = array_values(array_filter($history, fn (array $receipt): bool => $receipt['code'] === $requiredCode && ($receipt['kind'] ?? '') === 'championship'));
-                    if ($receipts !== []) {
-                        $proof[] = $receipts[0];
-                    }
-                }
-                if (count($proof) === count($required)) {
-                    $this->grant($awards, $history, $profile, $code, $proof, 'national_and_breed_championships', '');
-                }
+            $this->nationalExchanges($awards, $evidence, $profile);
+            foreach ($evidence->grandTitles as $code => $required) {
+                $this->grant($awards, $history, $profile, $code, $evidence->championshipProof($required), 'national_and_breed_championships', '');
             }
         }
         $policies = $this->balance['special_exhibitions'] ?? [];
         foreach ($policies['absolute_winners'] ?? [] as $code => $policy) {
-            $first = $this->available($national, $history, $code);
-            foreach ($first as $receipt) {
-                if (($receipt['code'] ?? '') !== $policy['codes'][0] || ! $this->special($receipt, $policy['series'])
+            $winners = $evidence->legWinners($code, $policy);
+            foreach ($winners as $receipt) {
+                if (($receipt['code'] ?? '') !== $policy['codes'][0]
                     || ($receipt['details']['showLeg'] ?? '') !== $policy['legs'][0]) {
                     continue;
                 }
-                foreach ($first as $other) {
-                    if (($other['code'] ?? '') === $policy['codes'][1] && $this->special($other, $policy['series'])
+                foreach ($winners as $other) {
+                    if (($other['code'] ?? '') === $policy['codes'][1]
                         && ($other['details']['showLeg'] ?? '') === $policy['legs'][1]
                         && $receipt['entry_id'] !== $other['entry_id']
                         && $receipt['details']['showYear'] === $other['details']['showYear']
@@ -78,22 +77,15 @@ final class SpecialExhibitionChampionships
             }
         }
         foreach ($policies['grand_championships'] ?? [] as $code => $policy) {
-            $receipts = array_values(array_filter($this->available($national, $history, $code), fn (array $receipt): bool => $receipt['code'] === $policy['certificate']
-                && ($this->special($receipt, 'eurasia') || $this->special($receipt, 'russia'))));
-            $proof = $this->distinctProof($receipts, $policy['count']);
+            $receipts = $evidence->grandCertificates($code, $policy['certificate']);
+            $proof = $evidence->distinctProof($receipts, $policy['count']);
             if ($proof !== []) {
                 $this->grant($awards, $history, $profile, $code, $proof, 'named_show_rkf_certificates', $this->issueScope($proof));
             }
         }
         foreach ($policies['absolute_championships'] ?? [] as $code => $required) {
-            $proof = [];
-            foreach ($required as $requiredCode) {
-                $receipts = array_values(array_filter($this->available($national, $history, $code), fn (array $receipt): bool => $receipt['code'] === $requiredCode && ($receipt['kind'] ?? '') === 'championship'));
-                if ($receipts !== []) {
-                    $proof[] = $receipts[0];
-                }
-            }
-            if (count($proof) === count($required)) {
+            $proof = $evidence->championshipProof($required, $code);
+            if ($proof !== []) {
                 $this->grant($awards, $history, $profile, $code, $proof, 'absolute_show_winners', $this->issueScope($proof));
             }
         }
@@ -108,110 +100,63 @@ final class SpecialExhibitionChampionships
      */
     public function progress(array $profile, array $credentials, int $at): array
     {
-        $history = $this->history($credentials, $at);
-        ['history' => $standardHistory, 'profile' => $standardProfile] = $this->standardContext($history, $profile);
-        $awards = $this->calculate($profile, $credentials, $at);
+        $evidence = new SpecialExhibitionEvidence($this->balance, $credentials, $at, $profile);
+        $history = $evidence->history;
+        $validAfter = $evidence->validAfter;
+        $awards = $this->awards($profile, $evidence, $at);
         $goals = [];
-        foreach ($this->legacy->progress('conformation', $standardProfile, $this->legacyReceipts($standardHistory), $at) as $goal) {
-            if (in_array($goal['code'], ['GRAND_CH_RUS', 'JGRAND_CH_RUS', 'VGRAND_CH_RUS'], true)
+        foreach ($this->legacy->progress('conformation', $evidence->standardProfile, $evidence->standardHistory, $at) as $goal) {
+            if (isset($evidence->grandTitles[$goal['code']])
                 || (! ($profile['has_nkp'] ?? true) && in_array($goal['code'], ['CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'], true))) {
                 continue;
             }
-            $goals[$goal['code']] = $this->legacy->progressGoal($goal['code'], $goal['paths'], $profile, $awards);
+            $goals[$goal['code']] = $this->criteria->goal($goal['code'], $goal['paths'], $profile, $awards);
         }
-        $validity = ($this->balance['regulations']['certificate_validity_months'] ?? 60) * PetAgeRules::SECONDS_PER_MONTH;
-        $validAfter = $at - $validity;
-        $national = array_values(array_filter($history, fn (array $receipt): bool => ($receipt['country'] ?? '') === 'RU' && $receipt['awarded_at'] >= $validAfter));
-        $gates = $this->legacy->progressProfileRequirements([...$profile, 'pedigree_complete' => ($profile['pedigree_complete'] ?? false) || ($profile['pedigree_exempt'] ?? false)], 'rkf');
-        foreach (['CH_RUS' => 'CAC', 'JCH_RUS' => 'JCAC', 'VCH_RUS' => 'VCAC'] as $code => $certificate) {
-            $receipts = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $certificate && $this->doubled($receipt, $certificate)));
-            $target = [...$this->legacy->progressTarget($receipts, [$certificate], $this->doubledCertificateCount()), 'specialShow' => $this->doubledShows($certificate)];
+        $gates = $this->criteria->profileRequirements([...$profile, 'pedigree_complete' => ($profile['pedigree_complete'] ?? false) || ($profile['pedigree_exempt'] ?? false)], 'rkf');
+        $doubleCount = $evidence->doubledCertificateCount();
+        foreach (self::NATIONAL_CERTIFICATES as $code => $certificate) {
+            $receipts = $evidence->certificates($certificate, doubled: true);
+            $target = [...$this->criteria->target($receipts, [$certificate], $doubleCount), 'specialShow' => $evidence->doubledShows($certificate)];
             $paths = $goals[$code]['paths'] ?? [];
-            $paths[] = $this->legacy->progressPath('two_doubled_certificates', $receipts,
-                [...$gates, ...$this->legacy->progressReceiptRequirements($receipts, [$certificate], $this->doubledCertificateCount(), $this->doubledCertificateCount())], [$target],
-                $this->legacy->progressExcluded($history, $receipts, [$certificate], $validAfter));
-            $goals[$code] = $this->legacy->progressGoal($code, $paths, $profile, $awards);
+            $paths[] = $this->criteria->path('two_doubled_certificates', $receipts,
+                [...$gates, ...$this->criteria->receiptRequirements($receipts, [$certificate], $doubleCount, $doubleCount)], [$target],
+                $this->criteria->excluded($history, $receipts, [$certificate], $validAfter));
+            $goals[$code] = $this->criteria->goal($code, $paths, $profile, $awards);
         }
-        $winners = array_values(array_filter($national, fn (array $receipt): bool => ($receipt['code'] === 'EAW' && $this->special($receipt, 'eurasia'))
-            || ($receipt['code'] === 'RW' && $this->special($receipt, 'russia'))));
-        $winner = $winners[0] ?? null;
-        foreach ($winners as $candidate) {
-            if (array_filter($national, fn (array $receipt): bool => $receipt['code'] === 'CAC' && $receipt['entry_id'] !== $candidate['entry_id'] && $this->differentJudge($candidate, $receipt)) !== []) {
-                $winner = $candidate;
-                break;
-            }
+        if ($evidence->nationalWinner['shows'] !== []) {
+            $paths = $goals['CH_RUS']['paths'];
+            $paths[] = $this->winnerPath($evidence->nationalWinner, $gates);
+            $goals['CH_RUS'] = $this->criteria->goal('CH_RUS', $paths, $profile, $awards);
         }
-        $cac = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === 'CAC'
-            && ($winner === null || ($receipt['entry_id'] !== $winner['entry_id'] && $this->differentJudge($winner, $receipt)))));
-        $paths = $goals['CH_RUS']['paths'];
-        $targets = [];
-        if ($winner === null) {
-            $targets[] = ['codes' => ['EAW', 'RW'], 'specialShow' => ['eurasia', 'russia']];
-        }
-        if ($cac === []) {
-            $targets[] = ['codes' => ['CAC'], 'excludeJudges' => $winner === null ? [] : [$winner['judgeId']]];
-        }
-        $paths[] = $this->legacy->progressPath('named_winner_and_other_cac', [...($winner === null ? [] : [$winner]), ...$cac],
-            [...$gates, $this->legacy->progressRequirement('certificates', 'count', (int) ($winner !== null), 1, ['EAW', 'RW']),
-                $this->legacy->progressRequirement('certificates', 'count', (int) ($cac !== []), 1, ['CAC'])], $targets);
-        $goals['CH_RUS'] = $this->legacy->progressGoal('CH_RUS', $paths, $profile, $awards);
 
         $hasClub = (bool) ($profile['has_nkp'] ?? true);
-        $series = $hasClub ? 'national_club' : 'national_breed';
-        $clubCertificate = $hasClub ? 'KCHK' : 'KCHP';
-        $clubTitle = $hasClub ? 'CH_CLUB' : 'CH_BREED';
-        $clubWinner = $hasClub ? 'CLUB_WINNER' : 'BREED_WINNER';
+        $clubTitle = $evidence->clubWinner['title'];
+        $clubCertificate = $evidence->clubWinner['certificate'];
         foreach ($hasClub ? [$clubTitle => [$clubCertificate, 0]] : self::BREED_TITLE_RULES as $code => [$certificate, $count]) {
             $paths = $goals[$code]['paths'] ?? [];
             if (! $hasClub) {
-                $receipts = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $certificate));
-                $paths[] = $this->legacy->progressPath('breed_certificates', $receipts,
-                    [...$gates, ...$this->legacy->progressReceiptRequirements($receipts, [$certificate], $count, $count),
+                $receipts = $evidence->certificates($certificate);
+                $paths[] = $this->criteria->path('breed_certificates', $receipts,
+                    [...$gates, ...$this->criteria->receiptRequirements($receipts, [$certificate], $count, $count),
                         $this->workingRequirement($profile, $code === $clubTitle)],
-                    [$this->legacy->progressTarget($receipts, [$certificate], $count)],
-                    $this->legacy->progressExcluded($history, $receipts, [$certificate], $validAfter));
+                    [$this->criteria->target($receipts, [$certificate], $count)],
+                    $this->criteria->excluded($history, $receipts, [$certificate], $validAfter));
             }
             if ($code === $clubTitle) {
-                $winners = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $clubWinner && $this->special($receipt, $series)));
-                $winner = $winners[0] ?? null;
-                foreach ($winners as $candidate) {
-                    if (array_filter($national, fn (array $receipt): bool => $receipt['code'] === $clubCertificate && $receipt['entry_id'] !== $candidate['entry_id'] && $this->differentJudge($candidate, $receipt)) !== []) {
-                        $winner = $candidate;
-                        break;
-                    }
-                }
-                $other = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $clubCertificate
-                    && ($winner === null || ($winner['entry_id'] !== $receipt['entry_id'] && $this->differentJudge($winner, $receipt)))));
-                $targets = [];
-                if ($winner === null) {
-                    $targets[] = ['codes' => [$clubWinner], 'specialShow' => [$series]];
-                }
-                if ($other === []) {
-                    $targets[] = ['codes' => [$clubCertificate], 'excludeJudges' => $winner === null ? [] : [$winner['judgeId']]];
-                }
-                $paths[] = $this->legacy->progressPath('annual_winner_and_other_club_certificate', [...($winner === null ? [] : [$winner]), ...$other],
-                    [...$gates, $this->workingRequirement($profile, true),
-                        $this->legacy->progressRequirement('titles', 'document', (int) ($winner !== null), 1, [$clubWinner]),
-                        $this->legacy->progressRequirement('certificates', 'count', (int) ($other !== []), 1, [$clubCertificate])],
-                    $targets);
+                $paths[] = $this->winnerPath($evidence->clubWinner, [...$gates, $this->workingRequirement($profile, true)]);
             }
-            $goals[$code] = $this->legacy->progressGoal($code, $paths, $profile, $awards);
+            $goals[$code] = $this->criteria->goal($code, $paths, $profile, $awards);
         }
-        $component = $hasClub ? 'CLUB' : 'BREED';
-        foreach (['GRAND_CH_RUS' => ['CH_RUS', 'CH_'.$component], 'JGRAND_CH_RUS' => ['JCH_RUS', 'JCH_'.$component], 'VGRAND_CH_RUS' => ['VCH_RUS', 'VCH_'.$component]] as $code => $required) {
-            $receipts = array_values(array_filter($history, fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship' && in_array($receipt['code'], $required, true)));
-            $requirements = [...$gates];
-            foreach ($required as $certificate) {
-                $requirements[] = $this->legacy->progressRequirement('titles', 'document', (int) in_array($certificate, array_column($receipts, 'code'), true), 1, [$certificate]);
-            }
-            $missing = array_values(array_diff($required, array_column($receipts, 'code')));
-            $goals[$code] = $this->legacy->progressGoal($code, [$this->legacy->progressPath('national_and_breed_championships', $receipts, $requirements, $missing === [] ? [] : [['codes' => $missing]])], $profile, $awards);
+        foreach ($evidence->grandTitles as $code => $required) {
+            $receipts = $evidence->championships($required);
+            $path = $this->championshipPath('national_and_breed_championships', $receipts, $required, $gates);
+            $goals[$code] = $this->criteria->goal($code, [$path], $profile, $awards);
         }
 
-        $specialGates = $this->legacy->progressProfileRequirements($profile, 'rkf', false);
+        $specialGates = $this->criteria->profileRequirements($profile, 'rkf', false);
         $policies = $this->balance['special_exhibitions'] ?? [];
         foreach ($policies['absolute_winners'] ?? [] as $code => $policy) {
-            $available = array_values(array_filter($this->available($national, $history, $code), fn (array $receipt): bool => in_array($receipt['code'], $policy['codes'], true) && $this->special($receipt, $policy['series'])));
+            $available = $evidence->legWinners($code, $policy);
             $latest = $available === [] ? null : $available[array_key_last($available)];
             $edition = $profile['showEdition'] ?? $latest['details']['showEdition'] ?? null;
             $year = $profile['showYear'] ?? $latest['details']['showYear'] ?? null;
@@ -221,7 +166,7 @@ final class SpecialExhibitionChampionships
             $targets = [];
             foreach ($policy['legs'] as $index => $leg) {
                 $legReceipts = array_values(array_filter($receipts, fn (array $receipt): bool => $receipt['code'] === $policy['codes'][$index] && ($receipt['details']['showLeg'] ?? '') === $leg));
-                $requirements[] = [...$this->legacy->progressRequirement('certificates', 'count', (int) ($legReceipts !== []), 1, [$policy['codes'][$index]]), 'showLeg' => $leg];
+                $requirements[] = [...$this->criteria->requirement('certificates', 'count', (int) ($legReceipts !== []), 1, [$policy['codes'][$index]]), 'showLeg' => $leg];
                 if ($legReceipts === []) {
                     $target = ['codes' => [$policy['codes'][$index]], 'specialShow' => [$policy['series']], 'showLeg' => [$leg]];
                     if ($edition !== null && $receipts !== []) {
@@ -235,70 +180,42 @@ final class SpecialExhibitionChampionships
             }
             $scope = $edition === null ? '' : 'edition:'.$edition;
             $achieved = $scope !== '' && array_filter($history, fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship' && $receipt['code'] === $code && ($receipt['scope_key'] ?? '') === $scope) !== [];
-            $goals[$code] = $this->legacy->progressGoal($code, [$this->legacy->progressPath('paired_show_winners', $receipts, $requirements, $targets,
-                $this->progressExcluded($history, $receipts, $policy['codes'], $validAfter, $code))], $profile, $awards, $scope, true, $achieved);
+            $goals[$code] = $this->criteria->goal($code, [$this->criteria->path('paired_show_winners', $receipts, $requirements, $targets,
+                $this->criteria->excluded($history, $receipts, $policy['codes'], $validAfter, $evidence->usedIds($code)))], $profile, $awards, $scope, true, $achieved);
         }
         foreach ($policies['grand_championships'] ?? [] as $code => $policy) {
-            $available = $this->available($national, $history, $code);
-            $receipts = array_values(array_filter($available, fn (array $receipt): bool => $receipt['code'] === $policy['certificate']
-                && ($this->special($receipt, 'eurasia') || $this->special($receipt, 'russia'))));
-            $goals[$code] = $this->legacy->progressGoal($code, [$this->legacy->progressPath('named_show_rkf_certificates', $receipts,
-                [...$specialGates, ...$this->legacy->progressReceiptRequirements($receipts, [$policy['certificate']], $policy['count'], $policy['count'])],
-                [[...$this->legacy->progressTarget($receipts, [$policy['certificate']], $policy['count']), 'specialShow' => ['eurasia', 'russia']]],
-                $this->progressExcluded($history, $receipts, [$policy['certificate']], $validAfter, $code))], $profile, $awards, repeatable: true);
+            $receipts = $evidence->grandCertificates($code, $policy['certificate']);
+            $goals[$code] = $this->criteria->goal($code, [$this->criteria->path('named_show_rkf_certificates', $receipts,
+                [...$specialGates, ...$this->criteria->receiptRequirements($receipts, [$policy['certificate']], $policy['count'], $policy['count'])],
+                [[...$this->criteria->target($receipts, [$policy['certificate']], $policy['count']), 'specialShow' => SpecialExhibitionEvidence::GRAND_SHOWS]],
+                $this->criteria->excluded($history, $receipts, [$policy['certificate']], $validAfter, $evidence->usedIds($code)))], $profile, $awards, repeatable: true);
         }
         foreach ($policies['absolute_championships'] ?? [] as $code => $required) {
-            $receipts = array_values(array_filter($this->available($national, $history, $code), fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship' && in_array($receipt['code'], $required, true)));
-            $requirements = [...$specialGates];
-            foreach ($required as $certificate) {
-                $requirements[] = $this->legacy->progressRequirement('titles', 'document', (int) in_array($certificate, array_column($receipts, 'code'), true), 1, [$certificate]);
-            }
-            $missing = array_values(array_diff($required, array_column($receipts, 'code')));
-            $goals[$code] = $this->legacy->progressGoal($code, [$this->legacy->progressPath('absolute_show_winners', $receipts, $requirements, $missing === [] ? [] : [['codes' => $missing]],
-                $this->progressExcluded($history, $receipts, $required, $validAfter, $code))], $profile, $awards, repeatable: true);
+            $receipts = $evidence->championships($required, $code);
+            $excluded = $this->criteria->excluded($history, $receipts, $required, $validAfter, $evidence->usedIds($code));
+            $path = $this->championshipPath('absolute_show_winners', $receipts, $required, $specialGates, $excluded);
+            $goals[$code] = $this->criteria->goal($code, [$path], $profile, $awards, repeatable: true);
         }
 
         return array_values($goals);
     }
 
-    /** @param list<array<string,mixed>> $credentials
-     * @return list<array<string,mixed>>
+    /**
+     * @param  list<array<string,mixed>>  $receipts
+     * @param  list<string>  $required
+     * @param  list<array<string,mixed>>  $requirements
+     * @param  list<array<string,mixed>>  $excluded
+     * @return array<string,mixed>
      */
-    private function history(array $credentials, int $at): array
+    private function championshipPath(string $path, array $receipts, array $required, array $requirements, array $excluded = []): array
     {
-        $history = array_values(array_filter($credentials, fn (array $receipt): bool => ($receipt['discipline'] ?? '') === 'conformation'
-            && ($receipt['awarded_at'] ?? PHP_INT_MAX) <= $at && ($receipt['title_id'] ?? 0) > 0));
-        usort($history, fn (array $first, array $second): int => [$first['awarded_at'], $first['title_id']] <=> [$second['awarded_at'], $second['title_id']]);
-
-        return $history;
-    }
-
-    /** @param list<array<string,mixed>> $history
-     * @param  array<string,mixed>  $profile
-     * @return array{history:list<array<string,mixed>>,profile:array<string,mixed>}
-     */
-    private function standardContext(array $history, array $profile): array
-    {
-        if (! ($profile['has_nkp'] ?? true)) {
-            $clubCodes = ['KCHK', 'JKCHK', 'VKCHK', 'CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'];
-            $history = array_values(array_filter($history, fn (array $receipt): bool => ! in_array($receipt['code'], $clubCodes, true)));
-            $profile['championships'] = array_values(array_diff($profile['championships'] ?? [], $clubCodes));
+        $codes = array_column($receipts, 'code');
+        foreach ($required as $certificate) {
+            $requirements[] = $this->criteria->requirement('titles', 'document', (int) in_array($certificate, $codes, true), 1, [$certificate]);
         }
+        $missing = array_values(array_diff($required, $codes));
 
-        return ['history' => $history, 'profile' => $profile];
-    }
-
-    /** @return list<string> */
-    private function doubledShows(string $certificate): array
-    {
-        $shows = [];
-        foreach ($this->balance['special_exhibitions']['shows'] ?? [] as $series => $policy) {
-            if (in_array($certificate, $policy['double_certificates'], true)) {
-                $shows[] = $series;
-            }
-        }
-
-        return $shows;
+        return $this->criteria->path($path, $receipts, $requirements, $missing === [] ? [] : [['codes' => $missing]], $excluded);
     }
 
     /** @param array<string,mixed> $profile
@@ -306,167 +223,60 @@ final class SpecialExhibitionChampionships
      */
     private function workingRequirement(array $profile, bool $adult): array
     {
-        return $this->legacy->progressRequirement('working_certificate', 'document', (int) (! $adult || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false)), 1);
+        return $this->criteria->requirement('working_certificate', 'document', (int) (! $adult || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false)), 1);
     }
 
-    /** @param list<array<string,mixed>> $history
-     * @param  list<array<string,mixed>>  $accepted
-     * @param  list<string>  $codes
-     * @return list<array<string,mixed>>
+    /**
+     * @param  WinnerExchange  $exchange
+     * @param  list<array<string,mixed>>  $gates
+     * @return array<string,mixed>
      */
-    private function progressExcluded(array $history, array $accepted, array $codes, int $validAfter, string $purpose): array
+    private function winnerPath(array $exchange, array $gates): array
     {
-        $unused = array_column($this->available($history, $history, $purpose), 'title_id');
-        $used = array_values(array_diff(array_column($history, 'title_id'), $unused));
+        ['winner' => $winner, 'others' => $others, 'certificate' => $certificate, 'shows' => $shows] = $exchange;
+        $codes = array_keys($shows);
+        $targets = [];
+        if ($winner === null) {
+            $targets[] = ['codes' => $codes, 'specialShow' => array_values(array_unique($shows))];
+        }
+        if ($others === []) {
+            $targets[] = ['codes' => [$certificate], 'excludeJudges' => $winner === null ? [] : [$winner['judgeId']]];
+        }
+        $club = $exchange['title'] !== 'CH_RUS';
 
-        return $this->legacy->progressExcluded($history, $accepted, $codes, $validAfter, $used);
+        return $this->criteria->path($exchange['path'], [...($winner === null ? [] : [$winner]), ...$others],
+            [...$gates,
+                $this->criteria->requirement($club ? 'titles' : 'certificates', $club ? 'document' : 'count', (int) ($winner !== null), 1, $codes),
+                $this->criteria->requirement('certificates', 'count', (int) ($others !== []), 1, [$certificate])],
+            $targets);
     }
 
-    /** @param list<array<string,mixed>> $awards
-     * @param  list<array<string,mixed>>  $national
-     * @param  list<array<string,mixed>>  $history
+    /**
+     * @param  list<array<string,mixed>>  $awards
      * @param  array<string,mixed>  $profile
      */
-    private function nationalExchanges(array &$awards, array $national, array $history, array $profile): void
+    private function nationalExchanges(array &$awards, SpecialExhibitionEvidence $evidence, array $profile): void
     {
-        foreach (['CH_RUS' => 'CAC', 'JCH_RUS' => 'JCAC', 'VCH_RUS' => 'VCAC'] as $code => $certificate) {
-            $receipts = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $certificate && $this->doubled($receipt, $certificate)));
-            $proof = $this->distinctProof($receipts, $this->doubledCertificateCount());
-            if ($proof !== []) {
-                $this->grant($awards, $history, $profile, $code, $proof, 'two_doubled_certificates', '');
+        $history = $evidence->history;
+        foreach (self::NATIONAL_CERTIFICATES as $code => $certificate) {
+            $receipts = $evidence->certificates($certificate, doubled: true);
+            $proof = $evidence->distinctProof($receipts, $evidence->doubledCertificateCount());
+            $this->grant($awards, $history, $profile, $code, $proof, 'two_doubled_certificates', '');
+        }
+        $working = ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false);
+        foreach ([$evidence->nationalWinner, $evidence->clubWinner] as $exchange) {
+            if ($exchange['winner'] !== null && $exchange['others'] !== [] && ($exchange['title'] === 'CH_RUS' || $working)) {
+                $this->grant($awards, $history, $profile, $exchange['title'], [$exchange['winner'], $exchange['others'][0]], $exchange['path'], '');
             }
         }
-        $winners = array_filter($national, fn (array $receipt): bool => ($receipt['code'] === 'EAW' && $this->special($receipt, 'eurasia'))
-            || ($receipt['code'] === 'RW' && $this->special($receipt, 'russia')));
-        foreach ($winners as $winner) {
-            foreach ($national as $receipt) {
-                if ($receipt['code'] === 'CAC' && $this->differentJudge($winner, $receipt) && $winner['entry_id'] !== $receipt['entry_id']) {
-                    $this->grant($awards, $history, $profile, 'CH_RUS', [$winner, $receipt], 'named_winner_and_other_cac', '');
-
-                    return;
-                }
-            }
-        }
-    }
-
-    /** @param list<array<string,mixed>> $awards
-     * @param  list<array<string,mixed>>  $national
-     * @param  list<array<string,mixed>>  $history
-     * @param  array<string,mixed>  $profile
-     */
-    private function clubExchanges(array &$awards, array $national, array $history, array $profile): void
-    {
-        $hasClub = (bool) ($profile['has_nkp'] ?? true);
-        $series = $hasClub ? 'national_club' : 'national_breed';
-        $certificate = $hasClub ? 'KCHK' : 'KCHP';
-        $title = $hasClub ? 'CH_CLUB' : 'CH_BREED';
-        $winner = $hasClub ? 'CLUB_WINNER' : 'BREED_WINNER';
-        if (! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false)) {
-            foreach ($national as $receipt) {
-                if ($receipt['code'] !== $winner || ! $this->special($receipt, $series)) {
-                    continue;
-                }
-                foreach ($national as $other) {
-                    if ($other['code'] === $certificate && $this->differentJudge($receipt, $other) && $receipt['entry_id'] !== $other['entry_id']) {
-                        $this->grant($awards, $history, $profile, $title, [$receipt, $other], 'annual_winner_and_other_club_certificate', '');
-                        break;
-                    }
-                }
-            }
-        }
-        if (! $hasClub) {
+        if (! ($profile['has_nkp'] ?? true)) {
             foreach (self::BREED_TITLE_RULES as $code => [$candidate, $count]) {
-                $receipts = array_values(array_filter($national, fn (array $receipt): bool => $receipt['code'] === $candidate));
-                $proof = $this->distinctProof($receipts, $count);
-                if ($proof !== [] && ($code !== 'CH_BREED' || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false))) {
+                $proof = $evidence->distinctProof($evidence->certificates($candidate), $count);
+                if ($code !== 'CH_BREED' || $working) {
                     $this->grant($awards, $history, $profile, $code, $proof, 'breed_certificates', '');
                 }
             }
         }
-    }
-
-    /** @param array<string,mixed> $receipt */
-    private function special(array $receipt, string $series): bool
-    {
-        $policy = $this->balance['special_exhibitions']['shows'][$series] ?? null;
-        $details = $receipt['details'] ?? [];
-
-        return is_array($policy) && ($receipt['regulation_version'] ?? 1) >= 2 && ($receipt['country'] ?? '') === 'RU'
-            && ($receipt['rank'] ?? '') === $policy['rank'] && ($details['specialShow'] ?? '') === $series
-            && in_array($details['showLeg'] ?? '', $policy['legs'], true) && is_int($details['showYear'] ?? null)
-            && is_string($details['showEdition'] ?? null)
-            && preg_match('/^'.preg_quote((string) $details['showYear'], '/').'-(0[1-9]|1[0-2])$/D', $details['showEdition']) === 1;
-    }
-
-    /** @param array<string,mixed> $receipt */
-    private function doubled(array $receipt, string $certificate): bool
-    {
-        foreach ($this->balance['special_exhibitions']['shows'] ?? [] as $series => $policy) {
-            if (in_array($certificate, $policy['double_certificates'], true) && $this->special($receipt, $series)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function doubledCertificateCount(): int
-    {
-        return $this->balance['special_exhibitions']['national_exchanges']['double_count'] ?? 2;
-    }
-
-    /** @param list<array<string,mixed>> $receipts
-     * @return list<array<string,mixed>>
-     */
-    private function distinctProof(array $receipts, int $count): array
-    {
-        $proof = [];
-        $judges = [];
-        $entries = [];
-        foreach ($receipts as $receipt) {
-            $judge = $receipt['judgeId'] ?? '';
-            if (! is_string($judge) || $judge === '' || isset($judges[$judge]) || isset($entries[$receipt['entry_id']])) {
-                continue;
-            }
-            $proof[] = $receipt;
-            $judges[$judge] = true;
-            $entries[$receipt['entry_id']] = true;
-            if (count($proof) === $count) {
-                return $proof;
-            }
-        }
-
-        return [];
-    }
-
-    /** @param array<string,mixed> $first
-     * @param  array<string,mixed>  $second
-     */
-    private function differentJudge(array $first, array $second): bool
-    {
-        return is_string($first['judgeId'] ?? null) && $first['judgeId'] !== ''
-            && is_string($second['judgeId'] ?? null) && $second['judgeId'] !== '' && $first['judgeId'] !== $second['judgeId'];
-    }
-
-    /** @param list<array<string,mixed>> $receipts
-     * @param  list<array<string,mixed>>  $history
-     * @return list<array<string,mixed>>
-     */
-    private function available(array $receipts, array $history, string $purpose): array
-    {
-        $used = [];
-        foreach ($history as $receipt) {
-            if (in_array('show:'.$purpose, $receipt['details']['used_for'] ?? [], true)) {
-                $used[$receipt['title_id']] = true;
-            }
-            if (($receipt['kind'] ?? '') === 'championship' && in_array($receipt['details']['proof_purpose'] ?? $receipt['code'], [$purpose, 'show:'.$purpose], true)) {
-                foreach ($receipt['details']['credential_title_ids'] ?? [] as $id) {
-                    $used[$id] = true;
-                }
-            }
-        }
-
-        return array_values(array_filter($receipts, fn (array $receipt): bool => ! isset($used[$receipt['title_id']])));
     }
 
     /** @param list<array<string,mixed>> $proof */
@@ -500,25 +310,5 @@ final class SpecialExhibitionChampionships
             'details' => [...$details, 'credential_title_ids' => array_values(array_unique(array_column($proof, 'title_id'))),
                 'credential_entry_ids' => array_values(array_unique(array_column($proof, 'entry_id'))), 'exchange_path' => $path, 'proof_purpose' => 'show:'.$code,
                 'source_url' => $this->balance['special_exhibitions']['sources']['titles'] ?? null]];
-    }
-
-    /** @param list<array<string,mixed>> $history
-     * @return list<array<string,mixed>>
-     */
-    private function legacyReceipts(array $history): array
-    {
-        $receipts = [];
-        $nationalCodes = ['CAC', 'JCAC', 'VCAC', 'R_CAC', 'R_JCAC', 'R_VCAC', 'CH_RKF_CERT', 'JCH_RKF_CERT', 'VCH_RKF_CERT', 'KCHK', 'JKCHK', 'VKCHK'];
-        foreach ($history as $receipt) {
-            if (in_array($receipt['code'], $nationalCodes, true) && ($receipt['country'] ?? '') !== 'RU') {
-                continue;
-            }
-            if (in_array($receipt['code'], ['R_CAC', 'R_JCAC', 'R_VCAC'], true) && $this->doubled($receipt, substr($receipt['code'], 2))) {
-                $receipt['code'] = substr($receipt['code'], 2);
-            }
-            $receipts[] = $receipt;
-        }
-
-        return $receipts;
     }
 }

@@ -21,6 +21,8 @@ declare module '@inertiajs/core' {
             name: string;
             locale: 'ru' | 'en';
             locales: Record<'ru' | 'en', string>;
+            eventTimezone: string;
+            maxSkillLevel: number;
             auth: Auth;
             sidebarOpen: boolean;
             systemNotificationUnreadCount: number;

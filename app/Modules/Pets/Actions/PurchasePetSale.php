@@ -10,25 +10,36 @@ use App\Models\PetSaleListing;
 use App\Models\PetSalePurchase;
 use App\Models\User;
 use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\PetOwnershipEligibility;
 use App\Modules\Pets\Services\PetLifecycle;
+use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\InsufficientFunds;
 use App\Modules\Players\Services\PlayerNotifications;
+use App\Modules\Players\Services\PlayerProgress;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class PurchasePetSale
 {
-    public function __construct(private PetLifecycle $lifecycle, private PetOwnershipEligibility $eligibility, private PlayerWallet $wallet, private PetDecayCalculator $decay, private PlayerNotifications $notifications, private QuestJournal $journal) {}
+    public function __construct(
+        private PetLifecycle $lifecycle,
+        private PetOwnershipEligibility $eligibility,
+        private PlayerWallet $wallet,
+        private PetDecayCalculator $decay,
+        private PlayerNotifications $notifications,
+        private QuestJournal $journal,
+        private PlayerProgress $progress,
+    ) {}
 
     public function handle(User $user, int $listingId, int $expectedPrice, string $token): PetSalePurchase
     {
         $token = strtolower($token);
-        if (! Str::isUuid($token) || $listingId < 1 || $expectedPrice < 1 || $expectedPrice > PublishPetSale::MAXIMUM_PRICE) {
+        if (! Str::isUuid($token) || $listingId < 1 || ! ListingPriceRules::allows($expectedPrice)) {
             throw new PetUnavailable('ownership.errors.purchase');
         }
         $candidate = PetSaleListing::query()->findOrFail($listingId);
@@ -95,6 +106,7 @@ final class PurchasePetSale
                 'details' => ['sellerId' => $seller->id, 'buyerId' => $buyer->id, 'coins' => $listing->price],
                 'occurred_at' => now(),
             ]);
+            $this->progress->refreshAchievements($buyer, [AchievementMetric::FirstDog, AchievementMetric::ActiveDogs], notifyOnUnlock: true);
             $this->notifications->petSold($seller, $pet->id, $pet->name, $listing->price);
             $this->journal->record($buyer, 'dog.acquired');
 
