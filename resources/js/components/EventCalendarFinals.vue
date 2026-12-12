@@ -8,7 +8,7 @@ import type { GameEventFinal } from '@/types/game-event';
 
 defineProps<{ finals: GameEventFinal[] }>();
 const { t, number } = useI18n();
-const { date } = useGameEventPresentation();
+const { date, timezone } = useGameEventPresentation();
 </script>
 
 <template>
@@ -22,7 +22,10 @@ const { date } = useGameEventPresentation();
                         <ChevronRight :size="15" aria-hidden="true" />
                     </Link>
                     <time :datetime="final.startsAt">{{
-                        t('{date} MSK', { date: date(final.startsAt) })
+                        t('{date} {timezone}', {
+                            date: date(final.startsAt),
+                            timezone,
+                        })
                     }}</time>
                     <span v-if="final.hasOwnEntry" class="calendar-final-own">{{
                         t('Your entry')

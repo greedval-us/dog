@@ -1,3 +1,4 @@
+import { renderToString } from '@vue/server-renderer';
 import {
     createRenderer,
     defineComponent,
@@ -8,6 +9,7 @@ import {
 } from 'vue';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import PetHistory from './PetHistory.vue';
+import PetHistoryEntry from './PetHistoryEntry.vue';
 import type { PlayerPet } from '@/types/pet';
 import type { PetHistoryPage } from '@/types/pet-history';
 
@@ -35,6 +37,40 @@ afterEach(() => {
     cleanup?.();
     cleanup = undefined;
     vi.resetAllMocks();
+});
+
+it('shows the action duration, costs and measured changes in a history entry', async () => {
+    const html = await renderToString(
+        h(PetHistoryEntry, {
+            entry: {
+                id: 1,
+                kind: 'action',
+                eventCode: 'care',
+                title: 'Walk',
+                message: null,
+                occurredAt: '2026-10-16T03:00:00Z',
+                details: {
+                    durationSeconds: 65,
+                    coins: -4,
+                    changes: [
+                        {
+                            metric: 'mood',
+                            before: 20,
+                            after: 21.25,
+                            delta: 1.25,
+                            unit: 'percent',
+                        },
+                    ],
+                },
+            },
+        }),
+    );
+
+    expect(html).toContain('Walk');
+    expect(html).toContain('1 min 5 sec');
+    expect(html).toContain('-4');
+    expect(html).toContain('+1.25%');
+    expect(html).toContain('20% → 21.25%');
 });
 
 function petFixture(): PlayerPet {

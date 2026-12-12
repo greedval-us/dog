@@ -1,4 +1,10 @@
-import type { EventDiscipline, GameEventEntry } from '@/types/game-event';
+import type {
+    EventDiscipline,
+    EventDog,
+    GameEventDetail,
+    GameEventEntry,
+    GameEventSummary,
+} from '@/types/game-event';
 
 export function entryWasWithdrawn(entry?: GameEventEntry | null): boolean {
     return entry?.status === 'cancelled' || entry?.status === 'withdrawn';
@@ -10,10 +16,56 @@ export function isExhibition(discipline: EventDiscipline): boolean {
     );
 }
 
+export function isMemberGroupRing(format?: string): boolean {
+    return format === 'couple_ring' || format === 'breeders_ring';
+}
+
 export function isGroupRing(format?: string): boolean {
-    return ['progeny_ring', 'couple_ring', 'breeders_ring'].includes(
-        format ?? '',
+    return format === 'progeny_ring' || isMemberGroupRing(format);
+}
+
+export function invalidGroupSelection(
+    event: GameEventDetail,
+    dog: EventDog | undefined,
+    ids: number[] = [],
+): boolean {
+    if (!isMemberGroupRing(event.regulation?.format)) return false;
+    const limits = event.memberLimits;
+    const total = ids.length + 1;
+    return (
+        !limits ||
+        total < limits.min ||
+        total > limits.max ||
+        new Set(ids).size !== ids.length ||
+        ids.some(
+            (id) =>
+                id === dog?.id ||
+                dog?.groupMembers?.find((member) => member.id === id)
+                    ?.eligible !== true,
+        )
     );
+}
+
+export function invalidOffspringSelection(
+    event: GameEventSummary,
+    dog: EventDog | undefined,
+    ids: number[] = [],
+): boolean {
+    if (event.discipline !== 'progeny') return false;
+    const { min, max } = event.offspringLimits;
+    if (
+        ids.length < min ||
+        ids.length > max ||
+        new Set(ids).size !== ids.length
+    ) {
+        return true;
+    }
+
+    const ring = event.regulation?.format === 'progeny_ring';
+    return ids.some((id) => {
+        const child = dog?.offspring.find((offspring) => offspring.id === id);
+        return !child || (ring && child.eligible === false);
+    });
 }
 
 export function groupEventEntries(entries: GameEventEntry[]) {

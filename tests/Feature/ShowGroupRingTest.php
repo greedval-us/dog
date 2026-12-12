@@ -9,10 +9,12 @@ use App\Models\Puppy;
 use App\Models\User;
 use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
+use App\Modules\Pets\Queries\GetGameEventRegistrationDogs;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
 use App\Modules\Pets\Queries\GetPetCareer;
 use App\Modules\Pets\Queries\GetShowGroup;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
+use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventProcessor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,40 @@ function enteredCouple(string $system = 'rkf'): array
 
     return [$owner, $male, $female, $show, $ring];
 }
+
+test('registration checks the frozen reservations of all group members together', function () {
+    $this->freezeSecond();
+    [$owner, $male, $female, $show, $ring] = enteredCouple();
+    $reservation = GameEventEntry::factory()->for($ring, 'event')->for($male)->for($owner)->create(['status' => 'frozen']);
+    foreach ([$male, $female] as $pet) {
+        $pet->forceFill(['activity' => 'competition', 'activity_ends_at' => $ring->ends_at,
+            'activity_token' => $pet->is($male) ? $reservation->operation_token : (string) Str::uuid()])->save();
+    }
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        $dogs = app(GetGameEventRegistrationDogs::class)->handle($owner, 'en', $ring);
+        $previewQueries = array_column(DB::getQueryLog(), 'query');
+        DB::flushQueryLog();
+
+        $plan = ['member_ids' => [$female->id], 'stages' => array_fill(0, 3, 'balanced')];
+        expect(fn () => app(GameEventAdmission::class)->plan($ring, $male, $plan))
+            ->toThrow(GameEventUnavailable::class, 'events.errors.busy');
+        $admissionQueries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    $isReservationQuery = static fn (string $sql): bool => str_contains($sql, 'from "game_event_entries"')
+        && str_contains($sql, '"operation_token"');
+    expect($dogs[0]['groupEligibility']['eligible'])->toBeTrue()
+        ->and($dogs[0]['groupMembers'][0]['eligible'])->toBeFalse()
+        ->and($dogs[1]['groupMembers'][0]['eligible'])->toBeTrue()
+        ->and(array_filter($previewQueries, $isReservationQuery))->toHaveCount(1)
+        ->and(array_filter($admissionQueries, $isReservationQuery))->toHaveCount(1);
+});
 
 test('a couple physically enters its linked show ring and both dogs retain the group result and awards', function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-21 00:00:00', 'Europe/Moscow'));

@@ -24,16 +24,25 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useI18n } from '@/composables/useI18n';
+import { useBreedingMessages } from '@/composables/useBreedingMessages';
 import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
 import { careDuration } from '@/lib/petCarePresentation';
 import { dashboard } from '@/routes';
 import { index, keep, surrender } from '@/routes/puppies';
 import { store as list, destroy } from '@/routes/puppies/listing';
-import type { Puppy, PuppyPagination } from '@/types/breeding';
+import type {
+    Puppy,
+    PuppyPagination,
+    PuppyParentTitles,
+} from '@/types/breeding';
+import type { ListingPriceWithDefault } from '@/types/pet-market';
 
 const props = defineProps<{
     serverNow: string;
+    puppyDecisionDays: number;
     puppies: Puppy[];
+    parentTitles: PuppyParentTitles;
+    listingPrice: ListingPriceWithDefault;
     pregnancies: {
         id: number;
         fatherName: string;
@@ -46,6 +55,8 @@ const props = defineProps<{
     parentId: number | null;
 }>();
 const { t, number } = useI18n();
+const { puppyDecision } = useBreedingMessages();
+const decision = computed(() => puppyDecision(props.puppyDecisionDays));
 const selectedId = shallowRef<number | null>(null);
 const selected = computed(() =>
     props.puppies.find((puppy) => puppy.id === selectedId.value),
@@ -53,7 +64,7 @@ const selected = computed(() =>
 const action = ref<'keep' | 'list' | 'surrender' | null>(null);
 const moving = ref(false);
 const keepForm = useForm({ name: '', operation_token: '' });
-const listForm = useForm({ price: 500 });
+const listForm = useForm({ price: props.listingPrice.default });
 const transferForm = useForm({});
 const withdrawForm = useForm({});
 const pending = computed(
@@ -72,6 +83,9 @@ const { now } = useDeadlineRefresh(
     ],
     [
         'puppies',
+        'parentTitles',
+        'listingPrice',
+        'puppyDecisionDays',
         'pregnancies',
         'freeSlots',
         'blocked',
@@ -123,7 +137,7 @@ function open(puppy: Puppy, nextAction: 'keep' | 'list' | 'surrender') {
     transferForm.clearErrors();
     keepForm.name = puppy.name;
     keepForm.operation_token = crypto.randomUUID();
-    listForm.price = puppy.price ?? 500;
+    listForm.price = puppy.price ?? props.listingPrice.default;
 }
 function submit() {
     if (!selected.value || pending.value || props.blocked) return;
@@ -184,14 +198,10 @@ function submit() {
             </span>
             <span class="breeding-summary-stat">
                 <Clock :size="18" aria-hidden="true" />
-                <span>{{ t('Decide within 7 days') }}</span>
+                <span>{{ decision.label }}</span>
                 <HelpHint
-                    :label="t('Decide within 7 days')"
-                    :text="
-                        t(
-                            'Each puppy needs a decision within 7 days after birth: keep it, sell it or send it to the kennel. Unclaimed puppies go to the kennel automatically.',
-                        )
-                    "
+                    :label="decision.label"
+                    :text="decision.description"
                 />
             </span>
         </div>
@@ -228,7 +238,12 @@ function submit() {
             role="alert"
         />
         <div v-if="puppies.length" class="puppy-grid">
-            <PuppyCard v-for="puppy in puppies" :key="puppy.id" :puppy="puppy">
+            <PuppyCard
+                v-for="puppy in puppies"
+                :key="puppy.id"
+                :puppy="puppy"
+                :parent-titles="parentTitles"
+            >
                 <p v-if="puppy.status === 'listed'" class="puppy-sale-status">
                     {{
                         t('For sale: {amount} coins', {
@@ -337,8 +352,8 @@ function submit() {
                             v-bind="field"
                             v-model="listForm.price"
                             type="number"
-                            min="1"
-                            max="1000000"
+                            :min="listingPrice.min"
+                            :max="listingPrice.max"
                             step="1"
                             required
                             :disabled="pending"

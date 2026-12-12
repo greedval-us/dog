@@ -8,7 +8,7 @@ import ItemCharacteristics from '@/components/ItemCharacteristics.vue';
 import ItemArtwork from '@/components/ItemArtwork.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
-import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { shopPurchaseRestriction } from '@/lib/purchaseAvailability';
 import { show as player } from '@/routes/players';
 import type { ShopOffer } from '@/types/shop';
@@ -25,7 +25,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ buy: []; refresh: [] }>();
 const { t, number } = useI18n();
-const { date } = useGameEventPresentation();
+const { date, timezone } = useGameEventTime();
 const page = usePage();
 const id = useId();
 const restriction = computed(() =>
@@ -158,7 +158,11 @@ watch(
             </div>
             <div v-if="restockDate">
                 <dt>{{ t('Next delivery') }}</dt>
-                <dd>{{ t('{date} (Moscow time)', { date: restockDate }) }}</dd>
+                <dd>
+                    {{
+                        t('{date} {timezone}', { date: restockDate, timezone })
+                    }}
+                </dd>
             </div>
             <div v-if="offer.purchaseLimit != null">
                 <dt>{{ t('Purchase limit per delivery') }}</dt>

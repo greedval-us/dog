@@ -130,7 +130,8 @@ function workShift(job: DailyWork['jobs'][number]) {
                         </div>
                         <p v-if="job.gems" class="player-work-bonus">
                             <Gem :size="16" aria-hidden="true" />{{
-                                t('Day five bonus: {amount} gems', {
+                                t('Day {day} bonus: {amount} gems', {
+                                    day: number(work.streakLength),
                                     amount: number(job.gems),
                                 })
                             }}
@@ -154,7 +155,7 @@ function workShift(job: DailyWork['jobs'][number]) {
             </div>
             <div class="player-work-streak">
                 <div class="player-work-streak-heading">
-                    <h3>{{ t('Five days of good deeds') }}</h3>
+                    <h3>{{ t('Good deed streak') }}</h3>
                     <span
                         >{{ number(work.progress) }} /
                         {{ number(work.streakLength) }}</span
@@ -196,7 +197,7 @@ function workShift(job: DailyWork['jobs'][number]) {
                 <p>
                     {{
                         t(
-                            'Work five days in a row to earn gems. Missing a day restarts the streak.',
+                            'Complete the streak to earn gems. Missing a day restarts the streak.',
                         )
                     }}
                 </p>
@@ -207,7 +208,7 @@ function workShift(job: DailyWork['jobs'][number]) {
                     "
                     class="player-work-bonus"
                 >
-                    {{ t('Five days complete! A new streak starts tomorrow.') }}
+                    {{ t('Streak complete! A new streak starts tomorrow.') }}
                 </p>
                 <p class="player-work-reset">
                     {{ t('New shift at {time}', { time: resetTime }) }}

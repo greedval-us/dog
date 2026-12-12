@@ -23,15 +23,21 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useI18n } from '@/composables/useI18n';
+import { useBreedingMessages } from '@/composables/useBreedingMessages';
 import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
 import { purchaseShortfall } from '@/lib/purchaseAvailability';
 import { dashboard } from '@/routes';
 import { index as myPuppies, market, purchase } from '@/routes/puppies';
-import type { Puppy, PuppyPagination } from '@/types/breeding';
+import type {
+    Puppy,
+    PuppyPagination,
+    PuppyParentTitles,
+} from '@/types/breeding';
 
 const props = defineProps<{
     serverNow: string;
     puppies: Puppy[];
+    parentTitles: PuppyParentTitles;
     source: 'players' | 'kennel';
     freeSlots: number;
     blocked: boolean;
@@ -39,13 +45,19 @@ const props = defineProps<{
     pagination: PuppyPagination;
 }>();
 const { t, number } = useI18n();
+const { puppyAge } = useBreedingMessages();
 const page = usePage();
 const moving = ref(false);
 const selectedId = shallowRef<number | null>(null);
 const selected = computed(() =>
     props.puppies.find((puppy) => puppy.id === selectedId.value),
 );
-const form = useForm({ name: '', expected_price: 0, operation_token: '' });
+const form = useForm({
+    name: '',
+    expected_price: 0,
+    expected_seller_id: null as number | null,
+    operation_token: '',
+});
 const pending = computed(() => form.processing || moving.value);
 useDeadlineRefresh(
     () => props.serverNow,
@@ -53,12 +65,22 @@ useDeadlineRefresh(
         props.puppies
             .filter((puppy) => puppy.status !== 'kennel')
             .map((puppy) => puppy.expiresAt),
-    ['puppies', 'freeSlots', 'blocked', 'pagination', 'serverNow'],
+    [
+        'puppies',
+        'parentTitles',
+        'freeSlots',
+        'blocked',
+        'pagination',
+        'serverNow',
+    ],
     () => pending.value,
 );
 const price = (puppy: Puppy) => puppy.price ?? props.kennelPrice;
+const ownOffer = (puppy: Puppy) => puppy.seller?.id === page.props.auth.user.id;
 const reason = (puppy: Puppy): string | null => {
-    if (puppy.seller?.username === page.props.auth.user.username)
+    if (props.source === 'players' && !puppy.seller)
+        return t('This puppy is no longer available to purchase.');
+    if (ownOffer(puppy))
         return t('This puppy already belongs to you. Manage it in My puppies.');
     if (props.blocked) return t('breeding.errors.blocked');
     if (props.freeSlots < 1)
@@ -78,6 +100,7 @@ function choose(puppy: Puppy) {
     selectedId.value = puppy.id;
     form.name = puppy.name;
     form.expected_price = price(puppy);
+    form.expected_seller_id = puppy.seller?.id ?? null;
     form.operation_token = crypto.randomUUID();
     form.clearErrors();
 }
@@ -159,8 +182,17 @@ function buy() {
                 />
             </span>
         </div>
+        <InputError
+            v-if="!selected"
+            :message="Object.values(form.errors)[0]"
+            role="alert"
+        />
         <div v-if="puppies.length" class="puppy-grid">
-            <PuppyCard v-for="puppy in puppies" :key="puppy.id" :puppy="puppy"
+            <PuppyCard
+                v-for="puppy in puppies"
+                :key="puppy.id"
+                :puppy="puppy"
+                :parent-titles="parentTitles"
                 ><p v-if="puppy.seller" class="field-hint">
                     {{
                         t('Seller: {username}', {
@@ -170,10 +202,7 @@ function buy() {
                 </p>
                 <ActionHint :message="reason(puppy)"
                     ><Link
-                        v-if="
-                            puppy.seller?.username ===
-                            page.props.auth.user.username
-                        "
+                        v-if="ownOffer(puppy)"
                         :href="myPuppies()"
                         class="text-link"
                         >{{ t('My puppies') }}</Link
@@ -222,9 +251,10 @@ function buy() {
             ><DialogContent
                 ><DialogHeader
                     ><DialogTitle>{{ t('Take your puppy home') }}</DialogTitle
-                    ><DialogDescription
-                        >{{ selected?.name }} · {{ selected?.breed }} ·
-                        {{ selected?.coatLabel }}</DialogDescription
+                    ><DialogDescription v-if="selected"
+                        >{{ selected.name }} · {{ selected.breed }} ·
+                        {{ selected.coatLabel }} ·
+                        {{ puppyAge(selected.ageMonths) }}</DialogDescription
                     ></DialogHeader
                 >
                 <form class="form-stack" @submit.prevent="buy">

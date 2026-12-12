@@ -7,6 +7,7 @@ use App\Models\InventoryItem;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Actions\RegisterGameEvent;
+use App\Modules\Pets\DTO\GameEventSummaryData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\GameEventProcessor;
@@ -39,6 +40,23 @@ function progenyRingFamily(string $system = 'rkf'): array
 
     return [$owner, $parent, $children, $show, $ring];
 }
+
+test('the published limits and admission allow a smaller producer group when configured', function () {
+    config([
+        'event_regulations.regulations.shows.progeny_minimum' => 2,
+        'event_regulations.regulations.shows.progeny_maximum' => 2,
+    ]);
+    [$owner, $parent, $children, , $ring] = progenyRingFamily();
+    $summary = GameEventSummaryData::fromEvent($ring->load('entries'), $owner);
+    expect($summary['offspringLimits'])->toBe(['min' => 2, 'max' => 2]);
+
+    $register = fn (array $ids) => app(RegisterGameEvent::class)->handle($owner, $ring->id, $parent->id,
+        ['offspring_ids' => $ids, 'stages' => array_fill(0, 3, 'balanced')], [], 25, (string) Str::uuid());
+
+    expect(fn () => $register($children->modelKeys()))->toThrow(GameEventUnavailable::class);
+    $selected = $children->take(2)->modelKeys();
+    expect($register($selected)->plan['offspring_ids'])->toBe($selected);
+});
 
 test('a ring group cannot substitute past titles for individual registration on its linked show', function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-21 00:00:00', 'Europe/Moscow'));

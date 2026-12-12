@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Modules\Pets\Calculators\SkillRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -25,7 +26,7 @@ class TrainPetSkillRequest extends FormRequest
     {
         return [
             'skill_id' => ['required', 'integer', 'min:1'],
-            'level' => ['required', 'integer', 'between:1,5'],
+            'level' => ['required', 'integer', 'between:1,'.SkillRules::MAX_LEVEL],
             'expected_price' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'token' => ['required', 'uuid'],
         ];

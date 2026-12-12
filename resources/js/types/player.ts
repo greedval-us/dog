@@ -85,6 +85,10 @@ export type BoardingSettings = {
     plan: BoardingPlan;
     inactivitySeconds: number;
     hourlyPrices: { cheap: number; premium: number };
+    hourlyDecay: {
+        cheap: { bond: number; mood: number; statMultiplier: number };
+        premium: { bond: number; mood: number; statPerHour: number };
+    };
 };
 
 export type DailyWork = {

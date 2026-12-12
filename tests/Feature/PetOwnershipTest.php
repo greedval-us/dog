@@ -166,11 +166,14 @@ test('sale and purchase endpoints validate their prices and tokens', function ()
     $buyer = User::factory()->create(['coins' => 500]);
     $pet = Pet::factory()->for($seller)->create();
     $this->actingAs($seller)->post(route('pets.sale.store', $pet), ['price' => 0])->assertSessionHasErrors('price');
+    $this->post(route('pets.sale.store', $pet), ['price' => 1000001])->assertSessionHasErrors('price');
     $this->assertDatabaseCount('pet_sale_listings', 0);
     $listing = app(PublishPetSale::class)->handle($seller, $pet->id, 100);
 
     $this->actingAs($buyer)->post(route('pet-market.purchase', $listing), ['expected_price' => 100, 'purchase_token' => 'forged'])
         ->assertSessionHasErrors('purchase_token');
+    $this->post(route('pet-market.purchase', $listing), ['expected_price' => 1000001, 'purchase_token' => (string) Str::uuid()])
+        ->assertSessionHasErrors('expected_price');
     $this->assertDatabaseCount('pet_sale_purchases', 0);
     $this->assertDatabaseCount('currency_transactions', 0);
 });
@@ -181,6 +184,7 @@ test('the dashboard exposes the current sale and redirects surrendered selection
     $listing = app(PublishPetSale::class)->handle($owner, $pet->id, 137);
 
     $this->actingAs($owner)->get(route('dashboard', ['pet' => $pet->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('ownership.listingPrice.min', 1)->where('ownership.listingPrice.max', 1000000)
         ->where('ownership.listing.id', $listing->id)->where('ownership.listing.price', 137)->where('ownership.reason', null));
     app(SurrenderPet::class)->handle($owner, $pet->id);
     $this->get(route('dashboard', ['pet' => $pet->id]))->assertRedirect(route('dashboard'));

@@ -98,7 +98,7 @@ final readonly class PetTitleProgressData
             $current = round($current / PetAgeRules::SECONDS_PER_MONTH, 4);
             $required = round($required / PetAgeRules::SECONDS_PER_MONTH, 4);
             if (is_int($requirement['ready_at'] ?? null) && ! ($requirement['met'] ?? false)) {
-                $date = CarbonImmutable::createFromTimestampUTC($requirement['ready_at'])->setTimezone('Europe/Moscow')->format('d.m.Y H:i');
+                $date = CarbonImmutable::createFromTimestampUTC($requirement['ready_at'])->setTimezone(config('game-events.timezone'))->format('d.m.Y H:i T');
                 $note = self::message('notes.interval', ['date' => $date], $locale);
             }
         } elseif ($kind === 'compatible') {

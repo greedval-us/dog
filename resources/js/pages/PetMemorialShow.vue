@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Flower2, GitBranch, Sparkles } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -30,6 +30,7 @@ const props = defineProps<{
     }[];
 }>();
 const { t, locale, number } = useI18n();
+const page = usePage();
 const archivedDate = computed(() =>
     props.pet.lifecycle.archivedAt
         ? new Intl.DateTimeFormat(locale.value, {
@@ -144,8 +145,9 @@ const archivedDate = computed(() =>
                             </div>
                         </div>
                         <span>{{
-                            t('Level {level} / 5', {
+                            t('Level {level} / {maximum}', {
                                 level: number(skill.level),
+                                maximum: number(page.props.maxSkillLevel),
                             })
                         }}</span>
                     </li>

@@ -13,13 +13,14 @@ import {
 import { useI18n } from '@/composables/useI18n';
 import { useServerClock } from '@/composables/useServerClock';
 import { careDuration } from '@/lib/petCarePresentation';
-import type { StatusEffect } from '@/types/pet-care';
+import type { PetCare, StatusEffect } from '@/types/pet-care';
 
 const props = defineProps<{
     effects: StatusEffect[];
     serverNow?: string;
     preview?: boolean;
     compact?: boolean;
+    limits?: PetCare['limits'];
 }>();
 const { t, locale, number } = useI18n();
 const open = ref(false);
@@ -195,10 +196,14 @@ const filtered = computed(() =>
                         )
                     }}
                 </p>
-                <p class="pet-effects-footnote">
+                <p v-if="limits" class="pet-effects-footnote">
                     {{
                         t(
-                            'Identical effects refresh without stacking. Only one condition tier applies. Total modifiers are limited to ±50%.',
+                            'Identical effects refresh without stacking. Only one condition tier applies. Total modifiers range from {minimum}% to {maximum}%.',
+                            {
+                                minimum: number(limits.minimumModifier),
+                                maximum: number(limits.maximumModifier),
+                            },
                         )
                     }}
                 </p>

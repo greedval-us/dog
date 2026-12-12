@@ -18,9 +18,10 @@ enum ExhibitionClass: string
     case ClubChampion = 'club_champion';
     case Veteran = 'veteran';
 
-    public function includes(int $months): bool
+    /** @return array{int,int} */
+    private function ageRange(): array
     {
-        [$minimum, $maximum] = match ($this) {
+        return match ($this) {
             self::Baby => [self::MINIMUM_MONTHS, 6],
             self::Puppy => [6, 9],
             self::Junior => [9, 18],
@@ -28,6 +29,17 @@ enum ExhibitionClass: string
             self::Open, self::Working, self::Champion, self::ClubChampion => [15, PHP_INT_MAX],
             self::Veteran => [PetAgeRules::SENIOR_AGE_MONTHS, PHP_INT_MAX],
         };
+
+    }
+
+    public function minimumMonths(): int
+    {
+        return $this->ageRange()[0];
+    }
+
+    public function includes(int $months): bool
+    {
+        [$minimum, $maximum] = $this->ageRange();
 
         return $months >= $minimum && $months < $maximum;
     }

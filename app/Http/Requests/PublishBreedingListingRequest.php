@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -25,7 +26,7 @@ class PublishBreedingListingRequest extends FormRequest
     {
         return [
             'pet_id' => ['required', 'integer', 'min:1'],
-            'price' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'price' => ['required', 'integer', 'min:'.ListingPriceRules::MINIMUM, 'max:'.ListingPriceRules::MAXIMUM],
         ];
     }
 }

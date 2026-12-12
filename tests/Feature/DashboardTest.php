@@ -13,11 +13,13 @@ beforeEach(function () {
 });
 
 test('dashboard batches care and skills while appearance and polling stay independent', function () {
+    config(['game-events.timezone' => 'Asia/Tokyo']);
     $pet = Pet::factory()->create();
     $this->actingAs($pet->user);
     DB::enableQueryLog();
 
     $initial = $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
+        ->where('eventTimezone', 'Asia/Tokyo')->where('maxSkillLevel', 5)
         ->where('pet.id', $pet->id)->has('slots')->missing('care')->missing('skills')->missing('appearance')
     );
     $initialQueries = implode(' ', array_column(DB::getQueryLog(), 'query'));

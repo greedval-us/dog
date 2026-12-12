@@ -262,6 +262,7 @@ test('dashboard displays owned supplies active action and persistent cooldown wi
     $this->travel(301)->seconds();
     $this->actingAs($pet->user)->get(route('dashboard', ['pet' => $pet->id]))->assertInertia(fn (Assert $initial) => $initial->reloadOnly(['pet', 'care', 'appearance'], fn (Assert $page) => $page
         ->has('care.options', 10)->missing('care.items')
+        ->where('care.limits', ['minimumModifier' => -50, 'maximumModifier' => 50, 'maximumItemBonus' => 30, 'minimumTrainingNeed' => 50])
         ->where('care.active.token', $care->token)
         ->where('care.cooldowns.sleep', $care->available_at->toIso8601String())
         ->where('care.busy', true)
@@ -306,6 +307,7 @@ test('sleep floors hunger and thirst and cannot be finished by a newly blocked o
 });
 
 test('a full dog does not spend food', function () {
+    $this->freezeSecond();
     $pet = Pet::factory()->create(['satiety' => 100, 'satiety_max' => 100]);
     $food = careItem($pet->user, 'food', 1);
     $this->actingAs($pet->user)->post(route('pets.care.store', $pet), [

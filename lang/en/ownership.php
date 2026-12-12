@@ -16,7 +16,7 @@ return [
         'busy' => 'Wait for the dog to finish its current activity.',
         'event' => 'Cancel the dog’s event registration or wait for the event to finish.',
         'litter' => 'Wait for the litter to be born before transferring this dog.',
-        'price' => 'Set a price from 1 to 1,000,000 coins.',
+        'price' => 'Set a price from :min to :max coins.',
         'purchase' => 'Invalid dog purchase.',
         'replay' => 'This request was already used for another purchase.',
         'unavailable' => 'This dog is no longer available to purchase.',

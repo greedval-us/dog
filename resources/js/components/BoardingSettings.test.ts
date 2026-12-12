@@ -14,6 +14,10 @@ async function renderSettings(plan: BoardingPlan, locale = 'en') {
                     plan,
                     inactivitySeconds: 3600,
                     hourlyPrices: { cheap: 2, premium: 6 },
+                    hourlyDecay: {
+                        cheap: { bond: 2, mood: 0.75, statMultiplier: 3 },
+                        premium: { bond: 0.25, mood: 0, statPerHour: 0.04 },
+                    },
                 },
             }),
     });
@@ -58,5 +62,7 @@ it.each([
         expect(html).toContain(cheap);
         expect(html).toContain(premium);
         expect(html).toContain(inactivity);
+        expect(html).toContain(locale === 'ru' ? '0,75' : '0.75');
+        expect(html).toContain(locale === 'ru' ? '0,04' : '0.04');
     },
 );

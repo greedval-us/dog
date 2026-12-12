@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
+import { useForm, usePage } from '@inertiajs/vue3';
 import { Check, Clock, Coins, GraduationCap, Sparkles } from '@lucide/vue';
 import { computed, reactive, ref, useId } from 'vue';
 import ActionHint from '@/components/ActionHint.vue';
@@ -15,6 +15,7 @@ import type { PetSkill, PetSkills } from '@/types/pet-skill';
 
 const props = defineProps<{ pet: PlayerPet; data: PetSkills }>();
 const { t, number } = useI18n();
+const page = usePage();
 const id = useId();
 const selectedLevels = reactive<Record<number, number>>({});
 const pendingSkill = ref<number | null>(null);
@@ -32,11 +33,14 @@ const error = computed(() => Object.values(form.errors).join(' '));
 let lastAttempt = '';
 
 function selectedLevel(skill: PetSkill): number {
-    return selectedLevels[skill.id] ?? Math.min(skill.level + 1, 5);
+    return (
+        selectedLevels[skill.id] ??
+        Math.min(skill.level + 1, skill.levels.length)
+    );
 }
 
 function nextLesson(skill: PetSkill) {
-    return skill.level < 5 ? skill.levels[skill.level] : null;
+    return skill.levels[skill.level] ?? null;
 }
 
 function coolingDown(skill: PetSkill): boolean {
@@ -116,8 +120,9 @@ function train(skill: PetSkill) {
                     <div>
                         <h3>{{ skill.name }}</h3>
                         <span>{{
-                            t('Level {level} / 5', {
+                            t('Level {level} / {maximum}', {
                                 level: number(skill.level),
+                                maximum: number(page.props.maxSkillLevel),
                             })
                         }}</span>
                     </div>

@@ -79,6 +79,12 @@ function careFixture(option: Partial<CareOption> = {}): PetCare {
     return {
         token: 'care-operation',
         modifierKeys: [],
+        limits: {
+            minimumModifier: -50,
+            maximumModifier: 50,
+            maximumItemBonus: 30,
+            minimumTrainingNeed: 50,
+        },
         buffs: [],
         debuffs: [],
         recentIncidents: [],

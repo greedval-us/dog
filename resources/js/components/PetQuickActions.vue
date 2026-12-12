@@ -25,7 +25,11 @@ import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
 import { usePetCareActivity } from '@/composables/usePetCareActivity';
 import { stateLabels, statLabels } from '@/lib/petLabels';
-import { careGroupReason, careOptionReason } from '@/lib/petCareAvailability';
+import {
+    careEnergyCost,
+    careGroupReason,
+    careOptionReason,
+} from '@/lib/petCareAvailability';
 import { careModifiers } from '@/lib/petCarePreview';
 import {
     careActions as actions,
@@ -66,6 +70,13 @@ const trainingOptions = computed(() =>
     props.care.options.filter((option) => option.group === 'training'),
 );
 const modifiers = computed(() => careModifiers(props.care, now.value));
+const trainingEnergy = (option: CareOption) =>
+    number(
+        careEnergyCost(
+            option.baseEnergy,
+            modifiers.value.energy_cost_percent ?? 0,
+        ),
+    );
 const optionReason = (option: CareOption) =>
     careOptionReason(
         option,
@@ -168,12 +179,15 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                     { key: 'hydration', icon: Droplets },
                 ] as const"
                 :key="need.key"
-                :class="{ 'pet-training-need-low': pet.states[need.key] < 50 }"
+                :class="{
+                    'pet-training-need-low':
+                        pet.states[need.key] < care.limits.minimumTrainingNeed,
+                }"
             >
                 <component :is="need.icon" :size="13" aria-hidden="true" />{{
                     t(stateLabels[need.key])
                 }}
-                ≥ 50%
+                ≥ {{ number(care.limits.minimumTrainingNeed) }}%
             </span>
         </div>
         <PetCareIncidents
@@ -212,9 +226,9 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                             duration(option.duration)
                         }}</span
                     ><span
-                        :aria-label="`${t('Energy')}: ${number(option.energy)}`"
+                        :aria-label="`${t('Energy')}: ${trainingEnergy(option)}`"
                         ><Zap :size="12" aria-hidden="true" />{{
-                            number(option.energy)
+                            trainingEnergy(option)
                         }}</span
                     ><span v-if="secondsLeft(care.cooldowns.training)"
                         ><RotateCcw :size="12" aria-hidden="true" />{{

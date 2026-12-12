@@ -15,7 +15,7 @@ final class GameEventNpcGenerator
      * @param  array<string, mixed>  $reference
      * @return array<string, mixed>
      */
-    public function generate(array $reference, string $division, string $key, int $index, ?string $name = null): array
+    public function generate(array $reference, string $division, string $key, int $index, ?string $name = null, int $offspringCount = 3): array
     {
         $name ??= 'NPC #'.($index + 1);
         $draws = $this->randomness->draws($key, 12);
@@ -48,18 +48,21 @@ final class GameEventNpcGenerator
             'states' => ['health' => 100, 'energy' => 90, 'satiety' => 90, 'hydration' => 90, 'mood' => 85, 'cleanliness' => 90, 'bond' => 70],
             'skills' => ['keen_nose' => $tier + 1, 'search' => $tier + 1], 'exterior' => $exterior,
             'career_experience' => $tier * 40, 'gear' => [], 'modifiers' => [],
-            'offspring' => $this->offspring($tier, $key),
+            'offspring' => $this->offspring($tier, $key, $offspringCount),
         ];
     }
 
     /**
      * @return list<array{exterior:array<string, float>, titles:list<array{code:string}>}>
      */
-    private function offspring(int $tier, string $key): array
+    private function offspring(int $tier, string $key, int $count): array
     {
+        if ($count === 0) {
+            return [];
+        }
         $familyDraws = $this->randomness->draws($key.':offspring:family', 3);
         $offspring = [];
-        for ($index = 0; $index < 3; $index++) {
+        for ($index = 0; $index < $count; $index++) {
             $draws = $this->randomness->draws($key.':offspring:'.$index, 4);
             $exterior = [];
             foreach (['type', 'structure', 'movement'] as $offset => $trait) {

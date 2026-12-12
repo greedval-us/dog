@@ -71,10 +71,16 @@ test('daily work supports a new player and their dog through the first week', fu
     }
     $page->assertPresent('.wallet [title="Coins: 100"]');
 
+    $openDashboard = function () use ($page, $dashboard): void {
+        $page->navigate($dashboard);
+        /** Match the frozen server clock even when a request takes longer than a care action. */
+        $page->script('window.careClock = performance.now(); performance.now = () => window.careClock');
+        $page->assertSeeIn('.pet-hero h1', 'Sunny');
+    };
     $advanceClock = function (CarbonInterface $time) use ($page): void {
         $milliseconds = ($time->getTimestamp() - now()->getTimestamp()) * 1000;
         $this->travelTo($time);
-        $page->script("performance.now = ((original) => () => original() + {$milliseconds})(performance.now.bind(performance))");
+        $page->script("window.careClock += {$milliseconds}");
     };
     $finish = function (string $variant) use ($page, $pet, $advanceClock): void {
         $page->assertPresent('#pet-care .pet-care-progress');
@@ -98,11 +104,11 @@ test('daily work supports a new player and their dog through the first week', fu
 
         return (float) $value;
     };
-    $replenish = function (string $state, int $target, string $variant) use ($page, $readState, $owner, $foodId, $dashboard, $buy, $care): void {
+    $replenish = function (string $state, int $target, string $variant) use ($readState, $owner, $foodId, $openDashboard, $buy, $care): void {
         for ($attempt = 0; $attempt < 5 && $readState($state) < $target; $attempt++) {
             if ($variant === 'meal' && ! $owner->inventoryItems()->where('item_id', $foodId)->where('remaining_uses', '>', 0)->exists()) {
                 $buy('Food', 'Everyday kibble', 35);
-                $page->navigate($dashboard);
+                $openDashboard();
             }
             $care('Feed', $variant, 5);
         }
@@ -119,9 +125,8 @@ test('daily work supports a new player and their dog through the first week', fu
             ->assertSeeIn('.player-work-job', '50 coins')
             ->press('Go to work')
             ->assertSeeIn('.player-work-complete', '50 coins')
-            ->assertPresent('.wallet [title="Coins: '.$balanceAfterShift.'"]')
-            ->navigate($dashboard)
-            ->assertSeeIn('.pet-hero h1', 'Sunny');
+            ->assertPresent('.wallet [title="Coins: '.$balanceAfterShift.'"]');
+        $openDashboard();
 
         if ($readState('Energy') < 35) {
             $care('Sleep', 'nap', 10);
@@ -137,7 +142,7 @@ test('daily work supports a new player and their dog through the first week', fu
         $replenish('Hydration', 95, 'water');
 
         $this->travelTo($morning->addHours(12));
-        $page->navigate($dashboard)->assertSeeIn('.pet-hero h1', 'Sunny');
+        $openDashboard();
         $replenish('Satiety', 90, 'meal');
         $replenish('Hydration', 95, 'water');
         expect($readState('Health'))->toBeGreaterThanOrEqual(90);

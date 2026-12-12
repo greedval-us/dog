@@ -74,3 +74,31 @@ test('international agility titles require a documented FCI international show g
     $credentials[2]['awarded_at'] = 14 * 86400;
     expect(array_column($rules->calculate('agility', $profile, $credentials, 13 * 86400), 'code'))->not->toContain('CIAG');
 });
+
+test('legacy sport titles retain the award order and the original entry evidence', function (string $discipline, string $certificate) {
+    $rules = new EventChampionshipRules(require dirname(__DIR__, 2).'/config/event_regulations.php');
+    $profile = ['registered' => true, 'recognized_rkf' => true];
+    $codes = ['SPORT_CUP_RUS', 'SPORT_CH_RKF', ...array_fill(0, 3, $certificate.'_BREED'), ...array_fill(0, 3, 'REG_'.$certificate)];
+    $credentials = [];
+    foreach ($codes as $index => $code) {
+        $credentials[] = [...regulatedCredential($index + 1, $code, at: $index), 'discipline' => $discipline, 'region' => 'moscow'];
+    }
+
+    $awards = $rules->calculate($discipline, $profile, array_reverse($credentials), 8);
+
+    expect(array_column($awards, 'code'))->toBe(['SPORT_NATIONAL_CH', 'SPORT_BREED_CH', 'SPORT_REGIONAL_CH']);
+    expect(array_column($awards, 'entry_id'))->toBe([2, 5, 8]);
+    expect(array_column(array_column($awards, 'details'), 'credential_entry_ids'))->toBe([[1, 2], [3, 4, 5], [6, 7, 8]]);
+})->with(['agility' => ['agility', 'CACAg'], 'nosework' => ['nosework', 'CACNW'], 'canicross' => ['canicross', 'CACT']]);
+
+test('legacy sport titles skip previously held awards and incomplete regional evidence', function () {
+    $rules = new EventChampionshipRules(require dirname(__DIR__, 2).'/config/event_regulations.php');
+    $profile = ['registered' => true, 'recognized_rkf' => true, 'championships' => ['SPORT_NATIONAL_CH']];
+    $credentials = [
+        [...regulatedCredential(1, 'SPORT_CUP_RUS'), 'discipline' => 'agility'],
+        [...regulatedCredential(2, 'SPORT_CUP_RUS'), 'discipline' => 'agility'],
+        ...array_map(fn (int $id): array => [...regulatedCredential($id, 'REG_CACAg'), 'discipline' => 'agility'], [3, 4, 5]),
+    ];
+
+    expect($rules->calculate('agility', $profile, $credentials, 100))->toBe([]);
+});

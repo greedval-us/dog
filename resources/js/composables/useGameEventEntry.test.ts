@@ -16,6 +16,34 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+it('accepts distinct offspring within server limits and blocks invalid submissions', () => {
+    const { state } = mountEntry('progeny', {}, (props) => {
+        props.event.status = 'scheduled';
+        props.event.canRegister = true;
+        props.event.offspringLimits = { min: 2, max: 3 };
+        props.dogs[0].offspring = [3, 4, 5, 6].map((id) => ({
+            id,
+            name: `Child ${id}`,
+            titlesCount: 0,
+            exterior: props.dogs[0].exterior,
+        }));
+    });
+    const request = vi.spyOn(router, 'post').mockImplementation(() => {});
+
+    for (const ids of [[3], [3, 3], [3, 99], [3, 4, 5, 6]]) {
+        state.form.plan.offspring_ids = ids;
+        expect(state.canSubmit.value).toBe(false);
+        state.submit();
+    }
+    expect(request).not.toHaveBeenCalled();
+
+    state.form.plan.offspring_ids = [3, 4];
+    expect(state.canSubmit.value).toBe(true);
+    state.form.plan.offspring_ids = [3, 4, 5];
+    state.submit();
+    expect(request).toHaveBeenCalledOnce();
+});
+
 it.each(['couple', 'breeders'] as const)(
     'submits three hidden balanced decisions in the new %s registration payload',
     (discipline) => {
@@ -211,6 +239,15 @@ function mountEntry(
             prizes: [100, 60, 40],
             entryCount: 0,
             calculationVersion: 2,
+            offspringLimits: { min: 3, max: 5 },
+            memberLimits:
+                discipline === 'couple'
+                    ? { min: 2, max: 2 }
+                    : discipline === 'breeders'
+                      ? { min: 3, max: 5 }
+                      : null,
+            requiredGearSlots: [],
+            modifierCap: 0.2,
             fieldSize: 8,
             hasOwnEntry: false,
             participationRules: {
@@ -273,6 +310,55 @@ function mountEntry(
     cleanup = () => app.unmount();
     return { props, state };
 }
+
+it('drops depleted gear on load and refresh, keeps available gear and sends only the replacement kit', async () => {
+    const { props, state } = mountEntry('canicross', {}, (props) => {
+        props.event.status = 'scheduled';
+        props.event.requiredGearSlots = ['body', 'line'];
+        props.entry = {
+            id: 4,
+            petId: 1,
+            name: 'Dog 1',
+            ownerName: 'owner',
+            division: 'open',
+            status: 'registered',
+            gearIds: [10, 11, 12],
+            rank: null,
+            prize: 0,
+            result: null,
+            plan: { stages: ['balanced', 'balanced', 'balanced'] },
+        };
+        props.equipment = [11, 12, 13].map((id) => ({
+            id,
+            name: 'Gear',
+            imageUrl: null,
+            remainingUses: 1,
+            slot: id === 11 ? 'line' : 'body',
+            phase: 'performance',
+            sizes: ['large'],
+            disciplines: ['canicross'],
+            modifiers: {},
+        }));
+    });
+    expect(state.form.gear_ids).toEqual([11, 12]);
+    expect(state.removedEquipment.value).toBe(true);
+    expect(state.canSubmit.value).toBe(true);
+    props.equipment = props.equipment.filter((item) => item.id !== 12);
+    await nextTick();
+    expect(state.form.gear_ids).toEqual([11]);
+    expect(state.canSubmit.value).toBe(false);
+    expect(state.missingSlots.value).toEqual(['body']);
+    state.toggleGear(props.equipment[1]);
+    const request = vi.spyOn(router, 'put').mockImplementation(() => {});
+
+    state.submit();
+
+    expect(request).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ gear_ids: [11, 13] }),
+        expect.any(Object),
+    );
+});
 
 it('preserves a chosen class across refreshed data and chooses a valid class for a different dog', async () => {
     const { props, state } = mountEntry();

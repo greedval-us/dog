@@ -190,6 +190,7 @@ export type GameEventSummary = {
     prizes: number[];
     entryCount: number;
     calculationVersion: number;
+    offspringLimits: { min: number; max: number };
     regulation?: EventRegulation | null;
     linkedShow?: {
         id: number;
@@ -327,6 +328,9 @@ export type GameEventEntry = {
 };
 
 export type GameEventDetail = GameEventSummary & {
+    memberLimits: { min: number; max: number } | null;
+    requiredGearSlots: string[];
+    modifierCap: number;
     entries: GameEventEntry[];
     ownEntry?: GameEventEntry | null;
     divisions: {

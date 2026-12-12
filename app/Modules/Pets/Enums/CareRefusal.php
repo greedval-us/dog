@@ -21,7 +21,7 @@ enum CareRefusal: string
     public function message(): string
     {
         return match ($this) {
-            self::TrainingNeeds => 'Training requires health, satiety and hydration of at least 50%.',
+            self::TrainingNeeds => 'Training requires health, satiety and hydration of at least :minimum%.',
             self::Energy => 'Not enough energy. Let your dog rest first.',
             self::ActiveNeeds => 'Feed your dog and offer water before active play or a walk.',
             self::NeedFull => 'This need is already full. Choose another action.',

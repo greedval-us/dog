@@ -65,6 +65,7 @@ class DashboardController extends Controller
 
                 return $getCareer->handle($user, $petId, app()->getLocale(), $cursor);
             }),
+            'careerResults' => Inertia::optional(fn () => $petId === null ? null : $getCareer->results($user, $petId, app()->getLocale(), $cursor)),
             'care' => Inertia::defer(fn () => $petId === null ? null : $getCare->handle($user, $petId, app()->getLocale()), 'care', rescue: true),
             'skills' => Inertia::defer(fn () => $petId === null ? null : $getSkills->handle($user, $petId, app()->getLocale()), 'care', rescue: true),
             'appearance' => Inertia::defer(fn () => $petId === null ? null : $getAppearance->handle($user, $petId, app()->getLocale())->toArray(), 'appearance', rescue: true),

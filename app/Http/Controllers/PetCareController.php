@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Inventory\Exceptions\ItemUnavailable;
 use App\Modules\Pets\Actions\CompletePetCare;
 use App\Modules\Pets\Actions\StartPetCare;
+use App\Modules\Pets\Calculators\PetCareRules;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class PetCareController extends Controller
         try {
             $start->handle($user, $pet, $request->validated('variant'), $request->itemIds(), $request->validated('token'));
         } catch (PetUnavailable|ItemUnavailable $exception) {
-            throw ValidationException::withMessages(['care' => __($exception->getMessage())]);
+            throw ValidationException::withMessages(['care' => __($exception->getMessage(), ['minimum' => PetCareRules::MIN_TRAINING_NEED])]);
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['care' => __('Refresh the page before starting another action.')]);
         }

@@ -1,0 +1,307 @@
+<?php
+
+namespace App\Modules\Pets\Calculators;
+
+/**
+ * @phpstan-type WinnerExchange array{title:string,path:string,shows:array<string,string>,certificate:string,winner:array<string,mixed>|null,others:list<array<string,mixed>>}
+ */
+final readonly class SpecialExhibitionEvidence
+{
+    public const array GRAND_SHOWS = ['eurasia', 'russia'];
+
+    /** @var list<array<string,mixed>> */
+    public array $history;
+
+    /** @var list<array<string,mixed>> */
+    private array $national;
+
+    /** @var array<string,array<int,true>> */
+    private array $used;
+
+    /** @var list<array<string,mixed>> */
+    public array $standardHistory;
+
+    /** @var array<string,mixed> */
+    public array $standardProfile;
+
+    public int $validAfter;
+
+    /** @var WinnerExchange */
+    public array $nationalWinner;
+
+    /** @var WinnerExchange */
+    public array $clubWinner;
+
+    /** @var array<string,list<string>> */
+    public array $grandTitles;
+
+    /**
+     * @param  array<string,mixed>  $balance
+     * @param  list<array<string,mixed>>  $credentials
+     * @param  array<string,mixed>  $profile
+     */
+    public function __construct(private array $balance, array $credentials, int $at, array $profile)
+    {
+        $history = array_values(array_filter($credentials, fn (array $receipt): bool => ($receipt['discipline'] ?? '') === 'conformation'
+            && ($receipt['awarded_at'] ?? PHP_INT_MAX) <= $at && ($receipt['title_id'] ?? 0) > 0));
+        usort($history, fn (array $first, array $second): int => [$first['awarded_at'], $first['title_id']] <=> [$second['awarded_at'], $second['title_id']]);
+        $this->history = $history;
+        $this->used = $this->indexUsedProof($history);
+        $this->validAfter = $at - ($balance['regulations']['certificate_validity_months'] ?? 60) * PetAgeRules::SECONDS_PER_MONTH;
+        $this->national = array_values(array_filter($history, fn (array $receipt): bool => ($receipt['country'] ?? '') === 'RU'
+            && $receipt['awarded_at'] >= $this->validAfter));
+        $hasClub = (bool) ($profile['has_nkp'] ?? true);
+        if (! $hasClub) {
+            $clubCodes = ['KCHK', 'JKCHK', 'VKCHK', 'CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'];
+            $history = array_values(array_filter($history, fn (array $receipt): bool => ! in_array($receipt['code'], $clubCodes, true)));
+            $profile['championships'] = array_values(array_diff($profile['championships'] ?? [], $clubCodes));
+        }
+        $this->standardProfile = $profile;
+        $this->standardHistory = $this->legacyReceipts($history);
+        $component = $hasClub ? 'CLUB' : 'BREED';
+        $this->grandTitles = [
+            'GRAND_CH_RUS' => ['CH_RUS', 'CH_'.$component],
+            'JGRAND_CH_RUS' => ['JCH_RUS', 'JCH_'.$component],
+            'VGRAND_CH_RUS' => ['VCH_RUS', 'VCH_'.$component],
+        ];
+        $this->nationalWinner = $this->winnerExchange('CH_RUS', 'named_winner_and_other_cac', $this->nationalWinnerShows(), 'CAC');
+        $this->clubWinner = $this->winnerExchange(
+            'CH_'.$component, 'annual_winner_and_other_club_certificate',
+            [$component.'_WINNER' => $hasClub ? 'national_club' : 'national_breed'],
+            $hasClub ? 'KCHK' : 'KCHP',
+        );
+    }
+
+    /** @return array<string,string> */
+    private function nationalWinnerShows(): array
+    {
+        $policies = $this->balance['special_exhibitions'] ?? [];
+        $shows = [];
+        foreach ($policies['national_exchanges']['winner_codes'] ?? [] as $code) {
+            foreach ($policies['shows'] ?? [] as $series => $show) {
+                if (in_array($code, $show['winner'] ?? [], true)) {
+                    $shows[$code] = $series;
+                    break;
+                }
+            }
+        }
+
+        return $shows;
+    }
+
+    /**
+     * Prefer the first winner with compatible evidence. Retain partial evidence for the progress view.
+     *
+     * @param  array<string,string>  $shows
+     * @return WinnerExchange
+     */
+    private function winnerExchange(string $title, string $path, array $shows, string $certificate): array
+    {
+        $certificates = $this->certificates($certificate);
+        $winner = null;
+        $others = $certificates;
+        foreach ($this->national as $candidate) {
+            $series = $shows[$candidate['code']] ?? null;
+            if ($series === null || ! $this->special($candidate, $series)) {
+                continue;
+            }
+            $winner ??= $candidate;
+            $others = array_values(array_filter($certificates, fn (array $receipt): bool => $receipt['entry_id'] !== $candidate['entry_id'] && $this->differentJudge($candidate, $receipt)));
+            if ($others !== []) {
+                $winner = $candidate;
+                break;
+            }
+        }
+
+        return [
+            'title' => $title, 'path' => $path, 'shows' => $shows, 'certificate' => $certificate,
+            'winner' => $winner, 'others' => $others,
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function certificates(string $certificate, bool $doubled = false): array
+    {
+        return array_values(array_filter($this->national, fn (array $receipt): bool => $receipt['code'] === $certificate && (! $doubled || $this->doubled($receipt, $certificate))));
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function grandCertificates(string $code, string $certificate): array
+    {
+        return array_values(array_filter($this->available($code), function (array $receipt) use ($certificate): bool {
+            $series = $receipt['details']['specialShow'] ?? null;
+
+            return $receipt['code'] === $certificate && in_array($series, self::GRAND_SHOWS, true) && $this->special($receipt, $series);
+        }));
+    }
+
+    /**
+     * @param  array<string,mixed>  $policy
+     * @return list<array<string,mixed>>
+     */
+    public function legWinners(string $code, array $policy): array
+    {
+        return array_values(array_filter($this->available($code), fn (array $receipt): bool => in_array($receipt['code'], $policy['codes'], true) && $this->special($receipt, $policy['series'])));
+    }
+
+    /**
+     * @param  list<string>  $required
+     * @return list<array<string,mixed>>
+     */
+    public function championships(array $required, ?string $purpose = null): array
+    {
+        $receipts = $purpose === null ? $this->history : $this->available($purpose);
+
+        return array_values(array_filter($receipts, fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship' && in_array($receipt['code'], $required, true)));
+    }
+
+    /**
+     * @param  list<string>  $required
+     * @return list<array<string,mixed>>
+     */
+    public function championshipProof(array $required, ?string $purpose = null): array
+    {
+        $proof = [];
+        foreach ($this->championships($required, $purpose) as $receipt) {
+            $proof[$receipt['code']] ??= $receipt;
+        }
+
+        return count($proof) === count($required) ? array_values($proof) : [];
+    }
+
+    /** @return list<string> */
+    public function doubledShows(string $certificate): array
+    {
+        $shows = [];
+        foreach ($this->balance['special_exhibitions']['shows'] ?? [] as $series => $policy) {
+            if (in_array($certificate, $policy['double_certificates'], true)) {
+                $shows[] = $series;
+            }
+        }
+
+        return $shows;
+    }
+
+    /** @param array<string,mixed> $receipt */
+    private function special(array $receipt, string $series): bool
+    {
+        $policy = $this->balance['special_exhibitions']['shows'][$series] ?? null;
+        $details = $receipt['details'] ?? [];
+
+        return is_array($policy) && ($receipt['regulation_version'] ?? 1) >= 2 && ($receipt['country'] ?? '') === 'RU'
+            && ($receipt['rank'] ?? '') === $policy['rank'] && ($details['specialShow'] ?? '') === $series
+            && in_array($details['showLeg'] ?? '', $policy['legs'], true) && is_int($details['showYear'] ?? null)
+            && is_string($details['showEdition'] ?? null)
+            && preg_match('/^'.preg_quote((string) $details['showYear'], '/').'-(0[1-9]|1[0-2])$/D', $details['showEdition']) === 1;
+    }
+
+    /** @param array<string,mixed> $receipt */
+    private function doubled(array $receipt, string $certificate): bool
+    {
+        foreach ($this->balance['special_exhibitions']['shows'] ?? [] as $series => $policy) {
+            if (in_array($certificate, $policy['double_certificates'], true) && $this->special($receipt, $series)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function doubledCertificateCount(): int
+    {
+        return $this->balance['special_exhibitions']['national_exchanges']['double_count'] ?? 2;
+    }
+
+    /** @param list<array<string,mixed>> $receipts
+     * @return list<array<string,mixed>>
+     */
+    public function distinctProof(array $receipts, int $count): array
+    {
+        $proof = [];
+        $judges = [];
+        $entries = [];
+        foreach ($receipts as $receipt) {
+            $judge = $receipt['judgeId'] ?? '';
+            if (! is_string($judge) || $judge === '' || isset($judges[$judge]) || isset($entries[$receipt['entry_id']])) {
+                continue;
+            }
+            $proof[] = $receipt;
+            $judges[$judge] = true;
+            $entries[$receipt['entry_id']] = true;
+            if (count($proof) === $count) {
+                return $proof;
+            }
+        }
+
+        return [];
+    }
+
+    /** @param array<string,mixed> $first
+     * @param  array<string,mixed>  $second
+     */
+    private function differentJudge(array $first, array $second): bool
+    {
+        return is_string($first['judgeId'] ?? null) && $first['judgeId'] !== ''
+            && is_string($second['judgeId'] ?? null) && $second['judgeId'] !== '' && $first['judgeId'] !== $second['judgeId'];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function available(string $purpose): array
+    {
+        $used = $this->used[$purpose] ?? [];
+
+        return array_values(array_filter($this->national, fn (array $receipt): bool => ! isset($used[$receipt['title_id']])));
+    }
+
+    /** @return list<int> */
+    public function usedIds(string $purpose): array
+    {
+        return array_keys($this->used[$purpose] ?? []);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $history
+     * @return array<string,array<int,true>>
+     */
+    private function indexUsedProof(array $history): array
+    {
+        $used = [];
+        foreach ($history as $receipt) {
+            foreach ($receipt['details']['used_for'] ?? [] as $purpose) {
+                if (is_string($purpose) && str_starts_with($purpose, 'show:')) {
+                    $used[substr($purpose, 5)][$receipt['title_id']] = true;
+                }
+            }
+            if (($receipt['kind'] ?? '') !== 'championship') {
+                continue;
+            }
+            $purpose = $receipt['details']['proof_purpose'] ?? $receipt['code'];
+            $code = str_starts_with($purpose, 'show:') ? substr($purpose, 5) : $purpose;
+            foreach ($receipt['details']['credential_title_ids'] ?? [] as $id) {
+                $used[$code][$id] = true;
+            }
+        }
+
+        return $used;
+    }
+
+    /** @param list<array<string,mixed>> $history
+     * @return list<array<string,mixed>>
+     */
+    private function legacyReceipts(array $history): array
+    {
+        $receipts = [];
+        $nationalCodes = ['CAC', 'JCAC', 'VCAC', 'R_CAC', 'R_JCAC', 'R_VCAC', 'CH_RKF_CERT', 'JCH_RKF_CERT', 'VCH_RKF_CERT', 'KCHK', 'JKCHK', 'VKCHK'];
+        foreach ($history as $receipt) {
+            if (in_array($receipt['code'], $nationalCodes, true) && ($receipt['country'] ?? '') !== 'RU') {
+                continue;
+            }
+            if (in_array($receipt['code'], ['R_CAC', 'R_JCAC', 'R_VCAC'], true) && $this->doubled($receipt, substr($receipt['code'], 2))) {
+                $receipt['code'] = substr($receipt['code'], 2);
+            }
+            $receipts[] = $receipt;
+        }
+
+        return $receipts;
+    }
+}

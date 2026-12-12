@@ -3,7 +3,7 @@ import type { CareGroup, CareOption, PetCare } from '@/types/pet-care';
 type CareAvailabilityContext = {
     care: Pick<
         PetCare,
-        'blocked' | 'working' | 'busy' | 'cooldowns' | 'options'
+        'blocked' | 'working' | 'busy' | 'cooldowns' | 'options' | 'limits'
     >;
     group: CareGroup;
     now: number;
@@ -37,7 +37,9 @@ export function careGroupReason(
     const reasons = options.map((item) =>
         careOptionReason(item, energy, modifier),
     );
-    return reasons.every((reason) => reason !== null) ? t(reasons[0]!) : null;
+    return reasons.every((reason) => reason !== null)
+        ? t(reasons[0]!, { minimum: care.limits.minimumTrainingNeed })
+        : null;
 }
 
 export function careEnergyCost(baseEnergy: number, modifier: number): number {

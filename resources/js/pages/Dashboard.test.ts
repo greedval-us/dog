@@ -80,6 +80,12 @@ function careFixture(): PetCare {
     return {
         token: 'next-action',
         modifierKeys: [],
+        limits: {
+            minimumModifier: -50,
+            maximumModifier: 50,
+            maximumItemBonus: 30,
+            minimumTrainingNeed: 50,
+        },
         buffs: [],
         debuffs: [],
         recentIncidents: [],
@@ -263,7 +269,11 @@ it('enables home options after polling refreshes a dog that finished care', asyn
     const busyReason = 'Complete care before moving this dog.';
     const state = {
         care: { ...careFixture(), busy: true },
-        ownership: { listing: null, reason: busyReason } as PetOwnership,
+        ownership: {
+            listing: null,
+            listingPrice: { min: 1, max: 1000000 },
+            reason: busyReason,
+        } as PetOwnership,
     };
     const initial = await renderDashboard('en', state);
     expect(initial).toContain(busyReason);
@@ -276,7 +286,7 @@ it('enables home options after polling refreshes a dog that finished care', asyn
     if (options.only.includes('care'))
         refreshed.care = { ...careFixture(), busy: false };
     if (options.only.includes('ownership'))
-        refreshed.ownership = { listing: null, reason: null };
+        refreshed.ownership = { ...state.ownership, reason: null };
     const html = await renderDashboard('en', refreshed);
 
     expect(html).not.toContain(busyReason);

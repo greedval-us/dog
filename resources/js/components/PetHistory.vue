@@ -1,204 +1,38 @@
 <script setup lang="ts">
-import { router, useHttp } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     ArrowRight,
-    Clock3,
     History,
     MessageCircle,
     RotateCcw,
-    Sparkles,
-    Stethoscope,
 } from '@lucide/vue';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
-import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { useId } from 'vue';
+import PetHistoryEntry from '@/components/PetHistoryEntry.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
-import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
-import { stateLabels, statLabels } from '@/lib/petLabels';
-import { index } from '@/routes/pets/history';
-import { store } from '@/routes/pets/thoughts';
+import { usePetHistory } from '@/composables/usePetHistory';
 import type { PlayerPet } from '@/types/pet';
-import type {
-    PetHistoryChange,
-    PetHistoryEntry,
-    PetHistoryKind,
-    PetHistoryPage,
-    PetHistoryPeriod,
-    PetHistoryUnit,
-} from '@/types/pet-history';
 
 const props = defineProps<{ pet: PlayerPet }>();
-const { t, number, locale } = useI18n();
+const { t } = useI18n();
 const id = useId();
-const kind = ref<PetHistoryKind>('action');
-const period = ref<PetHistoryPeriod>(7);
-const event = ref('');
-const entries = ref<PetHistoryEntry[]>([]);
-const events = ref<PetHistoryPage['events']>([]);
-const nextCursor = ref<string | null>(null);
-const previousCursor = ref<string | null>(null);
-const currentCursor = ref<string | null>(null);
-const initializing = ref(true);
-const loading = ref(false);
-const failed = ref(false);
-const thoughtsFailed = ref(false);
-const request = useHttp<Record<string, never>, PetHistoryPage>({});
-const thoughts = useHttp<Record<string, never>, void>({});
-const busy = computed(
-    () => initializing.value || loading.value || thoughts.processing,
-);
-const metricLabels: Record<string, string> = {
-    ...stateLabels,
-    ...statLabels,
-    coins: 'Coins',
-    gems: 'Gems',
-    level: 'Skill level',
-    skill_level: 'Skill level',
-};
-let alive = false;
-let loadGeneration = 0;
-let refreshGeneration = 0;
-
-async function loadHistory(
-    cursor: string | null = null,
-    background = false,
-): Promise<void> {
-    const generation = ++loadGeneration;
-    request.cancel();
-    currentCursor.value = cursor;
-    loading.value = true;
-    failed.value = false;
-    try {
-        const response = await request.get(
-            index.url(props.pet.id, {
-                query: {
-                    kind: kind.value,
-                    period: period.value,
-                    event:
-                        kind.value === 'action'
-                            ? event.value || undefined
-                            : undefined,
-                    cursor: cursor ?? undefined,
-                },
-            }),
-            background ? { headers: backgroundRequestHeaders } : undefined,
-        );
-        if (!alive || generation !== loadGeneration) return;
-        entries.value = response.data;
-        events.value = response.events;
-        nextCursor.value = response.nextCursor;
-        previousCursor.value = response.previousCursor;
-    } catch {
-        if (alive && generation === loadGeneration) failed.value = true;
-    } finally {
-        if (generation === loadGeneration) loading.value = false;
-    }
-}
-
-async function refresh(): Promise<void> {
-    const generation = ++refreshGeneration;
-    ++loadGeneration;
-    request.cancel();
-    loading.value = false;
-    thoughts.cancel();
-    thoughtsFailed.value = false;
-    try {
-        await thoughts.post(store.url(props.pet.id), {
-            onSuccess: (_, response) => {
-                if (
-                    alive &&
-                    generation === refreshGeneration &&
-                    response.headers['x-doglive-thought-recorded'] === '1'
-                ) {
-                    router.reload({
-                        only: [
-                            'onboarding',
-                            'auth',
-                            'systemNotificationUnreadCount',
-                        ],
-                        headers: backgroundRequestHeaders,
-                    });
-                }
-            },
-        });
-    } catch {
-        if (alive && generation === refreshGeneration)
-            thoughtsFailed.value = true;
-    }
-    if (alive && generation === refreshGeneration) await loadHistory();
-}
-
-function metricLabel(change: PetHistoryChange): string {
-    return change.label ?? t(metricLabels[change.metric] ?? 'Change');
-}
-
-function metricValue(value: number, unit: PetHistoryUnit): string {
-    const amount = new Intl.NumberFormat(locale.value, {
-        maximumFractionDigits: 2,
-    }).format(value);
-    if (unit === 'percent') return `${amount}%`;
-    if (unit === 'coins') return t('{amount} coins', { amount });
-    if (unit === 'gems') return t('{amount} gems', { amount });
-    return t('{amount} points', { amount });
-}
-
-function delta(change: PetHistoryChange): string {
-    return `${change.delta > 0 ? '+' : ''}${metricValue(change.delta, change.unit)}`;
-}
-
-function signedAmount(amount: number): string {
-    return `${amount > 0 ? '+' : ''}${number(amount)}`;
-}
-
-function date(value: string): string {
-    return new Intl.DateTimeFormat(locale.value, {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(new Date(value));
-}
-
-function duration(seconds: number): string {
-    const minutes = Math.floor(seconds / 60);
-    const remainder = seconds % 60;
-    return [
-        minutes > 0 ? t('{minutes} min', { minutes: number(minutes) }) : '',
-        remainder > 0 || minutes === 0
-            ? t('{seconds} sec', { seconds: number(remainder) })
-            : '',
-    ]
-        .filter(Boolean)
-        .join(' ');
-}
-
-watch([kind, period, event, locale], () => {
-    if (!alive || initializing.value) return;
-    ++refreshGeneration;
-    thoughts.cancel();
-    void loadHistory();
-});
-watch(
-    () => props.pet,
-    () => {
-        if (alive && !initializing.value && !thoughts.processing)
-            void loadHistory(currentCursor.value, true);
-    },
-);
-onMounted(async () => {
-    alive = true;
-    await refresh();
-    if (alive) initializing.value = false;
-});
-onUnmounted(() => {
-    alive = false;
-    ++loadGeneration;
-    ++refreshGeneration;
-    request.cancel();
-    thoughts.cancel();
-});
+const {
+    kind,
+    period,
+    event,
+    events,
+    entries,
+    nextCursor,
+    previousCursor,
+    currentCursor,
+    busy,
+    failed,
+    thoughtsFailed,
+    loadHistory,
+    refresh,
+} = usePetHistory(() => props.pet);
 defineExpose({ refresh });
 </script>
 
@@ -329,173 +163,11 @@ defineExpose({ refresh });
                     </p>
                 </div>
                 <ol v-else class="pet-history-list">
-                    <li
+                    <PetHistoryEntry
                         v-for="entry in entries"
                         :key="entry.id"
-                        class="pet-history-entry"
-                        :class="{ 'is-thought': entry.kind === 'thought' }"
-                    >
-                        <span class="pet-history-icon"
-                            ><component
-                                :is="
-                                    entry.kind === 'thought'
-                                        ? MessageCircle
-                                        : History
-                                "
-                                :size="18"
-                                aria-hidden="true"
-                        /></span>
-                        <div class="pet-history-copy">
-                            <div class="pet-history-heading">
-                                <h3>{{ entry.title }}</h3>
-                                <time :datetime="entry.occurredAt">{{
-                                    date(entry.occurredAt)
-                                }}</time>
-                            </div>
-                            <p v-if="entry.message" class="pet-history-message">
-                                {{ entry.message }}
-                            </p>
-                            <div
-                                v-if="
-                                    entry.details.stage ||
-                                    entry.details.name ||
-                                    entry.details.diseaseName ||
-                                    entry.details.experienceAwarded ||
-                                    entry.details.durationSeconds !== undefined
-                                "
-                                class="pet-history-meta"
-                            >
-                                <span
-                                    v-if="entry.details.stage"
-                                    class="pet-history-stage"
-                                    :class="{
-                                        'is-completed':
-                                            entry.details.stage === 'completed',
-                                    }"
-                                    >{{
-                                        entry.details.stage === 'completed'
-                                            ? t('Completed')
-                                            : t('Started')
-                                    }}</span
-                                >
-                                <span
-                                    v-if="
-                                        entry.details.name &&
-                                        entry.details.name !== entry.title
-                                    "
-                                    >{{ entry.details.name }}</span
-                                >
-                                <span v-if="entry.details.diseaseName"
-                                    ><Stethoscope
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />{{ entry.details.diseaseName }}</span
-                                >
-                                <span
-                                    v-if="entry.details.experienceAwarded"
-                                    class="pet-history-experience"
-                                    ><Sparkles
-                                        :size="14"
-                                        aria-hidden="true"
-                                    />{{
-                                        t('+{amount} XP', {
-                                            amount: number(
-                                                entry.details.experienceAwarded,
-                                            ),
-                                        })
-                                    }}</span
-                                >
-                                <span
-                                    v-if="
-                                        entry.details.durationSeconds !==
-                                        undefined
-                                    "
-                                    ><Clock3 :size="14" aria-hidden="true" />{{
-                                        t('Duration: {time}', {
-                                            time: duration(
-                                                entry.details.durationSeconds,
-                                            ),
-                                        })
-                                    }}</span
-                                >
-                            </div>
-                            <dl
-                                v-if="entry.details.coins || entry.details.gems"
-                                class="pet-history-changes"
-                            >
-                                <div v-if="entry.details.coins">
-                                    <dt>{{ t('Coins') }}</dt>
-                                    <dd>
-                                        <strong
-                                            :class="{
-                                                'is-gain':
-                                                    entry.details.coins > 0,
-                                                'is-loss':
-                                                    entry.details.coins < 0,
-                                            }"
-                                            >{{
-                                                signedAmount(
-                                                    entry.details.coins,
-                                                )
-                                            }}</strong
-                                        >
-                                    </dd>
-                                </div>
-                                <div v-if="entry.details.gems">
-                                    <dt>{{ t('Gems') }}</dt>
-                                    <dd>
-                                        <strong
-                                            :class="{
-                                                'is-gain':
-                                                    entry.details.gems > 0,
-                                                'is-loss':
-                                                    entry.details.gems < 0,
-                                            }"
-                                            >{{
-                                                signedAmount(entry.details.gems)
-                                            }}</strong
-                                        >
-                                    </dd>
-                                </div>
-                            </dl>
-                            <dl
-                                v-if="entry.details.changes?.length"
-                                class="pet-history-changes"
-                            >
-                                <div
-                                    v-for="(change, index) in entry.details
-                                        .changes"
-                                    :key="index"
-                                >
-                                    <dt>{{ metricLabel(change) }}</dt>
-                                    <dd>
-                                        <strong
-                                            :class="{
-                                                'is-gain': change.delta > 0,
-                                                'is-loss': change.delta < 0,
-                                            }"
-                                            >{{ delta(change) }}</strong
-                                        >
-                                        <span
-                                            >{{
-                                                metricValue(
-                                                    change.before,
-                                                    change.unit,
-                                                )
-                                            }}
-                                            →
-                                            {{
-                                                metricValue(
-                                                    change.after,
-                                                    change.unit,
-                                                )
-                                            }}</span
-                                        >
-                                    </dd>
-                                </div>
-                            </dl>
-                        </div>
-                    </li>
+                        :entry="entry"
+                    />
                 </ol>
                 <nav
                     v-if="!failed && (previousCursor || nextCursor)"

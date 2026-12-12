@@ -13,6 +13,10 @@ use App\Modules\Pets\Enums\PetActivity;
  */
 final class PetCareRules
 {
+    public const int MAX_ITEM_BONUS = 30;
+
+    public const int MIN_TRAINING_NEED = 50;
+
     /** @param CareBalance $balance */
     public function __construct(private array $balance) {}
 
@@ -57,7 +61,7 @@ final class PetCareRules
     /** @param array<string, float> $states */
     public function unavailableCode(CareOption $option, array $states, float $energy, bool $hasStatusRecovery = false): ?CareRefusal
     {
-        if ($option->group === PetActivity::Training && min($states['health'], $states['satiety'], $states['hydration']) < 50) {
+        if ($option->group === PetActivity::Training && min($states['health'], $states['satiety'], $states['hydration']) < self::MIN_TRAINING_NEED) {
             return CareRefusal::TrainingNeeds;
         }
 
@@ -107,7 +111,7 @@ final class PetCareRules
 
         foreach ($bonuses as $state => $bonus) {
             if (in_array($state, ['health', 'energy', 'satiety', 'hydration', 'mood', 'cleanliness', 'bond'], true)) {
-                $effects[$state] = ($effects[$state] ?? 0) + max(0, min(30, $bonus));
+                $effects[$state] = ($effects[$state] ?? 0) + max(0, min(self::MAX_ITEM_BONUS, $bonus));
             }
         }
 

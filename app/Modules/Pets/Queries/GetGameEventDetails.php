@@ -44,6 +44,7 @@ final class GetGameEventDetails
         return [
             'event' => [
                 ...GameEventSummaryData::fromEvent($event, $user),
+                ...GameEventSummaryData::registrationRules($event),
                 ...$this->linkedEvents($event),
                 'entries' => array_values($entries->map(fn (GameEventEntry $entry): array => $this->entry($entry, $user, $locale, $event, $breedFor($entry->division)))->all()),
                 'activeDivision' => $activeDivision,

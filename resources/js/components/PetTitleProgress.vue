@@ -5,22 +5,16 @@ import { computed } from 'vue';
 import PetTitleGoal from '@/components/PetTitleGoal.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { index } from '@/routes/game-events';
 import type { PetTitleProgress } from '@/types/pet-title-progress';
 
 const props = defineProps<{ progress: PetTitleProgress }>();
-const { t, number, locale } = useI18n();
+const { t, number } = useI18n();
 const highlightedGoals = computed(() => props.progress.goals.slice(0, 3));
 const otherGoals = computed(() => props.progress.goals.slice(3));
-const updatedAt = computed(() =>
-    new Intl.DateTimeFormat(locale.value, {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Europe/Moscow',
-    }).format(new Date(props.progress.generatedAt)),
-);
+const { shortDate } = useGameEventTime();
+const updatedAt = computed(() => shortDate(props.progress.generatedAt));
 </script>
 
 <template>

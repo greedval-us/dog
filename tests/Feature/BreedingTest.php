@@ -59,6 +59,22 @@ test('publishing a stud offer returns to the selected dog with the saved price',
     $this->assertDatabaseHas('breeding_listings', ['pet_id' => $pet->id, 'user_id' => $owner->id, 'price' => 900, 'is_active' => true]);
 });
 
+test('the breeding board quotes the listing limits and rejects prices beyond them', function () {
+    config(['doglive.breeding_listing_default_price' => 375]);
+    [$owner, $seller, $dam, $sire, $listing] = breedingPair();
+
+    $this->actingAs($seller)->get(route('breeding.index', ['pet' => $sire->id]))->assertInertia(fn (Assert $page) => $page
+        ->where('listingPrice.min', 1)->where('listingPrice.max', 1000000)->where('listingPrice.default', 375));
+    $this->post(route('breeding.listings.store'), ['pet_id' => $sire->id, 'price' => 1000001])->assertSessionHasErrors('price');
+    $this->actingAs($owner)->post(route('breeding.store'), [
+        'pet_id' => $dam->id, 'kind' => 'listing', 'partner_id' => $listing->id,
+        'expected_price' => 1000001, 'operation_token' => (string) Str::uuid(),
+    ])->assertSessionHasErrors('expected_price');
+
+    expect($listing->fresh()->price)->toBe(100);
+    $this->assertDatabaseCount('breeding_litters', 0);
+});
+
 test('withdrawing a stud offer keeps its dog selected', function () {
     $owner = User::factory()->create(['experience' => '1500']);
     $pet = Pet::factory()->for($owner)->create(['born_at' => now()->subDays(30)]);

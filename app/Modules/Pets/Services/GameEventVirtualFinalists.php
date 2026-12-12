@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Services;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Modules\Pets\Calculators\GameEventRandomness;
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\ShowGroupRules;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventProtocol;
@@ -13,7 +14,7 @@ use InvalidArgumentException;
 
 final class GameEventVirtualFinalists
 {
-    public function __construct(private ShowGroupRules $groups, private GameEventRandomness $randomness) {}
+    public function __construct(private ShowGroupRules $groups, private GameEventRandomness $randomness, private RegulatedEventRules $regulations) {}
 
     /** The caller holds the ring lock. Available is the total space left after admitting players. */
     public function fill(GameEvent $ring, GameEvent $source, int $available): void
@@ -82,12 +83,9 @@ final class GameEventVirtualFinalists
     private function selectMembers(string $discipline, array $candidates): array
     {
         $isProgeny = $discipline === 'progeny';
-        $maximum = match ($discipline) {
-            'couple' => 2,
-            'breeders' => 5,
-            'progeny' => 6,
-            default => throw new InvalidArgumentException('Unknown collective show discipline.'),
-        };
+        $maximum = $isProgeny
+            ? $this->regulations->offspringLimits()['max'] + 1
+            : (ShowGroupRules::MEMBER_LIMITS[$discipline]['max'] ?? throw new InvalidArgumentException('Unknown collective show discipline.'));
         foreach ($candidates as $anchor) {
             $members = [$anchor];
             foreach ($candidates as $candidate) {
@@ -104,7 +102,7 @@ final class GameEventVirtualFinalists
                     }
                 }
             }
-            if ($isProgeny ? count($members) >= 4
+            if ($isProgeny ? $this->regulations->allowsOffspringCount(count($members) - 1)
                 : $this->groups->compositionReason($discipline, array_map($this->identity(...), $members)) === null) {
                 return $members;
             }

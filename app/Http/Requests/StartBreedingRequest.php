@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -27,7 +28,7 @@ class StartBreedingRequest extends FormRequest
             'pet_id' => ['required', 'integer', 'min:1'],
             'kind' => ['required', 'in:listing,partner'],
             'partner_id' => ['required', 'integer', 'min:1'],
-            'expected_price' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'expected_price' => ['required', 'integer', 'min:0', 'max:'.ListingPriceRules::MAXIMUM],
             'operation_token' => ['required', 'uuid'],
         ];
     }

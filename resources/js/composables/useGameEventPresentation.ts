@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import type { CompetitionGear } from '@/types/competition-gear';
 import type { EventDiscipline } from '@/types/game-event';
 
@@ -11,22 +12,14 @@ const decisionLabels: Record<string, string> = {
 
 export function useGameEventPresentation() {
     const { locale, t, number } = useI18n();
-    const dateFormatter = computed(
-        () =>
-            new Intl.DateTimeFormat(locale.value, {
-                day: 'numeric',
-                month: 'long',
-                hour: '2-digit',
-                minute: '2-digit',
-                timeZone: 'Europe/Moscow',
-            }),
-    );
+    const { date, timezone } = useGameEventTime();
     const decimalFormatter = computed(
         () => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }),
     );
 
     return {
-        date: (value: string) => dateFormatter.value.format(new Date(value)),
+        date,
+        timezone,
         decimal: (value: number) => decimalFormatter.value.format(value),
         stageLabel: (key: string) => t(`events.stage.${key}`),
         optionLabel: (

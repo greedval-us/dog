@@ -2,11 +2,11 @@
 
 namespace App\Modules\Pets\Calculators;
 
-/** @phpstan-type ExchangeRule array{counts:array<string,int>,judges:int,regions:int,distinct_events?:bool} */
+/** @phpstan-import-type ExchangeRule from SportChampionshipProof */
 final class RegionalSportChampionships
 {
     /** @param array<string,mixed> $balance */
-    public function __construct(private array $balance) {}
+    public function __construct(private array $balance, private SportChampionshipProof $proofs = new SportChampionshipProof) {}
 
     /**
      * @param  array<string,mixed>  $profile
@@ -21,7 +21,7 @@ final class RegionalSportChampionships
         }
         $history = $this->history($discipline, $credentials, $at);
         $held = array_column(array_filter($history, fn (array $credential): bool => ($credential['kind'] ?? '') === 'championship'), 'code');
-        $available = $this->available($history);
+        $available = $this->available($history, $this->consumedIds($history));
         $awards = [];
         $regions = [];
         foreach ($this->withCodes($available, ['REG_'.$certificate], 'certificate') as $credential) {
@@ -30,7 +30,7 @@ final class RegionalSportChampionships
             }
         }
         foreach ($regions as $region => $regional) {
-            while (($proof = $this->selectForRule($regional, $this->regionalRule($certificate))) !== []) {
+            while (($proof = $this->proofs->matchRule($regional, $this->regionalRule($certificate))['proof']) !== []) {
                 $ids = array_column($proof, 'title_id');
                 $sortedIds = $ids;
                 sort($sortedIds, SORT_NUMERIC);
@@ -41,7 +41,7 @@ final class RegionalSportChampionships
         }
         if (! in_array('SPORT_NATIONAL_CH', $held, true)) {
             foreach ($this->nationalPaths($certificate) as $path => $rule) {
-                $proof = $this->selectForRule($available, $rule);
+                $proof = $this->proofs->matchRule($available, $rule)['proof'];
                 if ($proof !== []) {
                     $awards[] = $this->award('SPORT_NATIONAL_CH', $proof, 'national_'.$path);
                     break;
@@ -49,7 +49,7 @@ final class RegionalSportChampionships
             }
         }
         if (! in_array('SPORT_BREED_CH', $held, true)) {
-            $proof = $this->selectForRule($available, $this->breedRule($certificate));
+            $proof = $this->proofs->matchRule($available, $this->breedRule($certificate))['proof'];
             if ($proof !== []) {
                 $awards[] = $this->award('SPORT_BREED_CH', $proof, 'breed_3_certificates');
             }
@@ -71,7 +71,8 @@ final class RegionalSportChampionships
         }
         $sources = array_values(array_filter($credentials, fn (array $credential): bool => ($credential['discipline'] ?? '') === $discipline));
         $history = $this->history($discipline, $credentials, $at);
-        $available = $this->available($history);
+        $consumed = $this->consumedIds($history);
+        $available = $this->available($history, $consumed);
         $held = array_values(array_filter($history, fn (array $credential): bool => ($credential['kind'] ?? '') === 'championship'));
         $regions = [];
         $regionalAchievements = [];
@@ -90,23 +91,23 @@ final class RegionalSportChampionships
         $regions = array_keys($regions);
         sort($regions, SORT_STRING);
         $goals = [['code' => 'SPORT_REGIONAL_CH', 'scope_key' => 'region:any', 'repeatable' => true, 'achieved' => false,
-            'paths' => [$this->progressPath($profile, $sources, $history, $available, $this->regionalRule($certificate), 'regional_3_certificates', $at, excludeRegions: $regions)]]];
+            'paths' => [$this->progressPath($profile, $sources, $consumed, $available, $this->regionalRule($certificate), 'regional_3_certificates', $at, excludeRegions: $regions)]]];
         foreach ($regions as $region) {
             $goals[] = ['code' => 'SPORT_REGIONAL_CH', 'scope_key' => 'region:'.$region, 'repeatable' => true,
                 'achieved' => isset($regionalAchievements[$region]),
-                'paths' => [$this->progressPath($profile, $sources, $history, $available, $this->regionalRule($certificate), 'regional_3_certificates', $at, $region)]];
+                'paths' => [$this->progressPath($profile, $sources, $consumed, $available, $this->regionalRule($certificate), 'regional_3_certificates', $at, $region)]];
         }
         $nationalAchieved = in_array('SPORT_NATIONAL_CH', array_column($held, 'code'), true);
         $paths = [];
         if (! $nationalAchieved) {
             foreach ($this->nationalPaths($certificate) as $path => $rule) {
-                $paths[] = $this->progressPath($profile, $sources, $history, $available, $rule, 'national_'.$path, $at);
+                $paths[] = $this->progressPath($profile, $sources, $consumed, $available, $rule, 'national_'.$path, $at);
             }
         }
         $goals[] = ['code' => 'SPORT_NATIONAL_CH', 'scope_key' => '', 'repeatable' => false, 'achieved' => $nationalAchieved, 'paths' => $paths];
         $breedAchieved = in_array('SPORT_BREED_CH', array_column($held, 'code'), true);
         $goals[] = ['code' => 'SPORT_BREED_CH', 'scope_key' => '', 'repeatable' => false, 'achieved' => $breedAchieved,
-            'paths' => $breedAchieved ? [] : [$this->progressPath($profile, $sources, $history, $available, $this->breedRule($certificate), 'breed_3_certificates', $at)]];
+            'paths' => $breedAchieved ? [] : [$this->progressPath($profile, $sources, $consumed, $available, $this->breedRule($certificate), 'breed_3_certificates', $at)]];
 
         return $goals;
     }
@@ -114,43 +115,42 @@ final class RegionalSportChampionships
     /**
      * @param  array<string,mixed>  $profile
      * @param  list<array<string,mixed>>  $sources
-     * @param  list<array<string,mixed>>  $history
+     * @param  array<int,true>  $consumed
      * @param  list<array<string,mixed>>  $available
      * @param  ExchangeRule  $rule
      * @param  list<string>  $excludeRegions
      * @return array<string,mixed>
      */
-    private function progressPath(array $profile, array $sources, array $history, array $available, array $rule, string $key, int $at, ?string $region = null, array $excludeRegions = []): array
+    private function progressPath(array $profile, array $sources, array $consumed, array $available, array $rule, string $key, int $at, ?string $region = null, array $excludeRegions = []): array
     {
-        $codes = $this->acceptedCodes(array_keys($rule['counts']));
+        $codes = $this->proofs->acceptedCodes(array_keys($rule['counts']));
         $matchesRegion = fn (array $credential): bool => ($region === null || $this->region($credential) === $region)
             && ! in_array($this->region($credential), $excludeRegions, true);
-        $pool = array_values(array_filter($this->poolForRule($available, $rule), $matchesRegion));
-        $proof = $this->selectForRule($pool, $rule);
+        ['pool' => $pool, 'proof' => $proof] = $this->proofs->matchRule(array_values(array_filter($available, $matchesRegion)), $rule);
         $requirements = $this->registryRequirements($profile);
         $deficient = [];
         foreach ($rule['counts'] as $code => $required) {
-            $receipts = array_values(array_filter($pool, fn (array $credential): bool => $this->requiredCode($credential['code'], $rule['counts']) === $code));
+            $receipts = array_values(array_filter($pool, fn (array $credential): bool => $this->proofs->requiredCode($credential['code'], $rule['counts']) === $code));
             $current = count(array_unique(array_column($receipts, ($rule['distinct_events'] ?? true) ? 'entry_id' : 'title_id')));
-            $requirements[] = $this->requirement('count:'.$code, 'count', $current, $required, $this->acceptedCodes([$code]));
+            $requirements[] = $this->requirement('count:'.$code, 'count', $current, $required, $this->proofs->acceptedCodes([$code]));
             if ($current < $required) {
-                $deficient = [...$deficient, ...$this->acceptedCodes([$code])];
+                $deficient = [...$deficient, ...$this->proofs->acceptedCodes([$code])];
             }
         }
         foreach (['judges' => 'judgeId', 'regions' => 'region'] as $requirement => $field) {
             if ($rule[$requirement] > 0) {
-                $requirements[] = $this->requirement($requirement, 'distinct', $this->distinct($pool, $field), $rule[$requirement]);
+                $requirements[] = $this->requirement($requirement, 'distinct', $this->proofs->distinct($pool, $field), $rule[$requirement]);
             }
         }
         if ($proof === [] && count(array_filter($requirements, fn (array $requirement): bool => ! $requirement['met'])) === 0) {
             $requirements[] = $this->requirement('compatible_evidence', 'compatible', 0, 1);
         }
         $availableIds = array_map(fn (array $credential): int => (int) $credential['title_id'], $pool);
-        $consumed = $this->consumedIds($history);
+        $availableById = array_fill_keys($availableIds, true);
         $excluded = [];
         foreach ($sources as $source) {
             $id = (int) ($source['title_id'] ?? 0);
-            if ($id <= 0 || ! in_array($source['code'] ?? '', $codes, true) || ! $matchesRegion($source) || in_array($id, $availableIds, true)) {
+            if ($id <= 0 || ! in_array($source['code'] ?? '', $codes, true) || ! $matchesRegion($source) || isset($availableById[$id])) {
                 continue;
             }
             $excluded[] = ['title_id' => $id, 'reason' => isset($consumed[$id]) && (int) ($source['awarded_at'] ?? PHP_INT_MAX) <= $at ? 'used' : 'ineligible'];
@@ -164,13 +164,13 @@ final class RegionalSportChampionships
             }
             $knownRegions = array_values(array_unique(array_filter(array_column($pool, 'region'), fn (mixed $value): bool => is_string($value) && $value !== '')));
             $regionExclusions = $excludeRegions;
-            if ($rule['regions'] > $this->distinct($pool, 'region')) {
+            if ($rule['regions'] > $this->proofs->distinct($pool, 'region')) {
                 $regionExclusions = [...$regionExclusions, ...$knownRegions];
             }
             if ($regionExclusions !== []) {
                 $target['excludeRegions'] = array_values(array_unique($regionExclusions));
             }
-            if ($rule['judges'] > $this->distinct($pool, 'judgeId')) {
+            if ($rule['judges'] > $this->proofs->distinct($pool, 'judgeId')) {
                 $judges = array_values(array_unique(array_filter(array_column($pool, 'judgeId'), fn (mixed $value): bool => is_string($value) && $value !== '')));
                 if ($judges !== []) {
                     $target['excludeJudges'] = $judges;
@@ -198,11 +198,11 @@ final class RegionalSportChampionships
     }
 
     /** @param list<array<string,mixed>> $history
+     * @param  array<int,true>  $consumed
      * @return list<array<string,mixed>>
      */
-    private function available(array $history): array
+    private function available(array $history, array $consumed): array
     {
-        $consumed = $this->consumedIds($history);
         $available = [];
         foreach ($history as $credential) {
             $id = (int) ($credential['title_id'] ?? 0);
@@ -255,40 +255,6 @@ final class RegionalSportChampionships
         return ['counts' => [$certificate.'_BREED' => 3], 'judges' => 2, 'regions' => 0];
     }
 
-    /** @param list<array<string,mixed>> $pool
-     * @param  ExchangeRule  $rule
-     * @return list<array<string,mixed>>
-     */
-    private function selectForRule(array $pool, array $rule): array
-    {
-        return $this->select($this->poolForRule($pool, $rule), $rule['counts'], $rule['judges'], $rule['regions'], distinctEvents: $rule['distinct_events'] ?? true);
-    }
-
-    /** @param list<array<string,mixed>> $pool
-     * @param  ExchangeRule  $rule
-     * @return list<array<string,mixed>>
-     */
-    private function poolForRule(array $pool, array $rule): array
-    {
-        return array_values(array_filter($pool, fn (array $credential): bool => isset($rule['counts'][$this->requiredCode($credential['code'], $rule['counts'])])
-            && ($credential['kind'] ?? '') === (str_starts_with($credential['code'], 'SPORT_') ? 'championship' : 'certificate')
-            && ($rule['judges'] === 0 || trim((string) ($credential['judgeId'] ?? '')) !== '')
-            && (! str_starts_with($credential['code'], 'REG_') || ((int) ($credential['regulation_version'] ?? 1) === 2 && $credential['region'] !== ''))));
-    }
-
-    /** @param list<string> $codes
-     * @return list<string>
-     */
-    private function acceptedCodes(array $codes): array
-    {
-        $accepted = [];
-        foreach ($codes as $code) {
-            $accepted = [...$accepted, ...($code === 'SPORT_NATIONAL_DIRECT_PROOF' ? ['SPORT_CH_RUS', 'SPORT_CH_RKF', 'SPORT_CUP_RUS'] : [$code])];
-        }
-
-        return array_values(array_unique($accepted));
-    }
-
     /**
      * @param  list<array<string,mixed>>  $history
      * @return array<int,true>
@@ -327,119 +293,6 @@ final class RegionalSportChampionships
     }
 
     /**
-     * @param  list<array<string,mixed>>  $pool
-     * @param  array<string,int>  $required
-     * @param  list<array<string,mixed>>  $selected
-     * @return list<array<string,mixed>>
-     */
-    private function select(array $pool, array $required, int $judges = 0, int $regions = 0, array $selected = [], int $offset = 0, bool $distinctEvents = true): array
-    {
-        $remaining = array_sum($required);
-        if ($remaining === 0) {
-            return $this->distinct($selected, 'judgeId') >= $judges && $this->distinct($selected, 'region') >= $regions ? $selected : [];
-        }
-        if ($this->distinct($selected, 'judgeId') + $remaining < $judges || $this->distinct($selected, 'region') + $remaining < $regions) {
-            return [];
-        }
-        $events = $distinctEvents ? array_column($selected, 'entry_id') : [];
-        $sources = array_column($selected, 'title_id');
-        $candidates = [];
-        $counts = [];
-        foreach ($pool as $index => $credential) {
-            $code = $this->requiredCode($credential['code'], $required);
-            if ($index < $offset || ($required[$code] ?? 0) < 1 || in_array($credential['entry_id'], $events, true) || in_array($credential['title_id'], $sources, true)
-                || ($judges > 0 && trim((string) ($credential['judgeId'] ?? '')) === '')) {
-                continue;
-            }
-            $candidates[$index] = $credential;
-            $counts[$code] = ($counts[$code] ?? 0) + 1;
-        }
-        foreach ($required as $code => $count) {
-            if (($counts[$code] ?? 0) < $count) {
-                return [];
-            }
-        }
-        if (count(array_unique(array_column($candidates, $distinctEvents ? 'entry_id' : 'title_id'))) < $remaining
-            || $this->distinct([...$selected, ...array_values($candidates)], 'judgeId') < $judges
-            || $this->distinct([...$selected, ...array_values($candidates)], 'region') < $regions
-            || ! $this->canCoverJudgesAndRegions($selected, array_values($candidates), $judges, $regions, $remaining)) {
-            return [];
-        }
-        foreach ($candidates as $index => $credential) {
-            $next = $required;
-            $next[$this->requiredCode($credential['code'], $required)]--;
-            $proof = $this->select($pool, $next, $judges, $regions, [...$selected, $credential], $index + 1, $distinctEvents);
-            if ($proof !== []) {
-                return $proof;
-            }
-        }
-
-        return [];
-    }
-
-    /**
-     * @param  list<array<string,mixed>>  $selected
-     * @param  list<array<string,mixed>>  $candidates
-     */
-    private function canCoverJudgesAndRegions(array $selected, array $candidates, int $judges, int $regions, int $remaining): bool
-    {
-        $neededJudges = max(0, $judges - $this->distinct($selected, 'judgeId'));
-        $neededRegions = max(0, $regions - $this->distinct($selected, 'region'));
-        $requiredPairs = $neededJudges + $neededRegions - $remaining;
-        if ($requiredPairs <= 0 || $neededJudges === 0 || $neededRegions === 0) {
-            return true;
-        }
-        $knownJudges = array_fill_keys(array_column($selected, 'judgeId'), true);
-        $knownRegions = array_fill_keys(array_column($selected, 'region'), true);
-        $edges = [];
-        foreach ($candidates as $credential) {
-            $judge = trim((string) ($credential['judgeId'] ?? ''));
-            $region = trim((string) ($credential['region'] ?? ''));
-            if ($judge !== '' && $region !== '' && ! isset($knownJudges[$judge]) && ! isset($knownRegions[$region])) {
-                $edges['judge:'.$judge]['region:'.$region] = true;
-            }
-        }
-        $matched = [];
-        foreach (array_keys($edges) as $judge) {
-            $visited = [];
-            if ($this->matchRegion($judge, $edges, $matched, $visited) && count($matched) >= $requiredPairs) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  array<string,array<string,true>>  $edges
-     * @param  array<string,string>  $matched
-     * @param  array<string,true>  $visited
-     */
-    private function matchRegion(string $judge, array $edges, array &$matched, array &$visited): bool
-    {
-        foreach (array_keys($edges[$judge] ?? []) as $region) {
-            if (isset($visited[$region])) {
-                continue;
-            }
-            $visited[$region] = true;
-            if (! isset($matched[$region]) || $this->matchRegion($matched[$region], $edges, $matched, $visited)) {
-                $matched[$region] = $judge;
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** @param array<string,int> $required */
-    private function requiredCode(string $code, array $required): string
-    {
-        return isset($required['SPORT_NATIONAL_DIRECT_PROOF']) && in_array($code, ['SPORT_CH_RUS', 'SPORT_CH_RKF', 'SPORT_CUP_RUS'], true)
-            ? 'SPORT_NATIONAL_DIRECT_PROOF' : $code;
-    }
-
-    /**
      * @param  list<array<string,mixed>>  $history
      * @param  list<string>  $codes
      * @return list<array<string,mixed>>
@@ -447,12 +300,6 @@ final class RegionalSportChampionships
     private function withCodes(array $history, array $codes, string $kind): array
     {
         return array_values(array_filter($history, fn (array $credential): bool => ($credential['kind'] ?? '') === $kind && in_array($credential['code'], $codes, true)));
-    }
-
-    /** @param list<array<string,mixed>> $credentials */
-    private function distinct(array $credentials, string $key): int
-    {
-        return count(array_unique(array_filter(array_map(fn (array $credential): string => trim((string) ($credential[$key] ?? '')), $credentials), fn (string $value): bool => $value !== '')));
     }
 
     /** @param array<string,mixed> $credential */

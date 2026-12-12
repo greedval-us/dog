@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Collection;
 
 final class RegulatedEventSettlement
 {
+    private const CAREER_BATCH_SIZE = 100;
+
     public function __construct(
         private RegulatedEventPreparation $preparation,
         private EventTitleRecorder $titles,
@@ -36,28 +38,47 @@ final class RegulatedEventSettlement
     {
         $entries = ($frozenEntries ?? $event->entries()->where('status', 'frozen')->orderBy('id')->get())->keyBy('id');
         $calculation ??= $this->preparation->calculate($event, $entries);
-        $groupRing = EventRegulationData::isGroupRing($event);
         foreach ($entries as $entry) {
             $entry->result = $calculation->results[$entry->id];
             $entry->rank = $calculation->ranks[$entry->id];
         }
-        foreach ($calculation->awards as $award) {
-            $entry = $entries->get($award['entry_id']);
-            if ($entry === null || $entry->is_npc || ! $pets->has($entry->pet_id)) {
-                continue;
+        $this->titles->recordEventAwards($event, $entries, $pets, $calculation->awards);
+        $winners = [];
+        foreach ($entries->chunk(self::CAREER_BATCH_SIZE) as $batch) {
+            foreach ($this->publishBatch($event, $batch, $owners, $pets) as $petId) {
+                $winners[] = $petId;
             }
-            $this->titles->record($event, $entry, $pets->get($entry->pet_id), $award);
         }
+
+        return $winners;
+    }
+
+    /**
+     * Limit career history in memory while publishing the full standings in one transaction.
+     *
+     * @param  Collection<int,GameEventEntry>  $entries
+     * @param  Collection<int,User>  $owners
+     * @param  Collection<int,Pet>  $pets
+     * @return list<int>
+     */
+    private function publishBatch(GameEvent $event, Collection $entries, Collection $owners, Collection $pets): array
+    {
+        $groupRing = EventRegulationData::isGroupRing($event);
+        $memberCareer = in_array($event->discipline, ['couple', 'breeders'], true) && $groupRing;
+        $show = GameEventDiscipline::from($event->discipline)->isExhibition();
+        $prepared = $this->career->prepare($event, $this->competitors($entries, $pets, $memberCareer));
         $winners = [];
         foreach ($entries as $entry) {
-            $owner = $owners->get($entry->user_id);
-            $pet = $pets->get($entry->pet_id);
+            $owner = $entry->user_id === null ? null : $owners->get($entry->user_id);
             $entry->status = 'completed';
             $entry->completed_at = $event->ends_at;
             $entry->prize = ! $entry->is_npc && $owner !== null && $entry->rank !== null
                 ? ($event->rules['prizes'][$entry->rank - 1] ?? 0) : 0;
             $entry->save();
-            if (! $entry->is_npc && $groupRing) {
+            if ($entry->is_npc) {
+                continue;
+            }
+            if ($groupRing) {
                 foreach (EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id) as $id) {
                     $member = $pets->get($id);
                     if ($member !== null && $member->activity_token === $entry->operation_token) {
@@ -68,31 +89,30 @@ final class RegulatedEventSettlement
                 }
             }
             $won = $entry->rank === 1 && ($entry->result['qualified'] ?? false);
-            $memberCareer = in_array($event->discipline, ['couple', 'breeders'], true) && $groupRing;
-            if (! $entry->is_npc && $memberCareer) {
+            if ($memberCareer) {
                 foreach ($entry->snapshot['members'] as $savedMember) {
                     $member = $pets->get($savedMember['id']);
                     if ($member !== null) {
-                        $this->career->record($event, $entry, $member);
+                        $this->career->record($event, $entry, $member, null);
                         if ($won) {
                             $winners[] = $member->id;
                         }
                     }
                 }
             }
-            if ($entry->is_npc || $owner === null || $pet === null) {
+            $pet = $entry->pet_id === null ? null : $pets->get($entry->pet_id);
+            if ($owner === null || $pet === null) {
                 continue;
             }
             if ($entry->prize > 0) {
                 $this->wallet->change($owner, 'coins', $entry->prize, 'event-entry:'.$entry->id.':prize', 'event_prize');
             }
             if (! $memberCareer) {
-                $this->career->record($event, $entry, $pet);
+                $this->career->record($event, $entry, $pet, $prepared[$pet->id] ?? null);
                 if ($won) {
                     $winners[] = $pet->id;
                 }
             }
-            $show = GameEventDiscipline::from($event->discipline)->isExhibition();
             $this->progress->award($owner, $entry, fn (GameEventEntry $completed): PlayerProgressFact => new PlayerProgressFact(
                 $show ? 'exhibition' : 'competition', $completed->completed_at,
                 competitionWin: $won && ! $show, exhibitionWin: $won && $show,
@@ -105,5 +125,28 @@ final class RegulatedEventSettlement
         }
 
         return $winners;
+    }
+
+    /**
+     * @param  Collection<int,GameEventEntry>  $entries
+     * @param  Collection<int,Pet>  $pets
+     * @return Collection<int,Pet>
+     */
+    private function competitors(Collection $entries, Collection $pets, bool $memberCareer): Collection
+    {
+        $competitors = [];
+        foreach ($entries as $entry) {
+            if ($entry->is_npc) {
+                continue;
+            }
+            $ids = $memberCareer ? array_column($entry->snapshot['members'], 'id') : [$entry->pet_id];
+            foreach ($ids as $id) {
+                if ($id !== null && ($pet = $pets->get($id)) !== null) {
+                    $competitors[$pet->id] = $pet;
+                }
+            }
+        }
+
+        return new Collection($competitors);
     }
 }

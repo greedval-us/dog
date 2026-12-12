@@ -57,7 +57,10 @@ function parentFixture(): BreedingParent {
 function puppyFixture(): Puppy {
     return {
         id: 9,
+        fatherId: 4,
+        motherId: 5,
         name: 'Puppy',
+        ageMonths: 1,
         breed: 'Pit bull',
         breedCode: 'pitbull',
         illustration: null,
@@ -76,7 +79,7 @@ function puppyFixture(): Puppy {
         status: 'listed',
         price: 50,
         expiresAt: '2026-10-11T12:00:00Z',
-        seller: { name: 'Other player', username: 'other' },
+        seller: { id: 25, name: 'Other player', username: 'other' },
     };
 }
 async function renderPage(
@@ -85,7 +88,18 @@ async function renderPage(
     locale = 'en',
     coins = 0,
 ): Promise<string> {
-    const panel = defineComponent({ setup: () => () => h(component, props) });
+    const pageProps = {
+        ...(component === MyPuppies || component === PuppyMarket
+            ? { parentTitles: {} }
+            : {}),
+        ...(component === MyPuppies
+            ? { listingPrice: { min: 1, max: 1000000, default: 500 } }
+            : {}),
+        ...props,
+    };
+    const panel = defineComponent({
+        setup: () => () => h(component, pageProps),
+    });
     return renderToString(
         createSSRApp({
             render: () =>
@@ -101,7 +115,9 @@ async function renderPage(
                         props: {
                             locale,
                             errors: {},
-                            auth: { user: { username: 'preview', coins } },
+                            auth: {
+                                user: { id: 1, username: 'preview', coins },
+                            },
                             ...props,
                         },
                     },
@@ -120,12 +136,14 @@ function breedingFixture() {
     return {
         serverNow: '2026-10-20T12:00:00Z',
         pregnancySeconds: 15,
+        puppyDecisionDays: 3,
         cooldownSeconds: 15,
         breedingMinimumMonths: 18,
         breedingMaximumMonths: 120,
         access: { level: 5, requiredLevel: 5, allowed: true },
         dogs: [mother],
         ownListings: [],
+        listingPrice: { min: 1, max: 1000000, default: 100 },
         listings: [
             { id: 1, price: 100, owner: { username: 'other' }, pet: father },
         ],
@@ -267,6 +285,19 @@ it('only offers publication for male dogs and retains withdrawal for existing of
     expect(maleHtml).toContain('Publish or update offer');
 });
 
+it('uses the server price range and suggested fee for a new breeding offer', async () => {
+    const html = await renderPage(Breeding, {
+        ...breedingFixture(),
+        dogs: [{ ...parentFixture(), sex: 'male' }],
+        listingPrice: { min: 25, max: 875, default: 135 },
+    });
+
+    const input = html.match(/<input[^>]*id="breeding-price"[^>]*>/)?.[0];
+    expect(input).toContain('min="25"');
+    expect(input).toContain('max="875"');
+    expect(input).toContain('value="135"');
+});
+
 it('loads the saved fee when editing a male dog’s breeding offer', async () => {
     const father = { ...parentFixture(), sex: 'male' as const };
 
@@ -343,7 +374,7 @@ it('allows an own-parent pairing with zero coins despite a quoted listing fee', 
 
 it('blocks buying one’s own puppy and links to its management page', async () => {
     const puppy = puppyFixture();
-    puppy.seller = { name: 'Player', username: 'preview' };
+    puppy.seller = { id: 1, name: 'Player', username: 'renamed' };
 
     const html = await renderPage(
         PuppyMarket,
@@ -365,9 +396,30 @@ it('blocks buying one’s own puppy and links to its management page', async () 
     expect(html).toMatch(/<button[^>]*disabled/);
 });
 
+it('does not treat a player offer with a missing seller as a kennel purchase', async () => {
+    const html = await renderPage(
+        PuppyMarket,
+        {
+            serverNow: '2026-10-20T12:00:00Z',
+            puppies: [{ ...puppyFixture(), seller: null, price: 500 }],
+            source: 'players',
+            freeSlots: 1,
+            blocked: false,
+            kennelPrice: 500,
+            pagination: { previousCursor: null, nextCursor: null },
+        },
+        'en',
+        1000,
+    );
+
+    expect(html).toContain('This puppy is no longer available to purchase.');
+    expect(html).toMatch(/<button[^>]*disabled/);
+});
+
 it('shows the exact purchase shortfall and omits deadlines for kennel puppies', async () => {
     const puppy = puppyFixture();
     puppy.status = 'kennel';
+    puppy.ageMonths = 121;
     puppy.price = null;
     puppy.seller = null;
 
@@ -389,11 +441,60 @@ it('shows the exact purchase shortfall and omits deadlines for kennel puppies', 
     expect(html).toContain('You need 200 more coins.');
     expect(html).not.toContain('Decision deadline');
     expect(html).toContain('Waiting for a home at the kennel');
+    expect(html).toContain('Age: 10 years 1 month');
+});
+
+it.each([
+    ['ru', 3, 'Реши за 3 дня'],
+    ['en', 1, 'Decide within 1 day'],
+] as const)(
+    'uses the configured decision window in %s',
+    async (locale, days, label) => {
+        const html = await renderPage(
+            MyPuppies,
+            {
+                serverNow: '2026-10-20T12:00:00Z',
+                puppyDecisionDays: days,
+                puppies: [],
+                pregnancies: [],
+                freeSlots: 1,
+                blocked: false,
+                parentId: null,
+                pagination: { previousCursor: null, nextCursor: null },
+            },
+            locale,
+        );
+
+        expect(html).toContain(label);
+    },
+);
+
+it('displays the shared titles of both parents for each sibling', async () => {
+    const puppy = puppyFixture();
+    const award = { discipline: 'agility', frequency: 'daily' };
+    const html = await renderPage(MyPuppies, {
+        serverNow: '2026-10-20T12:00:00Z',
+        puppyDecisionDays: 3,
+        puppies: [puppy, { ...puppy, id: 10 }],
+        parentTitles: {
+            [puppy.fatherId]: [{ ...award, name: 'Father trophy' }],
+            [puppy.motherId]: [{ ...award, name: 'Mother trophy' }],
+        },
+        pregnancies: [],
+        freeSlots: 1,
+        blocked: false,
+        parentId: null,
+        pagination: { previousCursor: null, nextCursor: null },
+    });
+
+    expect(html.match(/Father trophy/g)).toHaveLength(2);
+    expect(html.match(/Mother trophy/g)).toHaveLength(2);
 });
 
 it('preserves a parent filter in pagination and blocks keeping puppies with no free slot', async () => {
     const html = await renderPage(MyPuppies, {
         serverNow: '2026-10-20T12:00:00Z',
+        puppyDecisionDays: 3,
         puppies: [puppyFixture()],
         pregnancies: [],
         freeSlots: 0,
@@ -410,6 +511,7 @@ it('preserves a parent filter in pagination and blocks keeping puppies with no f
 it('shows a second-level countdown for a pending birth', async () => {
     const html = await renderPage(MyPuppies, {
         serverNow: '2026-10-20T12:00:00Z',
+        puppyDecisionDays: 3,
         puppies: [],
         pregnancies: [
             {
@@ -432,6 +534,7 @@ it('refreshes waiting puppies at their decision deadlines as well as pending bir
     const puppy = puppyFixture();
     await renderPage(MyPuppies, {
         serverNow: '2026-10-20T12:00:00Z',
+        puppyDecisionDays: 3,
         puppies: [puppy],
         pregnancies: [
             {
@@ -466,6 +569,7 @@ it('refreshes player puppy offers at the decision deadline', async () => {
     expect(deadlineEvents.dates).toContain(puppy.expiresAt);
     expect(deadlineEvents.props).toEqual([
         'puppies',
+        'parentTitles',
         'freeSlots',
         'blocked',
         'pagination',
@@ -495,6 +599,7 @@ it('removes the selected market puppy when its offer disappears during a refresh
     let selection!: {
         choose: (puppy: Puppy) => void;
         buy: () => void;
+        form: { expected_seller_id: number | null };
         selected: Ref<Puppy | null | undefined>;
     };
     const setup = PuppyMarket.setup!;
@@ -519,6 +624,7 @@ it('removes the selected market puppy when its offer disappears during a refresh
     );
     selection.choose(puppy);
     expect(selection.selected.value?.id).toBe(puppy.id);
+    expect(selection.form.expected_seller_id).toBe(25);
 
     puppies.splice(0);
     selection.buy();
@@ -544,6 +650,7 @@ it('removes a puppy selected for keeping when the decision deadline refresh remo
     });
     await renderPage(MyPuppies, {
         serverNow: '2026-10-20T12:00:00Z',
+        puppyDecisionDays: 3,
         puppies,
         pregnancies: [],
         freeSlots: 1,

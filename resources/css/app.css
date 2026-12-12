@@ -425,7 +425,8 @@
 }
 .event-overview-facts {
     display: grid;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 32px;
 }
 .event-overview-facts > div {
     display: flex;
@@ -444,10 +445,6 @@
     text-align: right;
     font-size: 13px;
     font-weight: 600;
-}
-.event-overview-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 32px;
 }
 .event-prizes,
 .event-gear-modifiers,
@@ -1604,7 +1601,7 @@
 }
 .shop-detail {
     position: sticky;
-    top: 24px;
+    top: 96px;
 }
 .shop-detail .surface-card {
     gap: 18px;
@@ -1728,20 +1725,8 @@
     }
 }
 @media (max-width: 650px) {
-    .shop-heading {
-        gap: 16px;
-    }
-    .shop-categories {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        padding: 4px 4px 10px;
-        margin: 18px -4px 10px;
-    }
     .shop-category {
         flex-shrink: 0;
-    }
-    .shop-grid {
-        grid-template-columns: minmax(0, 1fr);
     }
     .shop-dialog .shop-artwork {
         max-height: 160px;
@@ -2126,7 +2111,7 @@
     border-radius: 16px;
 }
 .breed-choice .breed-artwork-portrait {
-    height: clamp(210px, 22vw, 310px);
+    height: 170px;
     padding: 10px 12px 0;
 }
 .breed-artwork-portrait > svg {
@@ -2280,13 +2265,6 @@
     .kennel-gift {
         margin-top: 0;
         font-size: 13px;
-    }
-    .breed-grid {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 16px;
-    }
-    .breed-choice .breed-artwork-portrait {
-        height: 240px;
     }
     .kennel-adoption-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -2784,15 +2762,13 @@
     margin-top: 4px;
 }
 .pet-slots-hint {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     color: var(--muted-foreground);
     font-size: 11px;
     line-height: 1.5;
     overflow-wrap: anywhere;
-}
-.pet-slots-hint {
-    display: flex;
-    align-items: center;
-    gap: 5px;
 }
 .pet-slots-hint > svg {
     flex-shrink: 0;
@@ -4313,7 +4289,7 @@
 }
 .pet-skill-levels {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
     gap: 6px;
     margin: 14px 0;
 }
@@ -7288,6 +7264,7 @@
     .mobile-navigation {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
         margin: 12px 16px 4px;
         padding: 8px;
         border: 1px solid var(--border);
@@ -8106,24 +8083,8 @@ a.pet-slot-action {
     background: var(--card);
 }
 @media (max-width: 650px) {
-    .pet-slots {
-        margin-bottom: 16px;
-        padding: 12px;
-        border-radius: 18px;
-    }
-    .pet-slots-grid {
-        gap: 7px;
-    }
-    .pet-slot-action {
-        height: 66px;
-    }
     .pet-slot-action > span:not(.pet-slot-selected) {
         font-size: 10px;
-    }
-    .pet-slot-action .pet-slot-avatar,
-    .pet-slot-action .pet-slot-avatar .game-asset-artwork {
-        width: 30px;
-        height: 30px;
     }
 }
 
@@ -8235,7 +8196,7 @@ a.pet-slot-action {
 }
 .player-work-days {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
     gap: 8px;
     margin: 16px 0;
     padding: 0;
@@ -9685,9 +9646,6 @@ a.pedigree-dog:focus-visible {
     font-size: 18px;
     font-weight: 700;
 }
-.breed-choice .breed-artwork-portrait {
-    height: 170px;
-}
 .section-disclosure > summary {
     display: flex;
     align-items: center;
@@ -9839,9 +9797,6 @@ a.pedigree-dog:focus-visible {
 .pet-appearance-disclosure .pet-gallery-strip {
     justify-content: flex-start;
 }
-.shop-detail {
-    top: 96px;
-}
 .dashboard-skeleton-care {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -9950,9 +9905,6 @@ a.pedigree-dog:focus-visible {
     }
 }
 @media (max-width: 650px) {
-    .mobile-navigation {
-        gap: 4px;
-    }
     .mobile-navigation .nav-item {
         min-height: 46px;
         padding: 10px;
@@ -10049,7 +10001,10 @@ a.pedigree-dog:focus-visible {
         margin-bottom: 0;
     }
     .shop-categories {
-        margin-block: 16px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 4px 4px 10px;
+        margin: 16px -4px;
         scrollbar-width: thin;
         scrollbar-color: var(--border) transparent;
     }
@@ -10098,6 +10053,7 @@ a.pedigree-dog:focus-visible {
     .pet-slots {
         padding: 10px;
         margin-bottom: 12px;
+        border-radius: 18px;
     }
     .pet-slots-header {
         margin-bottom: 8px;

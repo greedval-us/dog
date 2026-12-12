@@ -6,15 +6,26 @@ use InvalidArgumentException;
 
 final class ShowGroupRules
 {
+    /** Total group size includes the dog named in the entry. */
+    public const array MEMBER_LIMITS = [
+        'couple' => ['min' => 2, 'max' => 2],
+        'breeders' => ['min' => 3, 'max' => 5],
+    ];
+
     public function __construct(private ProgenyRingRules $progeny = new ProgenyRingRules) {}
+
+    public static function allowsMemberCount(string $discipline, int $count): bool
+    {
+        $limits = self::MEMBER_LIMITS[$discipline] ?? null;
+
+        return $limits !== null && $count >= $limits['min'] && $count <= $limits['max'];
+    }
 
     /** @param list<array{id:int,breed_id:int,sex:string,owner_id:?int,breeder_key:?string,kennel_key:?string}> $members */
     public function compositionReason(string $discipline, array $members): ?string
     {
         $count = count($members);
-        if (($discipline === 'couple' && $count !== 2)
-            || ($discipline === 'breeders' && ($count < 3 || $count > 5))
-            || ! in_array($discipline, ['couple', 'breeders'], true)
+        if (! self::allowsMemberCount($discipline, $count)
             || count(array_unique(array_column($members, 'id'))) !== $count
             || count(array_unique(array_column($members, 'breed_id'))) !== 1) {
             return 'events.errors.group_members';
@@ -35,7 +46,7 @@ final class ShowGroupRules
      */
     public function candidateReason(string $discipline, array $anchor, array $candidate): ?string
     {
-        if (! in_array($discipline, ['couple', 'breeders'], true) || $anchor['id'] === $candidate['id'] || $anchor['breed_id'] !== $candidate['breed_id']) {
+        if (! isset(self::MEMBER_LIMITS[$discipline]) || $anchor['id'] === $candidate['id'] || $anchor['breed_id'] !== $candidate['breed_id']) {
             return 'events.errors.group_members';
         }
         if ($discipline === 'couple') {

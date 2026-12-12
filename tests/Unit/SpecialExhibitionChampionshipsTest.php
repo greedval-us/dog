@@ -47,6 +47,28 @@ test('winner exchange requires a CAC under another judge and does not grant a ju
     expect(array_column($awards, 'code'))->toContain('CH_RUS')->not->toContain('JCH_RUS');
 });
 
+test('national winner exchange and its progress use the configured winner codes and their shows', function () {
+    $balance = specialChampionshipBalance();
+    $balance['special_exhibitions']['national_exchanges']['winner_codes'] = ['RW'];
+    $rules = new SpecialExhibitionChampionships(new EventChampionshipRules($balance), $balance);
+    $profile = specialChampionshipProfile();
+    $credentials = [specialChampionshipCredential(1, 'EAW'), specialChampionshipCredential(2, 'CAC')];
+
+    $goals = array_column($rules->progress($profile, $credentials, 100), null, 'code');
+    $path = array_column($goals['CH_RUS']['paths'], null, 'key')['named_winner_and_other_cac'];
+    expect(array_column($rules->calculate($profile, $credentials, 100), 'code'))->not->toContain('CH_RUS');
+    expect($path['ready'])->toBeFalse()
+        ->and($path['targets'])->toBe([['codes' => ['RW'], 'specialShow' => ['russia']]]);
+
+    $credentials[] = specialChampionshipCredential(3, 'RW', 'russia', 'rkf_cup');
+    $awards = array_column($rules->calculate($profile, $credentials, 100), null, 'code');
+    $goals = array_column($rules->progress($profile, $credentials, 100), null, 'code');
+    $path = array_column($goals['CH_RUS']['paths'], null, 'key')['named_winner_and_other_cac'];
+    expect($awards['CH_RUS']['details']['credential_title_ids'])->toBe([2, 3])
+        ->and($path['ready'])->toBeTrue()
+        ->and($path['proof_title_ids'])->toBe([2, 3]);
+});
+
 test('absolute winners require both legs of the same monthly edition', function (string $leg, string $edition, bool $eligible) {
     $credentials = [specialChampionshipCredential(1, 'EAW'), specialChampionshipCredential(2, 'EAW', leg: $leg, edition: $edition)];
 

@@ -1,24 +1,16 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowRight, Award, Trophy } from '@lucide/vue';
-import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { formatAgeMonths } from '@/lib/petAge';
 import { show } from '@/routes/game-events';
 import type { PetCareerTitle } from '@/types/pet-career';
 
 defineProps<{ label: string; petId: number; titles: PetCareerTitle[] }>();
 const { t, number, locale } = useI18n();
-const formatter = computed(
-    () =>
-        new Intl.DateTimeFormat(locale.value, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'Europe/Moscow',
-        }),
-);
+const { awardDate } = useGameEventTime();
 </script>
 
 <template>
@@ -67,9 +59,7 @@ const formatter = computed(
                     <p>
                         {{
                             t('Last awarded: {date}', {
-                                date: formatter.format(
-                                    new Date(title.awardedAt),
-                                ),
+                                date: awardDate(title.awardedAt),
                             })
                         }}
                     </p>

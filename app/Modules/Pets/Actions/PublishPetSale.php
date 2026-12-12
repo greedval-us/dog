@@ -4,6 +4,7 @@ namespace App\Modules\Pets\Actions;
 
 use App\Models\PetSaleListing;
 use App\Models\User;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\PetOwnershipEligibility;
@@ -13,13 +14,13 @@ use Illuminate\Support\Facades\DB;
 
 final class PublishPetSale
 {
-    public const MAXIMUM_PRICE = 1000000;
+    public const int MAXIMUM_PRICE = ListingPriceRules::MAXIMUM;
 
     public function __construct(private PetLifecycle $lifecycle, private PetOwnershipEligibility $eligibility, private PetDecayCalculator $decay) {}
 
     public function handle(User $user, int $petId, int $price): PetSaleListing
     {
-        if ($price < 1 || $price > self::MAXIMUM_PRICE) {
+        if (! ListingPriceRules::allows($price)) {
             throw new PetUnavailable('ownership.errors.price');
         }
         $this->lifecycle->synchronizeOwner($user);

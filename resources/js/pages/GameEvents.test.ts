@@ -40,6 +40,7 @@ function eventFixture(
         prizes: [100, 60, 40],
         entryCount: 0,
         calculationVersion: 3,
+        offspringLimits: { min: 3, max: 5 },
         fieldSize: 8,
         participationRules: {
             playerDailyLimit: 3,
@@ -72,6 +73,7 @@ async function renderCalendar(
     openEventPreviews: GameEventSummary[] = [],
     serverNow?: string,
     calendarRefreshing = false,
+    eventTimezone = 'Europe/Moscow',
 ) {
     const panel = defineComponent({
         setup: () => () =>
@@ -97,7 +99,7 @@ async function renderCalendar(
                         rescuedProps: [],
                         flash: {},
                         rememberedState: {},
-                        props: { locale, errors: {} },
+                        props: { locale, eventTimezone, errors: {} },
                     },
                 }),
         }),
@@ -280,6 +282,27 @@ it.each(['ru', 'en'])(
         expect(html).toContain('Pico, Milo');
     },
 );
+
+it('uses the configured time zone for finals and time labels', async () => {
+    const html = await renderCalendar(
+        [
+            eventFixture({
+                discipline: 'conformation',
+                finals: [finalFixture()],
+            }),
+        ],
+        'ru',
+        undefined,
+        undefined,
+        [],
+        undefined,
+        false,
+        'Asia/Tokyo',
+    );
+
+    expect(html).toContain('Часовой пояс событий — Asia/Tokyo');
+    expect(html).toContain('04:10 Asia/Tokyo');
+});
 
 it('distinguishes pending selection, an empty qualified field and cancellation', async () => {
     const pending = finalFixture({

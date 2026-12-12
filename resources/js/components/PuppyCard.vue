@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { PawPrint } from '@lucide/vue';
+import { computed } from 'vue';
 import DogStats from '@/components/DogStats.vue';
 import DogCompetitionCredentials from '@/components/DogCompetitionCredentials.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useBreedingMessages } from '@/composables/useBreedingMessages';
-import type { Puppy } from '@/types/breeding';
+import type { Puppy, PuppyParentTitles } from '@/types/breeding';
 
-defineProps<{ puppy: Puppy }>();
+const props = defineProps<{ puppy: Puppy; parentTitles: PuppyParentTitles }>();
+const fatherTitles = computed(() => props.parentTitles[props.puppy.fatherId]);
+const motherTitles = computed(() => props.parentTitles[props.puppy.motherId]);
 const { t, number } = useI18n();
-const { date } = useBreedingMessages();
+const { date, puppyAge } = useBreedingMessages();
 </script>
 
 <template>
@@ -24,6 +27,7 @@ const { date } = useBreedingMessages();
             </div>
         </div>
         <div class="breeding-tags">
+            <span>{{ puppyAge(puppy.ageMonths) }}</span>
             <span>{{ t(puppy.sex === 'male' ? 'Male' : 'Female') }}</span
             ><span>{{ puppy.coatLabel }}</span
             ><span>{{
@@ -41,18 +45,15 @@ const { date } = useBreedingMessages();
         </p>
         <DogCompetitionCredentials :exterior="puppy.exterior" />
         <div
-            v-if="
-                puppy.parentTitles?.father.length ||
-                puppy.parentTitles?.mother.length
-            "
+            v-if="fatherTitles?.length || motherTitles?.length"
             class="puppy-parent-titles"
         >
             <DogCompetitionCredentials
-                :titles="puppy.parentTitles?.father"
+                :titles="fatherTitles"
                 title-label="Father’s titles"
             />
             <DogCompetitionCredentials
-                :titles="puppy.parentTitles?.mother"
+                :titles="motherTitles"
                 title-label="Mother’s titles"
             />
             <p class="field-hint">

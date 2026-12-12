@@ -77,33 +77,51 @@ class GameEventEntry extends Model
 
             return;
         }
-        $this->constrainParticipants($query, $petIds, $petIds);
+        $this->constrainParticipants($query, $petIds);
+    }
+
+    /** @param Builder<GameEventEntry> $query */
+    #[Scope]
+    protected function involvingOwner(Builder $query, int $ownerId): void
+    {
+        $query->where(function (Builder $entries) use ($ownerId): void {
+            $entries->where('user_id', $ownerId)->orWhere(function (Builder $members) use ($ownerId): void {
+                $this->constrainParticipants($members, Pet::query()->where('user_id', $ownerId)->select('id'));
+            });
+        });
     }
 
     /** @param Builder<GameEventEntry> $query */
     #[Scope]
     protected function involvingOuterPet(Builder $query): void
     {
-        $this->constrainParticipants($query, [new Expression('pets.id')], [new Expression('to_jsonb(pets.id)')]);
+        $this->constrainParticipants($query, [new Expression('pets.id')]);
     }
 
     /**
      * @param  Builder<GameEventEntry>  $query
-     * @param  list<int|Expression<covariant literal-string>>  $petIds
-     * @param  list<int|Expression<covariant literal-string>>  $jsonIds
+     * @param  list<int>|array{Expression<covariant literal-string>}|Builder<Pet>  $petIds
      */
-    private function constrainParticipants(Builder $query, array $petIds, array $jsonIds): void
+    private function constrainParticipants(Builder $query, array|Builder $petIds): void
     {
-        $query->where(function (Builder $entries) use ($petIds, $jsonIds): void {
-            $entries->whereIn('pet_id', $petIds)->orWhere(function (Builder $groups) use ($jsonIds): void {
+        $query->where(function (Builder $entries) use ($petIds): void {
+            $entries->whereIn('pet_id', $petIds)->orWhere(function (Builder $groups) use ($petIds): void {
                 $groups->whereHas('event', fn (Builder $events) => $events->whereIn('discipline', ['progeny', 'couple', 'breeders'])
-                    ->where('rules->version', 3)->whereIn('rules->regulation->format', ['progeny_ring', 'couple_ring', 'breeders_ring']))
-                    ->where(function (Builder $members) use ($jsonIds): void {
-                        foreach ($jsonIds as $petId) {
-                            $members->orWhereJsonContains('plan->offspring_ids', $petId);
-                            $members->orWhereJsonContains('plan->member_ids', $petId);
-                        }
-                    });
+                    ->where('rules->version', 3)->whereIn('rules->regulation->format', ['progeny_ring', 'couple_ring', 'breeders_ring']));
+
+                $singleId = is_array($petIds) && count($petIds) === 1 ? $petIds[0] : null;
+                $memberId = is_int($singleId) ? $singleId : new Expression('to_jsonb(pets.id)');
+                $membership = fn (Builder $members) => $members
+                    ->whereJsonContains('game_event_entries.plan->offspring_ids', $memberId)
+                    ->orWhereJsonContains('game_event_entries.plan->member_ids', $memberId);
+                if ($singleId !== null) {
+                    $groups->where($membership);
+
+                    return;
+                }
+
+                $candidates = $petIds instanceof Builder ? clone $petIds : Pet::query()->whereKey($petIds);
+                $groups->whereExists($candidates->where($membership));
             });
         });
     }

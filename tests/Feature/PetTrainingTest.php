@@ -62,7 +62,7 @@ test('training refuses needs just below fifty percent without spending supplies'
 
     $this->actingAs($pet->user)->post(route('pets.care.store', $pet), [
         'variant' => 'training:'.$training->id, 'items' => ['sports' => $item->id], 'token' => (string) Str::uuid(),
-    ])->assertSessionHasErrors(['care' => __('Training requires health, satiety and hydration of at least 50%.')]);
+    ])->assertSessionHasErrors(['care' => __('Training requires health, satiety and hydration of at least :minimum%.', ['minimum' => 50])]);
     $this->assertDatabaseHas('pets', ['id' => $pet->id, 'energy' => 100, 'activity' => null]);
     $this->assertDatabaseHas('inventory_items', ['id' => $item->id, 'remaining_uses' => 5]);
     $this->assertDatabaseCount('pet_care_actions', 0);

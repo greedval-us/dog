@@ -63,7 +63,7 @@ return [
     ],
     'notes' => [
         'historical_proof' => 'This historical title has no saved list of the exact supporting documents. Its diploma is shown here; awards from the same results are not counted as proof.',
-        'interval' => 'A new certificate must be earned on or after :date Moscow time. Waiting alone does not meet this condition.',
+        'interval' => 'A new certificate must be earned on or after :date. Waiting alone does not meet this condition.',
         'compatible_evidence' => 'The counts alone are not enough: the same set of documents must meet all conditions for events, judges, regions and dates.',
         'missing_documents' => 'Some supporting documents could not be loaded. Refresh your dog’s career.',
         'conditional' => 'A certificate depends on the result and the number of starters; registration alone does not earn an award.',

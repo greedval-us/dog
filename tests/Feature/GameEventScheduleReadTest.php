@@ -350,6 +350,38 @@ test('background event processing bootstraps an empty calendar and can repeat', 
     expect(GameEvent::query()->count())->toBe($count);
 });
 
+test('calendar settings control daily coverage, judge rotation and reserved monthly show times', function () {
+    $this->travelTo('2026-10-04 03:00:00 UTC');
+    config([
+        'game-events.regulation_calendar.epoch' => '2026-10-04',
+        'game-events.regulation_calendar.days_ahead' => 1,
+        'game-events.regulation_calendar.judge_rotation_days' => 1,
+        'game-events.regulation_calendar.weekly_time' => '17:15',
+        'game-events.regulation_calendar.monthly_time' => '10:00',
+        'game-events.special_calendar.days_ahead' => 0,
+        'game-events.special_calendar.reserved_times' => ['10:01'],
+    ]);
+    $breed = Dog::factory()->create(['event_profile' => ['recognized_rkf' => true]]);
+
+    $this->artisan('events:process')->assertSuccessful();
+
+    $sport = GameEvent::query()->where('discipline', 'agility')->oldest('starts_at')->get();
+    $daily = $sport->where('frequency', 'daily');
+    expect($daily->pluck('rules.regulation.judgeId')->all())->toBe(['virtual-judge-1', 'virtual-judge-3'])
+        ->and($sport->firstWhere('frequency', 'weekly')->starts_at->setTimezone('Europe/Moscow')->format('Y-m-d H:i'))->toBe('2026-10-04 17:15')
+        ->and($sport->firstWhere('frequency', 'monthly')->starts_at->setTimezone('Europe/Moscow')->format('Y-m-d H:i'))->toBe('2026-10-31 10:00');
+    $show = GameEvent::query()->where('discipline', 'conformation')->where('frequency', 'monthly')
+        ->where('rules->regulation->breedId', $breed->id)->sole();
+    expect($show->starts_at->setTimezone('Europe/Moscow')->format('Y-m-d H:i'))->toBe('2026-10-04 10:02')
+        ->and($show->rules['regulation'])->toMatchArray(['system' => 'rkf', 'country' => 'RU', 'region' => 'moscow']);
+    $rings = GameEvent::query()->where('rules->linked_show_id', $show->id)->get();
+    expect($rings)->toHaveCount(3);
+    foreach ($rings as $ring) {
+        expect($ring->rules['stages'])->toBe(['type', 'uniformity', 'movement'])
+            ->and($ring->rules['regulation']['region'])->toBe('moscow');
+    }
+});
+
 test('background processing repairs invalid legacy roster counts outside the generated calendar', function (mixed $storedCount) {
     $this->travelTo('2026-10-04 06:00:00 UTC');
     Dog::factory()->create();

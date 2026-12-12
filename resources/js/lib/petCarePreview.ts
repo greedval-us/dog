@@ -11,7 +11,7 @@ import type {
 } from '@/types/pet-care';
 
 export function careModifiers(
-    care: Pick<PetCare, 'modifierKeys' | 'buffs' | 'debuffs'>,
+    care: Pick<PetCare, 'modifierKeys' | 'limits' | 'buffs' | 'debuffs'>,
     now: number,
 ): CareModifiers {
     const result: CareModifiers = {};
@@ -23,7 +23,10 @@ export function careModifiers(
         }
     }
     for (const key of care.modifierKeys) {
-        result[key] = Math.max(-50, Math.min(50, result[key] ?? 0));
+        result[key] = Math.max(
+            care.limits.minimumModifier,
+            Math.min(care.limits.maximumModifier, result[key] ?? 0),
+        );
     }
     return result;
 }
@@ -32,7 +35,7 @@ export function petCarePreview(
     option: CareOption,
     items: CareItem[],
     pet: Pick<PlayerPet, 'states' | 'energy'>,
-    care: Pick<PetCare, 'modifierKeys' | 'buffs' | 'debuffs'>,
+    care: Pick<PetCare, 'modifierKeys' | 'limits' | 'buffs' | 'debuffs'>,
     now: number,
 ) {
     const modifiers = careModifiers(care, now);
@@ -60,8 +63,11 @@ export function petCarePreview(
     }
     for (const [state, bonus] of Object.entries(itemBonuses)) {
         const key = state as DogState;
-        effects[key] = (effects[key] ?? 0) + Math.max(0, Math.min(30, bonus));
+        effects[key] =
+            (effects[key] ?? 0) +
+            Math.max(0, Math.min(care.limits.maximumItemBonus, bonus));
     }
+    let energyGainCapped = false;
     const stateEffects = Object.entries(effects).map(([state, amount]) => {
         const key = state as DogState;
         const modifierKey: CareModifier = `${key}_${amount >= 0 ? 'gain' : 'loss'}_percent`;
@@ -71,6 +77,7 @@ export function petCarePreview(
                     10000,
             ) / 10000;
         const current = state === 'energy' ? energyAfterCost : pet.states[key];
+        if (state === 'energy') energyGainCapped = adjusted > 100 - current;
         return {
             state: key,
             amount:
@@ -116,7 +123,7 @@ export function petCarePreview(
         stateEffects,
         statGains,
         energyCostPercentage,
-        energyGainCapped: (option.effects.energy ?? 0) > 100 - energyAfterCost,
+        energyGainCapped,
         grantedEffects: [...granted.values()],
         risks: [...risks.values()],
         recoveryEffects: care.debuffs.filter(

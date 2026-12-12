@@ -10,6 +10,7 @@ use App\Models\PetSaleListing;
 use App\Models\User;
 use App\Modules\Pets\Actions\PublishPetSale;
 use App\Modules\Pets\Actions\PurchasePetSale;
+use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetPetMarket;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +39,9 @@ class PetSaleController extends Controller
         try {
             $publish->handle($this->player($request), $pet->id, (int) $request->validated('price'));
         } catch (PetUnavailable $exception) {
-            throw ValidationException::withMessages(['ownership' => __($exception->getMessage())]);
+            $separator = app()->getLocale() === 'ru' ? ' ' : ',';
+            $limits = array_map(static fn (int $value): string => number_format($value, 0, '.', $separator), ListingPriceRules::RANGE);
+            throw ValidationException::withMessages(['ownership' => __($exception->getMessage(), $limits)]);
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __('ownership.listed')]);
 

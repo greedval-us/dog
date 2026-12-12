@@ -4,6 +4,9 @@ namespace App\Modules\Pets\DTO;
 
 use App\Models\GameEvent;
 use App\Models\User;
+use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
+use App\Modules\Inventory\CanicrossKit;
+use App\Modules\Pets\Calculators\ShowGroupRules;
 
 final readonly class GameEventSummaryData
 {
@@ -24,6 +27,10 @@ final readonly class GameEventSummaryData
             'hasOwnEntry' => $event->entries->whereIn('status', ['registered', 'frozen', 'completed'])->isNotEmpty(),
             'fieldSize' => (int) ($event->rules['field_size'] ?? 8),
             'calculationVersion' => (int) $event->rules['version'],
+            'offspringLimits' => [
+                'min' => (int) config('event_regulations.regulations.shows.progeny_minimum'),
+                'max' => (int) config('event_regulations.regulations.shows.progeny_maximum'),
+            ],
             'regulation' => EventRegulationData::fromEvent($event, app()->getLocale()),
             'participationRules' => [
                 'playerDailyLimit' => (int) config('game-events.daily_limit', 3),
@@ -32,6 +39,16 @@ final readonly class GameEventSummaryData
             ],
             'canRegister' => self::canRegister($event, $user),
             'stages' => array_map(fn (string $key): array => ['key' => $key, 'label' => EventRegulationData::isRegulated($event) ? __('events.stages.'.$key) : $key, 'options' => ['careful', 'balanced', 'bold']], $event->rules['stages']),
+        ];
+    }
+
+    /** @return array{memberLimits:array{min:int,max:int}|null,requiredGearSlots:list<string>,modifierCap:float} */
+    public static function registrationRules(GameEvent $event): array
+    {
+        return [
+            'memberLimits' => ShowGroupRules::MEMBER_LIMITS[$event->discipline] ?? null,
+            'requiredGearSlots' => CanicrossKit::requiredSlots($event->discipline),
+            'modifierCap' => CompetitionAmmunitionRules::MODIFIER_CAP,
         ];
     }
 

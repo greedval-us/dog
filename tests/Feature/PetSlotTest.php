@@ -98,6 +98,31 @@ test('all eight paid slots can be opened at increasing prices up to nine', funct
         ->where('slots.8.unlocked', true)->where('slots.8.purchasable', false));
 });
 
+test('the slot catalogue controls availability and purchase validation', function () {
+    config(['pet_slots.prices.10' => ['coins' => 900, 'gems' => 90]]);
+    $owner = User::factory()->create(['coins' => 900, 'pet_slots' => 9]);
+
+    expect(app(GetPetSlots::class)->handle($owner)[9])->toMatchArray(['purchasable' => true, 'coins' => 900]);
+    $this->actingAs($owner)->post(route('pet-slots.store'), [
+        'slot' => 10, 'currency' => 'coins', 'expected_price' => 900,
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('users', ['id' => $owner->id, 'pet_slots' => 10, 'coins' => 0]);
+});
+
+test('missing slot prices stop sales without hiding previously unlocked slots', function () {
+    config(['pet_slots.prices.3' => ['coins' => 200]]);
+    $owner = User::factory()->create(['coins' => 500, 'pet_slots' => 4]);
+
+    $slots = app(GetPetSlots::class)->handle($owner);
+
+    expect($slots)->toHaveCount(4);
+    expect($slots[3])->toMatchArray(['unlocked' => true, 'purchasable' => false]);
+    $this->actingAs($owner)->post(route('pet-slots.store'), [
+        'slot' => 5, 'currency' => 'coins', 'expected_price' => 400,
+    ])->assertSessionHasErrors('slot');
+});
+
 test('guests and blocked players cannot buy slots', function () {
     $payload = ['slot' => 2, 'currency' => 'coins', 'expected_price' => 100];
     $this->post(route('pet-slots.store'), $payload)->assertRedirect(route('login'));

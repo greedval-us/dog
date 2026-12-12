@@ -8,6 +8,10 @@ use DateTimeInterface;
 
 final class GameEventAdmissionRules
 {
+    public const int MINIMUM_HEALTH_PERCENT = 60;
+
+    public const int MINIMUM_ENERGY_PERCENT = 35;
+
     /**
      * @param  array{active:bool, retired:bool, ageMonths:int, retiresAt?:DateTimeInterface|null, health:float, hasDisease:bool, energyPercentage:float, energy:float, busy:bool, activityEndsAt:DateTimeInterface|null}  $pet
      * @param  array{startsAt:DateTimeInterface, closesAt:DateTimeInterface, energyCost:float, minimumMonths?:int}  $event
@@ -26,10 +30,10 @@ final class GameEventAdmissionRules
         if ($discipline->isDocumentary()) {
             return $reasons;
         }
-        if ($pet['health'] < 60 || $pet['hasDisease']) {
+        if ($pet['health'] < self::MINIMUM_HEALTH_PERCENT || $pet['hasDisease']) {
             $reasons[] = 'events.errors.health';
         }
-        if ($pet['energyPercentage'] < 35 || $pet['energy'] < $event['energyCost']) {
+        if ($pet['energyPercentage'] < self::MINIMUM_ENERGY_PERCENT || $pet['energy'] < $event['energyCost']) {
             $reasons[] = 'events.errors.energy';
         }
         if ($pet['busy'] && ($pet['activityEndsAt'] === null || $pet['activityEndsAt'] > $event['closesAt'])) {

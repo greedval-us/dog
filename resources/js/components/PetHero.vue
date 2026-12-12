@@ -42,6 +42,7 @@ const date = (value: string) =>
                 compact
                 :effects="[...care.buffs, ...care.debuffs]"
                 :server-now="care.serverNow"
+                :limits="care.limits"
             />
         </div>
         <header class="pet-hero-identity">

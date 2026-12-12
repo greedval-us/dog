@@ -139,6 +139,32 @@ test('documentary progeny judging does not tell the player to restore the parent
             ->has('dogs.0.offspring', 1)->where('dogs.0.offspring.0.id', $offspring->id));
 });
 
+test('registration exposes only the required equipment slots and total group size for its discipline', function (string $discipline, array $slots, ?array $limits) {
+    $owner = User::factory()->create();
+    $event = GameEvent::factory()->create(['discipline' => $discipline]);
+
+    $details = app(GetGameEvents::class)->showState($owner, $event, 'en')['event'];
+
+    expect($details['requiredGearSlots'])->toBe($slots);
+    expect($details['memberLimits'])->toBe($limits);
+    expect($details['modifierCap'])->toBe(0.2);
+})->with([
+    'canicross' => ['canicross', ['body', 'line', 'handler'], null],
+    'couple' => ['couple', [], ['min' => 2, 'max' => 2]],
+    'breeders' => ['breeders', [], ['min' => 3, 'max' => 5]],
+]);
+
+test('documentary and group registration skip inventory queries', function (string $discipline) {
+    $owner = User::factory()->create();
+    $event = GameEvent::factory()->make(['discipline' => $discipline, 'rules' => [
+        'version' => 3, 'regulation' => ['format' => $discipline === 'progeny' ? 'documentary' : $discipline.'_ring'],
+    ]]);
+    $queries = app(GetGameEvents::class);
+    $this->expectsDatabaseQueryCount(0);
+
+    expect($queries->registrationEquipment($owner, 'en', $event))->toBeEmpty();
+})->with(['progeny', 'couple', 'breeders']);
+
 test('sport registration skips direct offspring queries even when the dog has offspring', function () {
     $owner = User::factory()->create();
     $parent = Pet::factory()->for($owner)->create();
@@ -157,6 +183,37 @@ test('sport registration skips direct offspring queries even when the dog has of
     expect($offspringQueries)->toBeEmpty();
     expect($dogs)->toHaveCount(1);
     expect($dogs[0])->toMatchArray(['id' => $parent->id, 'offspring' => []]);
+});
+
+test('regulated registration calculates a division for each dog without loading ancestor trees', function () {
+    $owner = User::factory()->create();
+    $father = Pet::factory()->create();
+    $mother = Pet::factory()->female()->for($father->dog)->create();
+    Pet::factory()->count(4)->for($father->dog)->for($owner)->create([
+        'father_id' => $father->id, 'mother_id' => $mother->id, 'is_purebred' => true,
+        'born_at' => now()->subDays(30), 'event_profile' => ['height_cm' => 40],
+    ]);
+    $event = GameEvent::factory()->create(['rules' => [
+        'version' => 3, 'regulation' => ['version' => 2, 'system' => 'rkf'],
+        'stages' => ['approach', 'technical', 'finish'], 'energy_cost' => 20,
+    ]]);
+
+    DB::enableQueryLog();
+    try {
+        $dogs = app(GetGameEvents::class)->registrationDogs($owner, 'en', $event);
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($dogs)->toHaveCount(4);
+    foreach ($dogs as $dog) {
+        expect($dog['defaultEntryOption'])->toBe('agility_1');
+        expect($dog['preparation']['divisionLabel'])->toContain('M');
+        expect($dog['preparation']['pedigree']['knownParents'])->toBe(2);
+    }
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pets"') && str_contains($sql, '"father_id"')))->toBeEmpty();
 });
 
 test('participants default to the players heat and other heats can be inspected without exposing private plans', function () {

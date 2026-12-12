@@ -2,18 +2,20 @@
 import { ChevronDown, Trophy } from '@lucide/vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import type { EventTitle, GameEventDetail } from '@/types/game-event';
 
 defineProps<{
     event: Pick<
         GameEventDetail,
-        'discipline' | 'participationRules' | 'regulation'
+        'discipline' | 'participationRules' | 'regulation' | 'offspringLimits'
     >;
     groupRing: boolean;
     selectedMemberGroup: boolean;
     titles?: EventTitle[];
 }>();
 const { t, number } = useI18n();
+const { timezone } = useGameEventTime();
 </script>
 
 <template>
@@ -27,8 +29,9 @@ const { t, number } = useI18n();
                 <p>
                     {{
                         t(
-                            'A player may enter up to {limit} events per Moscow day across all dogs and disciplines.',
+                            'A player may enter up to {limit} events per day ({timezone}) across all dogs and disciplines.',
                             {
+                                timezone,
                                 limit: number(
                                     event.participationRules.playerDailyLimit,
                                 ),
@@ -56,8 +59,9 @@ const { t, number } = useI18n();
                     <p>
                         {{
                             t(
-                                'A dog may enter up to {limit} physical competitions and exhibitions combined per Moscow day.',
+                                'A dog may enter up to {limit} physical competitions and exhibitions combined per day ({timezone}).',
                                 {
+                                    timezone,
                                     limit: number(
                                         event.participationRules.petDailyLimit,
                                     ),
@@ -86,7 +90,10 @@ const { t, number } = useI18n();
                             ? t(
                                   'The judge compares breed type, uniformity and movement of the group in the ring. Past titles add no judging bonus.',
                               )
-                            : t(`events.judging.${event.discipline}`)
+                            : t(
+                                  `events.judging.${event.discipline}`,
+                                  event.offspringLimits,
+                              )
                     }}
                 </p>
                 <template v-if="event.regulation">

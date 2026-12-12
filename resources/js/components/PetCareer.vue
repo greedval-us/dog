@@ -15,27 +15,19 @@ import PetTitleProgress from '@/components/PetTitleProgress.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
+import { useGameEventTime } from '@/composables/useGameEventTime';
 import { usePetCareer } from '@/composables/usePetCareer';
 import { index, show } from '@/routes/game-events';
 import type { PetCareer } from '@/types/pet-career';
 import { groupEventAwards } from '@/lib/eventAwards';
 
 const props = defineProps<{ petId: number; career?: PetCareer | null }>();
-const { t, number, locale } = useI18n();
+const { t, number } = useI18n();
 const { data, loading, failed, load, retry } = usePetCareer(
     () => props.petId,
     () => props.career,
 );
-const dateFormatter = computed(
-    () =>
-        new Intl.DateTimeFormat(locale.value, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            timeZone: 'Europe/Moscow',
-        }),
-);
-const date = (value: string) => dateFormatter.value.format(new Date(value));
+const { awardDate: date } = useGameEventTime();
 const awardGroups = computed(() => groupEventAwards(data.value?.titles ?? []));
 const summaries = computed(() =>
     data.value

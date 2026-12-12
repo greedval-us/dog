@@ -13,6 +13,8 @@ use App\Modules\Kennel\Actions\PurchaseKennelPet;
 use App\Modules\Kennel\DTO\AdoptStarterPetData;
 use App\Modules\Kennel\DTO\PurchaseKennelPetData;
 use App\Modules\Pets\Actions\CompletePetCare;
+use App\Modules\Pets\Actions\PublishPetSale;
+use App\Modules\Pets\Actions\PurchasePetSale;
 use App\Modules\Pets\Actions\StartPetCare;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Services\PlayerProgress;
@@ -285,6 +287,26 @@ test('dog adoption and kennel purchases unlock achievements inside the acquisiti
     $this->assertDatabaseHas('users', ['id' => $player->id, 'coins' => 500, 'experience' => '0']);
     $this->assertDatabaseCount('kennel_purchases', 3);
     $this->assertDatabaseCount('currency_transactions', 3);
+});
+
+test('buying the third dog from a player permanently unlocks pack leader once even after resale', function () {
+    $this->seed(AchievementSeeder::class);
+    $buyer = User::factory()->create(['coins' => 200, 'pet_slots' => 3]);
+    Pet::factory()->count(2)->for($buyer)->create();
+    app(PlayerProgress::class)->refreshAchievements($buyer);
+    $seller = User::factory()->create();
+    $pet = Pet::factory()->for($seller)->create();
+    $listing = app(PublishPetSale::class)->handle($seller, $pet->id, 100);
+    $token = (string) Str::uuid();
+
+    $purchase = app(PurchasePetSale::class);
+    $purchase->handle($buyer, $listing->id, 100, $token);
+    $purchase->handle($buyer, $listing->id, 100, $token);
+    $resale = app(PublishPetSale::class)->handle($buyer, $pet->id, 100);
+    $purchase->handle($seller, $resale->id, 100, (string) Str::uuid());
+
+    expect(achievementProgress($buyer, 'pack-leader')->unlocked_at)->not->toBeNull();
+    expect($buyer->notifications->where('data.kind', 'achievement'))->toHaveCount(1);
 });
 
 test('care completion unlocks its achievement once and replay grants no extra progress or rewards', function () {
