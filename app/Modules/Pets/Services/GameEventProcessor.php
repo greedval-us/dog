@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 final class GameEventProcessor
 {
@@ -24,12 +25,26 @@ final class GameEventProcessor
     public function processDue(?CarbonImmutable $at = null, ?User $owner = null, ?int $limit = null): int
     {
         $at = ($at ?? CarbonImmutable::now())->startOfSecond();
+
+        return $this->processBatch($this->dueBatch($at, $owner, $limit), $at);
+    }
+
+    /** @return Collection<int, GameEvent> */
+    private function dueBatch(CarbonImmutable $at, ?User $owner = null, ?int $limit = null): Collection
+    {
         $limit ??= (int) config('game-events.processing.background_batch_size', 100);
         if ($limit < 1 || $limit > 1000) {
             throw new InvalidArgumentException('Event processing batch size must be between 1 and 1000.');
         }
+
+        return $this->dueEvents($at, $owner)->orderBy('starts_at')->orderBy('id')->limit($limit)->get();
+    }
+
+    /** @param Collection<int, GameEvent> $batch */
+    private function processBatch(Collection $batch, CarbonImmutable $at): int
+    {
         $count = 0;
-        foreach ($this->dueEvents($at, $owner)->orderBy('starts_at')->orderBy('id')->limit($limit)->get() as $event) {
+        foreach ($batch as $event) {
             $count += $this->process($event, $at) ? 1 : 0;
         }
 
@@ -38,10 +53,15 @@ final class GameEventProcessor
 
     public function drainDue(CarbonImmutable $at): int
     {
+        $at = $at->startOfSecond();
         $processed = 0;
-        do {
-            $processed += $this->processDue($at);
-        } while ($this->hasDueEvents($at));
+        while (($batch = $this->dueBatch($at))->isNotEmpty()) {
+            $count = $this->processBatch($batch, $at);
+            if ($count === 0 && $this->dueEvents($at, null)->whereKey($batch->modelKeys())->exists()) {
+                throw new RuntimeException('No progress processing due game events: '.implode(', ', $batch->modelKeys()));
+            }
+            $processed += $count;
+        }
 
         return $processed;
     }
@@ -65,8 +85,7 @@ final class GameEventProcessor
     private function dueEvents(CarbonImmutable $at, ?User $owner): Builder
     {
         $query = GameEvent::query()->where(fn (Builder $query) => $query
-            ->where(fn (Builder $registration) => $registration->where('status', 'registration')->where('closes_at', '<=', $at)
-                ->where(fn (Builder $ready) => $ready->whereNull('rules->group_freezes_at')->orWhere('rules->group_freezes_at', '<=', $at->utc()->toIso8601String())))
+            ->where(fn (Builder $registration) => $this->registrations->due($registration, $at))
             ->orWhere(fn (Builder $frozen) => $frozen->where('status', 'frozen')->where('ends_at', '<=', $at)));
         if ($owner !== null) {
             $query->whereHas('entries', fn (Builder $entries) => $entries->involvingOwner($owner->id)->whereIn('status', ['registered', 'frozen']));

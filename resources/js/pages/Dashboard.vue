@@ -2,6 +2,7 @@
 import { Deferred, Head, Link, router, usePoll } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
+import { petActivityProps } from '@/lib/petActivityProps';
 import { ArrowRight } from '@lucide/vue';
 import GameAssetArtwork from '@/components/GameAssetArtwork.vue';
 import PetAppearanceControls from '@/components/PetAppearanceControls.vue';
@@ -80,7 +81,7 @@ watch(
 );
 
 usePoll(60_000, {
-    only: ['pet', 'care', 'skills', 'ownership'],
+    only: petActivityProps,
     headers: backgroundRequestHeaders,
 });
 </script>
@@ -247,7 +248,7 @@ usePoll(60_000, {
                                     :disabled="reloading"
                                     @click="
                                         router.reload({
-                                            only: ['care', 'ownership'],
+                                            only: petActivityProps,
                                         })
                                     "
                                     >{{ t('Retry') }}</Button

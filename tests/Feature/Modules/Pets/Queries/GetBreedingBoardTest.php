@@ -28,7 +28,7 @@ function breedingBoardPair(): array
     return [$owner, $mother, $father, $listing];
 }
 
-test('the breeding board exposes the actual game month age limits and puppy decision window', function () {
+test('the breeding board exposes age limits, the puppy decision window and inheritance rules without a selection', function () {
     config(['doglive.puppy_decision_days' => 2]);
     [$owner] = breedingBoardPair();
 
@@ -37,6 +37,18 @@ test('the breeding board exposes the actual game month age limits and puppy deci
     expect($board['breedingMinimumMonths'] ?? null)->toBe(18);
     expect($board['breedingMaximumMonths'] ?? null)->toBe(120);
     expect($board['puppyDecisionDays'])->toBe(2);
+    expect($board['breedingRules'])->toMatchArray([
+        'minLitterSize' => 2,
+        'maxLitterSize' => 5,
+        'startingPercent' => 20,
+        'coatGenerations' => 3,
+        'trainingThresholds' => [70, 90],
+        'neutralPercent' => 50,
+        'minBonusPercent' => 3,
+        'maxBonusPercent' => 5,
+        'maxPenaltyPercent' => 15,
+        'variationPercent' => 2,
+    ]);
 });
 
 test('breeding cards and forecast show untreated parent disease', function (string $parent) {

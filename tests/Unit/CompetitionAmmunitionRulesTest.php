@@ -33,9 +33,19 @@ test('unsafe or incomplete ammunition metadata cannot be equipped', function (ar
     'not a numeric bonus' => [['modifiers' => ['pace' => '0.05']]],
     'nonfinite bonus' => [['modifiers' => ['pace' => NAN]]],
     'excess total modifiers' => [['modifiers' => ['pace' => 0.10, 'focus' => 0.10]]],
+    'slightly over budget' => [['modifiers' => ['precision' => 0.10, 'pace' => 0.07, 'stamina' => 0.010001]]],
     'missing description' => [['description' => ['ru' => 'Подготовка']]],
     'blank description' => [['description' => ['ru' => ' ', 'en' => 'Steady running']]],
     'preparation gear on the course' => [['slot' => 'preparation']],
+]);
+
+test('an item exactly at the modifier budget is valid in either order', function (array $modifiers) {
+    $item = [...competitionAmmunitionFixture(), 'modifiers' => $modifiers];
+
+    expect((new CompetitionAmmunitionRules)->metadata(['competition' => $item]))->toBe($item);
+})->with([
+    [['precision' => 0.10, 'pace' => 0.07, 'stamina' => 0.01]],
+    [['pace' => 0.07, 'stamina' => 0.01, 'precision' => 0.10]],
 ]);
 
 test('ordinary items provide no competition modifiers', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 class RegisterGameEventRequest extends UpdateGameEventRequest
@@ -16,7 +17,7 @@ class RegisterGameEventRequest extends UpdateGameEventRequest
         return [
             ...parent::rules(),
             'pet_id' => ['required', 'integer', 'min:1'],
-            'fee' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'fee' => ['required', 'integer', 'min:'.GameEventAdmissionRules::MINIMUM_FEE, 'max:'.GameEventAdmissionRules::MAXIMUM_FEE],
             'token' => ['required', 'uuid'],
         ];
     }

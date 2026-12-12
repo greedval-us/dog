@@ -7,8 +7,6 @@ final class SpecialExhibitionChampionships
 {
     private const array BREED_TITLE_RULES = ['CH_BREED' => ['KCHP', 4], 'JCH_BREED' => ['JKCHP', 3], 'VCH_BREED' => ['VKCHP', 3]];
 
-    private const array NATIONAL_CERTIFICATES = ['CH_RUS' => 'CAC', 'JCH_RUS' => 'JCAC', 'VCH_RUS' => 'VCAC'];
-
     /** @param array<string,mixed> $balance */
     public function __construct(private EventChampionshipRules $legacy, private array $balance, private ChampionshipProgress $criteria = new ChampionshipProgress) {}
 
@@ -30,21 +28,8 @@ final class SpecialExhibitionChampionships
     {
         $history = $evidence->history;
         $awards = [];
-        $standardProfile = $evidence->standardProfile;
-        $standardHistory = $evidence->standardHistory;
-        foreach ($this->legacy->calculate('conformation', $standardProfile, $standardHistory, $at) as $award) {
-            if (isset($evidence->grandTitles[$award['code']])) {
-                continue;
-            }
-            $proof = $standardHistory;
-            foreach (array_reverse(array_keys($proof)) as $index) {
-                $reduced = $proof;
-                unset($reduced[$index]);
-                if (in_array($award['code'], array_column($this->legacy->calculate('conformation', $standardProfile, array_values($reduced), $at), 'code'), true)) {
-                    $proof = $reduced;
-                }
-            }
-            $this->grant($awards, $history, $profile, $award['code'], array_values($proof), 'standard', '');
+        foreach ($this->legacy->standardShowProofs($evidence, $at) as $code => $proof) {
+            $this->grant($awards, $history, $profile, $code, $proof, 'standard', '');
         }
         if (! ($profile['registered'] ?? false) || ! ($profile['recognized_rkf'] ?? false)) {
             return $awards;
@@ -114,7 +99,7 @@ final class SpecialExhibitionChampionships
         }
         $gates = $this->criteria->profileRequirements([...$profile, 'pedigree_complete' => ($profile['pedigree_complete'] ?? false) || ($profile['pedigree_exempt'] ?? false)], 'rkf');
         $doubleCount = $evidence->doubledCertificateCount();
-        foreach (self::NATIONAL_CERTIFICATES as $code => $certificate) {
+        foreach (EventChampionshipRules::NATIONAL_CERTIFICATES as $code => $certificate) {
             $receipts = $evidence->certificates($certificate, doubled: true);
             $target = [...$this->criteria->target($receipts, [$certificate], $doubleCount), 'specialShow' => $evidence->doubledShows($certificate)];
             $paths = $goals[$code]['paths'] ?? [];
@@ -258,7 +243,7 @@ final class SpecialExhibitionChampionships
     private function nationalExchanges(array &$awards, SpecialExhibitionEvidence $evidence, array $profile): void
     {
         $history = $evidence->history;
-        foreach (self::NATIONAL_CERTIFICATES as $code => $certificate) {
+        foreach (EventChampionshipRules::NATIONAL_CERTIFICATES as $code => $certificate) {
             $receipts = $evidence->certificates($certificate, doubled: true);
             $proof = $evidence->distinctProof($receipts, $evidence->doubledCertificateCount());
             $this->grant($awards, $history, $profile, $code, $proof, 'two_doubled_certificates', '');

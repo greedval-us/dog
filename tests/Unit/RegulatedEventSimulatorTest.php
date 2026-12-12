@@ -1,11 +1,32 @@
 <?php
 
+use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 
 function regulatedSimulationSnapshot(): array
 {
     return ['version' => 1, 'stats' => array_fill_keys(['speed', 'strength', 'agility', 'endurance', 'obedience', 'intelligence'], 100), 'states' => array_fill_keys(['health', 'energy', 'satiety', 'hydration', 'cleanliness', 'bond', 'mood'], 100), 'skills' => [], 'modifiers' => [], 'exterior' => ['type' => 90, 'structure' => 90, 'movement' => 90]];
 }
+
+test('canicross replays use the published weights and penalties with original defaults for legacy races', function () {
+    $balance = require dirname(__DIR__, 2).'/config/event_regulations.php';
+    $balance['simulation']['canicross_fault_seconds'] = 30;
+    $balance['simulation']['stage_weights']['canicross'][0] = ['speed' => 1.0];
+    $settings = (new RegulatedEventRules($balance))->simulationSettings('canicross');
+    $simulator = new RegulatedEventSimulator(require dirname(__DIR__, 2).'/config/event_regulations.php');
+    $legacy = ['version' => 3, 'regulation' => ['format' => 'canicross'], 'stages' => ['start', 'course', 'finish']];
+    $plan = ['sport_class' => 'canicross_open', 'handler_category' => 'open', 'stages' => array_fill(0, 3, 'balanced')];
+    $snapshot = regulatedSimulationSnapshot();
+    $snapshot['stats']['speed'] = 0;
+
+    foreach ([15 => $legacy, 30 => [...$legacy, ...$settings]] as $penalty => $rules) {
+        $clear = $simulator->simulate('canicross', $snapshot, $plan, $rules, array_fill(0, 6, 0.99));
+        $fault = $simulator->simulate('canicross', $snapshot, $plan, $rules, [0.0, 0.99, 0.99, 0.99, 0.99, 0.99]);
+
+        expect($fault['stages'][0]['time'])->toEqualWithDelta($clear['stages'][0]['time'] + $penalty, 0.001);
+        expect($clear['stages'][0]['factors']['quality'])->toBe($penalty === 30 ? 0.0 : 52.9412);
+    }
+});
 
 test('one novice nosework false alert costs fifteen points without elimination', function () {
     $simulator = new RegulatedEventSimulator(require dirname(__DIR__, 2).'/config/event_regulations.php');

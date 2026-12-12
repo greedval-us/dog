@@ -7,8 +7,13 @@ use InvalidArgumentException;
 
 final class RegulatedEventRules
 {
+    private NoseworkEntryRules $nosework;
+
     /** @param array<string, mixed> $balance */
-    public function __construct(private array $balance) {}
+    public function __construct(private array $balance)
+    {
+        $this->nosework = new NoseworkEntryRules($balance['regulations']['nosework'] ?? []);
+    }
 
     /**
      * @param  array<string, mixed>  $regulation
@@ -22,7 +27,7 @@ final class RegulatedEventRules
             'progeny', 'couple', 'breeders' => [[]],
             'agility' => array_map(fn (int $level): array => ['sport_class' => 'agility_'.$level], [1, 2, 3]),
             'canicross' => [['sport_class' => 'canicross_open', 'handler_category' => 'open']],
-            'nosework' => $this->noseworkPlans($regulation),
+            'nosework' => $this->nosework->plans($regulation),
             default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
         };
         $options = [];
@@ -47,13 +52,19 @@ final class RegulatedEventRules
      */
     public function noseworkTimeLimit(array $regulation, array $plan): int
     {
-        $class = ($regulation['format'] ?? '') === 'odor_test' ? 'nw_test' : ($plan['sport_class'] ?? 'nw_0');
-        $limit = $this->balance['regulations']['nosework']['time_limits'][$class] ?? null;
-        if (! is_int($limit) || $limit < 1) {
-            throw new InvalidArgumentException('Unknown nosework search time limit.');
+        return $this->nosework->timeLimit($regulation, $plan);
+    }
+
+    /** @return array{stage_weights:list<array<string, float>>, canicross_fault_seconds?:int} */
+    public function simulationSettings(string $discipline): array
+    {
+        $simulation = $this->balance['simulation'];
+        $settings = ['stage_weights' => $simulation['stage_weights'][$discipline]];
+        if ($discipline === 'canicross') {
+            $settings['canicross_fault_seconds'] = $simulation['canicross_fault_seconds'];
         }
 
-        return $limit;
+        return $settings;
     }
 
     /** @return array{careful:float,balanced:float,bold:float} */
@@ -216,28 +227,6 @@ final class RegulatedEventRules
 
     /**
      * @param  array<string,mixed>  $regulation
-     * @return list<array<string,mixed>>
-     */
-    private function noseworkPlans(array $regulation): array
-    {
-        $plans = [];
-        foreach ($this->balance['regulations']['nosework']['odors'] as $program => $odors) {
-            if (($regulation['format'] ?? '') === 'odor_test') {
-                foreach ($odors as $odor) {
-                    $plans[] = ['sport_class' => 'nw_test', 'program' => $program, 'test_type' => $odor];
-                }
-            } else {
-                foreach (['nw_0', 'nw_1', 'nw_2', 'nw_3', 'nw_v'] as $class) {
-                    $plans[] = ['sport_class' => $class, 'program' => $program];
-                }
-            }
-        }
-
-        return $plans;
-    }
-
-    /**
-     * @param  array<string,mixed>  $regulation
      * @param  array<string,mixed>  $profile
      * @param  array<string,mixed>  $plan
      */
@@ -250,69 +239,49 @@ final class RegulatedEventRules
         if ($ageMonths < $this->minimumMonths($discipline, $regulation, $plan)) {
             return $reason.'age';
         }
-        if (in_array($discipline, ['conformation', 'progeny', 'couple', 'breeders'], true)) {
-            $recognized = $profile[($regulation['system'] ?? 'rkf') === 'fci' ? 'recognized_fci' : 'recognized_rkf'] ?? false;
-            if (! $recognized || ! ($profile['registered'] ?? false)) {
-                return $reason.'registry';
-            }
-            if (isset($regulation['breedId']) && $regulation['breedId'] !== ($profile['breed_id'] ?? null)) {
-                return $reason.'breed';
-            }
-            if ($discipline !== 'conformation') {
-                return null;
-            }
-            $class = ExhibitionClass::tryFrom($plan['exhibition_class'] ?? '');
-            if ($class === null || ! $class->includes($ageMonths)) {
-                return $reason.'age';
-            }
-            if ($class === ExhibitionClass::Working && (! ($profile['working_breed'] ?? false) || ! ($profile['working_certificate'] ?? false))) {
-                return $reason.'working_certificate';
-            }
-            if ($class === ExhibitionClass::Champion && array_intersect($profile['championships'] ?? [], ['CH_RUS', 'CIB', 'CIE']) === []) {
-                return $reason.'champion';
-            }
-            if ($class === ExhibitionClass::ClubChampion && (($regulation['rank'] ?? '') !== 'specialty' || ! in_array('CH_CLUB', $profile['championships'] ?? [], true))) {
-                return $reason.'champion';
-            }
-        } elseif ($discipline === 'agility') {
-            $level = (int) ($profile['agility_level'] ?? 1);
-            $available = $profile['agility_available_levels'] ?? [$level];
-            $class = $plan['sport_class'] ?? '';
-            if (! in_array($class, array_map(fn (int $value): string => 'agility_'.$value, $available), true)) {
-                return $reason.'qualification';
-            }
-            if (($regulation['system'] ?? '') === 'fci' && (! ($profile['recognized_fci'] ?? false) || ! ($profile['registered'] ?? false))) {
-                return $reason.'registry';
-            }
-        } elseif ($discipline === 'nosework') {
-            $class = $plan['sport_class'] ?? '';
-            $program = $plan['program'] ?? '';
-            $odors = $this->balance['regulations']['nosework']['odors'][$program] ?? null;
-            if ($odors === null) {
-                return $reason.'program';
-            }
-            if (($regulation['format'] ?? '') === 'odor_test') {
-                return $class === 'nw_test' && in_array($plan['test_type'] ?? '', $odors, true) ? null : $reason.'odor';
-            }
-            $required = $this->balance['regulations']['nosework']['required_odors'][$class] ?? null;
-            if ($required === null || count(array_intersect(array_slice($odors, 0, $required), $profile['nosework_tests'][$program] ?? [])) !== $required) {
-                return $reason.'odor';
-            }
-            $level = (int) ($profile['nosework_levels'][$program] ?? 0);
-            if ($class === 'nw_v') {
-                if (($profile['nosework_nw0_qualifications'][$program] ?? 0) < 2) {
-                    return $reason.'qualification';
-                }
-            } elseif ($class !== 'nw_'.$level) {
-                return $reason.'qualification';
-            }
-        } elseif ($discipline === 'canicross') {
-            if (($plan['sport_class'] ?? '') !== 'canicross_open' || ($plan['handler_category'] ?? 'open') !== 'open') {
-                return $reason.'class';
-            }
-            if (($regulation['system'] ?? 'rkf') !== 'rkf') {
-                return $reason.'unsupported_format';
-            }
+
+        return match ($discipline) {
+            'conformation', 'progeny', 'couple', 'breeders' => ExhibitionEntryRules::ineligibility($discipline, $regulation, $profile, $ageMonths, $plan),
+            'agility' => $this->agilityIneligibility($regulation, $profile, $plan),
+            'nosework' => $this->nosework->ineligibility($regulation, $profile, $plan),
+            'canicross' => $this->canicrossIneligibility($regulation, $plan),
+            default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
+        };
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @param  array<string,mixed>  $profile
+     * @param  array<string,mixed>  $plan
+     */
+    private function agilityIneligibility(array $regulation, array $profile, array $plan): ?string
+    {
+        $reason = 'events.regulations.unavailable.';
+        $level = (int) ($profile['agility_level'] ?? 1);
+        $available = $profile['agility_available_levels'] ?? [$level];
+        $class = $plan['sport_class'] ?? '';
+        if (! in_array($class, array_map(fn (int $value): string => 'agility_'.$value, $available), true)) {
+            return $reason.'qualification';
+        }
+        if (($regulation['system'] ?? '') === 'fci' && (! ($profile['recognized_fci'] ?? false) || ! ($profile['registered'] ?? false))) {
+            return $reason.'registry';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @param  array<string,mixed>  $plan
+     */
+    private function canicrossIneligibility(array $regulation, array $plan): ?string
+    {
+        $reason = 'events.regulations.unavailable.';
+        if (($plan['sport_class'] ?? '') !== 'canicross_open' || ($plan['handler_category'] ?? 'open') !== 'open') {
+            return $reason.'class';
+        }
+        if (($regulation['system'] ?? 'rkf') !== 'rkf') {
+            return $reason.'unsupported_format';
         }
 
         return null;

@@ -10,7 +10,7 @@ import {
     Trophy,
     Users,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import GameEventEntryForm from '@/components/GameEventEntryForm.vue';
 import EventRegulationSummary from '@/components/EventRegulationSummary.vue';
 import GameEventResults from '@/components/GameEventResults.vue';
@@ -19,6 +19,7 @@ import HelpHint from '@/components/HelpHint.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
+import { useGameEventPolling } from '@/composables/useGameEventPolling';
 import { useI18n } from '@/composables/useI18n';
 import { useServerClock } from '@/composables/useServerClock';
 import { index, show as eventShow } from '@/routes/game-events';
@@ -29,6 +30,17 @@ const props = defineProps<GameEventEntryProps>();
 const { t, number } = useI18n();
 const { date, timezone } = useGameEventPresentation();
 const ownEntry = computed(() => props.entry ?? props.event.ownEntry ?? null);
+const entryForm = useTemplateRef('entryForm');
+useGameEventPolling(
+    () => props.event.status,
+    () => entryForm.value?.pending ?? false,
+    () =>
+        props.ownEntries?.length
+            ? props.ownEntries
+            : ownEntry.value
+              ? [ownEntry.value]
+              : [],
+);
 const groupRing = computed(() => isGroupRing(props.event.regulation?.format));
 const { now } = useServerClock(() =>
     props.event.groupContests?.length || props.event.progenyContest
@@ -295,6 +307,7 @@ const groupDescription = computed(() =>
                     <ChevronDown :size="16" aria-hidden="true" />
                 </summary>
                 <GameEventEntryForm
+                    ref="entryForm"
                     :event="event"
                     :server-now="serverNow"
                     :dogs="dogs"
@@ -309,6 +322,7 @@ const groupDescription = computed(() =>
         <template v-else>
             <QuestHintSlot anchors="quest-event-entry" />
             <GameEventEntryForm
+                ref="entryForm"
                 id="quest-event-entry"
                 :event="event"
                 :server-now="serverNow"

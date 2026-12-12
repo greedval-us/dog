@@ -18,7 +18,7 @@ import type { PlayerPet } from '@/types/pet';
 import type { PlayerProfile } from '@/types/player';
 
 const props = defineProps<{
-    player: PlayerProfile;
+    player: Pick<PlayerProfile, 'username'>;
     isOwner: boolean;
     pet: PlayerPet;
     appearance: PetAppearance;

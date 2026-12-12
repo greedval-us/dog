@@ -11,6 +11,8 @@ enum PetStat: string
     case Obedience = 'obedience';
     case Intelligence = 'intelligence';
 
+    public const int INITIAL_PERCENT = 20;
+
     public function potentialColumn(): string
     {
         return $this->value.'_potential';

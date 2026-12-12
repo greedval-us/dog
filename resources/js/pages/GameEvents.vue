@@ -12,8 +12,9 @@ import HelpHint from '@/components/HelpHint.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useGameEventTime } from '@/composables/useGameEventTime';
-import { useServerClock } from '@/composables/useServerClock';
+import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
+import { registrationPhase } from '@/lib/gameEventEntries';
 import { index } from '@/routes/game-events';
 import type {
     EventDiscipline,
@@ -61,7 +62,11 @@ function priority(event: GameEventSummary) {
             Date.parse(event.startsAt) <= now.value)
     )
         return -1;
-    if (event.canRegister) return 0;
+    if (
+        event.canRegister &&
+        registrationPhase(event, calendarTime.value) === 'open'
+    )
+        return 0;
     if (
         event.status === 'scheduled' ||
         event.status === 'locked' ||
@@ -98,11 +103,39 @@ const groups = computed(() => {
 const showsWithPendingFinals = computed(() =>
     calendarEvents.value.filter(hasPendingFinals),
 );
-const { now } = useServerClock(
-    () => (showsWithPendingFinals.value.length ? props.serverNow : undefined),
-    30_000,
-);
 const visibility = useDocumentVisibility();
+const calendarProps = [
+    'events',
+    'openEventPreviews',
+    'nextCursor',
+    'previousCursor',
+    'serverNow',
+    'calendarRefreshing',
+];
+const deadlines = computed(() => {
+    const loadedAt = Date.parse(props.serverNow ?? '');
+    return calendarEvents.value
+        .filter((event) => event.status === 'scheduled')
+        .flatMap((event) => [event.opensAt, event.closesAt])
+        .filter((time) => Date.parse(time) > loadedAt)
+        .sort((first, second) => Date.parse(second) - Date.parse(first));
+});
+const { now } = useDeadlineRefresh(
+    () =>
+        deadlines.value.length || showsWithPendingFinals.value.length
+            ? (props.serverNow ?? '')
+            : '',
+    () => deadlines.value,
+    calendarProps,
+    () => loading.value || visibility.value !== 'visible',
+);
+const calendarTime = computed(() => {
+    const boundary = deadlines.value.find(
+        (time) => Date.parse(time) <= now.value,
+    );
+    const timestamp = boundary ?? props.serverNow;
+    return timestamp ? Date.parse(timestamp) : undefined;
+});
 const waitingForCalendar = computed(
     () =>
         !mine.value &&
@@ -125,14 +158,7 @@ const shouldPoll = computed(
 const poll = usePoll(
     30_000,
     {
-        only: [
-            'events',
-            'openEventPreviews',
-            'nextCursor',
-            'previousCursor',
-            'serverNow',
-            'calendarRefreshing',
-        ],
+        only: calendarProps,
         headers: backgroundRequestHeaders,
     },
     { mode: 'rest', autoStart: shouldPoll.value },
@@ -267,10 +293,7 @@ function filter() {
                 class="calendar-discipline"
             >
                 <h2>{{ t(`events.discipline.${group.discipline}`) }}</h2>
-                <EventCalendarEntry
-                    :event="group.next"
-                    :server-now="serverNow"
-                />
+                <EventCalendarEntry :event="group.next" :now="calendarTime" />
                 <details
                     v-if="group.rest.length"
                     :key="group.next.id"
@@ -288,7 +311,7 @@ function filter() {
                         v-for="event in group.rest"
                         :key="event.id"
                         :event="event"
-                        :server-now="serverNow"
+                        :now="calendarTime"
                     />
                 </details>
             </section>

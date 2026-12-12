@@ -205,6 +205,7 @@ final class GetGameEventRegistrationDogs
             }
         }
         $stageKeys = array_values($event->rules['stages']);
+        $weights = $event->rules['stage_weights'] ?? null;
         $participationReason = $this->participation->reason($ownerId, $pet->id, $event, $participations);
         if ($participationReason !== null) {
             $reasons[] = $participationReason;
@@ -219,8 +220,8 @@ final class GetGameEventRegistrationDogs
             ], $locale), $reasons),
             'stages' => array_map(fn (int $index, string $key): array => [
                 'key' => $key,
-                'weights' => $this->performance->stageWeights($performanceDiscipline, $event->discipline === 'agility' ? $index % 3 : min(2, $index)),
-                'quality' => round($this->performance->stageQuality($performanceDiscipline, $snapshot['stats'], $snapshot['skills'], $event->discipline === 'agility' ? $index % 3 : min(2, $index)) * $preparation['careMultiplier'], 2),
+                'weights' => $this->performance->stageWeights($performanceDiscipline, $event->discipline === 'agility' ? $index % 3 : min(2, $index), $weights),
+                'quality' => round($this->performance->stageQuality($performanceDiscipline, $snapshot['stats'], $snapshot['skills'], $event->discipline === 'agility' ? $index % 3 : min(2, $index), $weights) * $preparation['careMultiplier'], 2),
             ], array_keys($stageKeys), $stageKeys),
         ];
     }

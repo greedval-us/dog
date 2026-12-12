@@ -169,13 +169,15 @@ const careToRestore = computed(() =>
                     </dd>
                 </div>
             </dl>
-            <p
-                v-if="preparation.consistencyBonus !== undefined"
-                class="event-note"
-            >
+            <p v-if="preparation.maxConsistencyBonus" class="event-note">
                 {{
                     t(
-                        'Experience in this discipline lowers the base error risk by up to 8 percentage points.',
+                        'Experience in this discipline lowers the base error risk by up to {limit} percentage points.',
+                        {
+                            limit: number(
+                                preparation.maxConsistencyBonus * 100,
+                            ),
+                        },
                     )
                 }}
             </p>

@@ -1,25 +1,21 @@
 import { useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, ref, watch } from 'vue';
+import { useGameEventClassification } from '@/composables/useGameEventClassification';
 import { useGameEventEquipment } from '@/composables/useGameEventEquipment';
 import { useServerClock } from '@/composables/useServerClock';
-import { useGameEventPolling } from '@/composables/useGameEventPolling';
 import {
     entryWasWithdrawn,
     invalidGroupSelection,
     invalidOffspringSelection,
     isGroupRing,
     isMemberGroupRing,
+    registrationPhase,
 } from '@/lib/gameEventEntries';
-import {
-    classificationKeys,
-    createEventPlan,
-    defaultEntryOption,
-    eventClassificationKeys,
-} from '@/lib/gameEventPlan';
+import { createEventPlan } from '@/lib/gameEventPlan';
+import { operationToken } from '@/lib/operationToken';
 import { register, update, cancel } from '@/routes/game-events';
 import type {
     EventDecision,
-    EventEntryOption,
     GameEventPlan,
     GameEventEntry,
     GameEventEntryProps,
@@ -98,46 +94,18 @@ export function useGameEventEntry(props: GameEventEntryProps) {
     const errorPanel = ref<HTMLElement | null>(null);
     const { now } = useServerClock(() => props.serverNow, 10_000);
     const pending = computed(() => form.processing || cancelForm.processing);
-    useGameEventPolling(
-        () => props.event.status,
-        () => pending.value,
-        () => ownEntry.value?.status,
-    );
     const selectedDog = computed(() =>
         props.dogs.find((dog) => dog.id === form.pet_id),
     );
-    const regulated = computed(() => Boolean(props.event.regulation));
-    const entryOptions = computed(() => selectedDog.value?.entryOptions ?? []);
-    const optionMatchesPlan = (option: EventEntryOption) =>
-        eventClassificationKeys(props.event).every(
-            (key) => option.plan[key] === form.plan[key],
-        );
-    const selectedEntryOption = computed(() =>
-        entryOptions.value.find(optionMatchesPlan),
-    );
-    function selectEntryOption(key: string): void {
-        const option = entryOptions.value.find((item) => item.key === key);
-        if (!option || option.eligible === false) return;
-        for (const key of classificationKeys) delete form.plan[key];
-        for (const key of eventClassificationKeys(props.event)) {
-            if (option.plan[key]) form.plan[key] = option.plan[key];
-        }
-    }
-    const selectedEntryOptionKey = computed({
-        get: () => selectedEntryOption.value?.key ?? '',
-        set: selectEntryOption,
-    });
-    const missingEntryOption = computed(
-        () =>
-            regulated.value &&
-            (!selectedEntryOption.value ||
-                selectedEntryOption.value.eligible === false),
-    );
-    const selectedExhibitionClass = computed(() =>
-        selectedDog.value?.availableClasses?.find(
-            (item) => item.key === form.plan.exhibition_class,
-        ),
-    );
+    const {
+        regulated,
+        entryOptions,
+        selectedEntryOption,
+        selectedEntryOptionKey,
+        missingEntryOption,
+        selectedExhibitionClass,
+        missingExhibitionClass,
+    } = useGameEventClassification(props, form, selectedDog, ownEntry);
     const blockedDog = computed(() =>
         Boolean(
             selectedDog.value &&
@@ -148,55 +116,6 @@ export function useGameEventEntry(props: GameEventEntryProps) {
                     selectedDog.value.groupEligibility?.eligible === false) ||
                 selectedDog.value.preparation?.blockingReasons.length),
         ),
-    );
-    const missingExhibitionClass = computed(
-        () =>
-            !regulated.value &&
-            props.event.discipline === 'conformation' &&
-            !selectedDog.value?.availableClasses.some(
-                (item) => item.key === form.plan.exhibition_class,
-            ),
-    );
-    watch(
-        () => [form.pet_id, selectedDog.value?.availableClasses] as const,
-        () => {
-            if (
-                regulated.value ||
-                props.event.discipline !== 'conformation' ||
-                !selectedDog.value
-            )
-                return;
-            const classes = selectedDog.value?.availableClasses ?? [];
-            if (
-                !classes.some((item) => item.key === form.plan.exhibition_class)
-            ) {
-                form.plan.exhibition_class =
-                    classes.find(
-                        (item) => item.key === selectedDog.value?.defaultClass,
-                    )?.key ?? classes[0]?.key;
-            }
-        },
-        { immediate: true },
-    );
-    watch(
-        [() => form.pet_id, entryOptions, regulated],
-        () => {
-            if (!regulated.value || !selectedDog.value) return;
-            if (
-                selectedEntryOption.value?.eligible !== false &&
-                selectedEntryOption.value
-            )
-                return;
-            if (
-                ownEntry.value &&
-                classificationKeys.some((key) => form.plan[key])
-            )
-                return;
-            const preferred = defaultEntryOption(selectedDog.value);
-            if (preferred) selectEntryOption(preferred.key);
-            else for (const key of classificationKeys) delete form.plan[key];
-        },
-        { immediate: true },
     );
     watch([() => props.event.stages, regulated], () => {
         if (
@@ -211,10 +130,7 @@ export function useGameEventEntry(props: GameEventEntryProps) {
         );
     });
     const registrationOpen = computed(
-        () =>
-            props.event.status === 'scheduled' &&
-            now.value >= Date.parse(props.event.opensAt) &&
-            now.value < Date.parse(props.event.closesAt),
+        () => registrationPhase(props.event, now.value) === 'open',
     );
     const withdrawn = computed(() => entryWasWithdrawn(ownEntry.value));
     const editable = computed(
@@ -304,16 +220,6 @@ export function useGameEventEntry(props: GameEventEntryProps) {
         },
     );
 
-    function operationToken(): string {
-        if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-        const bytes = crypto.getRandomValues(new Uint8Array(16));
-        bytes[6] = (bytes[6] & 0x0f) | 0x40;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        const hex = Array.from(bytes, (value) =>
-            value.toString(16).padStart(2, '0'),
-        ).join('');
-        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-    }
     const canSubmit = computed(
         () =>
             editable.value &&

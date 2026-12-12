@@ -200,12 +200,18 @@ defineExpose({ focusHeading });
                 </div>
             </dl>
             <p
-                v-if="replay.result.preparation.consistencyBonus !== undefined"
+                v-if="replay.result.preparation.maxConsistencyBonus"
                 class="event-note"
             >
                 {{
                     t(
-                        'Experience in this discipline lowers the base error risk by up to 8 percentage points.',
+                        'Experience in this discipline lowers the base error risk by up to {limit} percentage points.',
+                        {
+                            limit: number(
+                                replay.result.preparation.maxConsistencyBonus *
+                                    100,
+                            ),
+                        },
                     )
                 }}
             </p>

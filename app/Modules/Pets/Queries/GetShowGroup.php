@@ -97,10 +97,22 @@ final class GetShowGroup
         return $data;
     }
 
-    /** @param list<Pet> $members */
-    public function compositionReason(GameEvent $event, array $members): ?string
+    /**
+     * @param  list<int>  $ids
+     * @return array<int,Origin>
+     */
+    public function origins(GameEvent $event, array $ids): array
     {
-        $origins = $event->discipline === 'breeders' ? $this->origins->forPets(array_map(static fn (Pet $pet): int => $pet->id, $members)) : [];
+        return $event->discipline === 'breeders' ? $this->origins->forPets($ids) : [];
+    }
+
+    /**
+     * @param  list<Pet>  $members
+     * @param  array<int,Origin>|null  $origins
+     */
+    public function compositionReason(GameEvent $event, array $members, ?array $origins = null): ?string
+    {
+        $origins ??= $this->origins($event, array_map(static fn (Pet $pet): int => $pet->id, $members));
 
         return $this->rules->compositionReason($event->discipline, array_map(fn (Pet $pet): array => $this->identity($pet, $origins[$pet->id] ?? null), $members));
     }

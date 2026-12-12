@@ -88,6 +88,7 @@ export type EventPreparationSnapshot = {
     initialFocus: number;
     careerExperience?: number;
     consistencyBonus?: number;
+    maxConsistencyBonus?: number;
     states: Record<string, number>;
     normalizedStats: Record<string, number>;
     modifiers: Record<EventModifier, number>;

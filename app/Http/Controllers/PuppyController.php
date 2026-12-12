@@ -13,6 +13,7 @@ use App\Modules\Pets\Actions\ListPuppyForSale;
 use App\Modules\Pets\Actions\PurchasePuppy;
 use App\Modules\Pets\Actions\SurrenderPuppy;
 use App\Modules\Pets\Calculators\ListingPriceRules;
+use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetPlayerPuppies;
 use App\Modules\Pets\Queries\GetPuppyMarket;
@@ -38,6 +39,7 @@ class PuppyController extends Controller
         return Inertia::render('puppies/Index', [
             ...$puppies->handle($user, app()->getLocale(), $parentId),
             'parentId' => $parentId,
+            'startingPercent' => PetStat::INITIAL_PERCENT,
             'listingPrice' => ListingPriceRules::withDefault((int) config('doglive.kennel_price')),
             'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
             'blocked' => $user->status !== PlayerStatus::Active,
@@ -54,6 +56,7 @@ class PuppyController extends Controller
         return Inertia::render('puppies/Market', [
             ...$puppies->handle(app()->getLocale(), $source),
             'source' => $source,
+            'startingPercent' => PetStat::INITIAL_PERCENT,
             'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
             'blocked' => $user->status !== PlayerStatus::Active,
             'kennelPrice' => (int) config('doglive.kennel_price'),

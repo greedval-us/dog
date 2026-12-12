@@ -47,6 +47,7 @@ test('the public memorial lists only the named players deceased pets', function 
             ->component('PetMemorial')
             ->where('isOwner', false)
             ->where('player.username', $owner->username)
+            ->missing('player.statistics')
             ->where('pets', [
                 'data' => [
                     ['id' => $deceased->id, 'name' => 'Луна', 'breed' => $breedName,

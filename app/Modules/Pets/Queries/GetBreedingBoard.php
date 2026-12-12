@@ -7,6 +7,7 @@ use App\Models\BreedingPartner;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Calculators\BreedingGeneticsCalculator;
+use App\Modules\Pets\Calculators\BreedingRules;
 use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\DTO\PetTitleData;
@@ -48,6 +49,18 @@ final class GetBreedingBoard
             'listingPrice' => ListingPriceRules::withDefault((int) config('doglive.breeding_listing_default_price')),
             'breedingMinimumMonths' => PetAgeRules::BREEDING_MINIMUM_MONTHS,
             'breedingMaximumMonths' => PetAgeRules::BREEDING_MAXIMUM_MONTHS,
+            'breedingRules' => [
+                'minLitterSize' => BreedingRules::MIN_LITTER_SIZE,
+                'maxLitterSize' => BreedingRules::MAX_LITTER_SIZE,
+                'startingPercent' => PetStat::INITIAL_PERCENT,
+                'coatGenerations' => BreedingPedigree::COAT_GENERATIONS,
+                'trainingThresholds' => BreedingRules::trainingThresholds(),
+                'neutralPercent' => BreedingRules::NEUTRAL_TRAINING_PERCENT,
+                'minBonusPercent' => BreedingRules::MIN_STEP_BONUS_PERCENT,
+                'maxBonusPercent' => BreedingRules::MAX_STEP_BONUS_PERCENT,
+                'maxPenaltyPercent' => BreedingRules::MAX_TRAINING_PENALTY_PERCENT,
+                'variationPercent' => BreedingRules::OFFSPRING_VARIATION_PERCENT,
+            ],
             'access' => ['level' => $level, 'requiredLevel' => config('doglive.breeding_minimum_level', 5), 'allowed' => $level >= config('doglive.breeding_minimum_level', 5) && $user->status === PlayerStatus::Active],
             'dogs' => $candidates->dogs->map($card)->all(),
             'ownListings' => $candidates->ownListings->map(fn (BreedingListing $listing): array => ['id' => $listing->id, 'petId' => $listing->pet_id, 'price' => $listing->price, 'isActive' => $listing->is_active])->all(),

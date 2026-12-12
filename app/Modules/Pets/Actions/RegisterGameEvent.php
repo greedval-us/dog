@@ -8,6 +8,7 @@ use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
@@ -34,7 +35,8 @@ final class RegisterGameEvent
     public function handle(User $user, int $eventId, int $petId, array $plan, array $gearIds, int $expectedFee, string $token): GameEventEntry
     {
         $token = strtolower($token);
-        if (! Str::isUuid($token) || $eventId < 1 || $petId < 1 || $expectedFee < 1) {
+        if (! Str::isUuid($token) || $eventId < 1 || $petId < 1
+            || $expectedFee < GameEventAdmissionRules::MINIMUM_FEE || $expectedFee > GameEventAdmissionRules::MAXIMUM_FEE) {
             throw new GameEventUnavailable('events.errors.invalid');
         }
         $hash = hash('sha256', serialize([$eventId, $petId, $expectedFee, $plan, $gearIds]));

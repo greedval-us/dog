@@ -8,6 +8,7 @@ import { store } from '@/routes/breeding';
 import type {
     BreedingForecast,
     BreedingParent,
+    BreedingRules,
     BreedingSelection,
 } from '@/types/breeding';
 
@@ -20,6 +21,7 @@ export function useBreedingMating(
         ownPair?: boolean;
         pregnancySeconds: number;
         cooldownSeconds: number;
+        breedingRules: BreedingRules;
     },
     selectedDog: () => BreedingParent | undefined,
     offerPrice: () => number,
@@ -39,8 +41,10 @@ export function useBreedingMating(
 
     const breedingTiming = computed(() =>
         t(
-            'A litter of 2–5 puppies arrives in {pregnancy}. One random puppy belongs to the father’s owner; the rest belong to the mother’s owner. Both parents rest from breeding for {cooldown}.',
+            'A litter of {min}–{max} puppies arrives in {pregnancy}. The father’s owner gets one random puppy and the mother’s owner gets the rest. Both parents rest from breeding for {cooldown}.',
             {
+                min: number(props.breedingRules.minLitterSize),
+                max: number(props.breedingRules.maxLitterSize),
                 pregnancy: careDuration(props.pregnancySeconds, t),
                 cooldown: careDuration(props.cooldownSeconds, t),
             },

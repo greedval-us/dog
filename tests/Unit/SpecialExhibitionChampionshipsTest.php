@@ -100,6 +100,33 @@ test('ordinary championships keep exact minimal evidence', function () {
     expect($junior['details']['credential_title_ids'])->toBe([1, 2, 3]);
 });
 
+test('an adult title keeps the earliest qualifying route including the junior reserve pair', function () {
+    $codes = ['JCAC', 'R_JCAC', 'JCAC', 'R_JCAC', 'R_JCAC', 'CAC', 'CAC', 'CAC', 'CAC', 'CAC', 'CAC'];
+    $credentials = [];
+    foreach ($codes as $index => $code) {
+        $credentials[] = specialChampionshipCredential($index + 1, $code, '', '', changes: ['rank' => 'cac_cf']);
+    }
+    $credentials[] = specialChampionshipCredential(12, 'SHOW_GRADE', changes: ['entry_id' => 9]);
+
+    $awards = array_column(specialChampionshipRules()->calculate(specialChampionshipProfile(), array_reverse($credentials), 200), null, 'code');
+
+    expect($awards['CH_RUS']['details']['credential_title_ids'])->toBe([1, 2, 3, 4, 6, 7, 8, 9]);
+    expect($awards['JCH_RUS']['details']['credential_title_ids'])->toBe([1, 2, 3, 4]);
+});
+
+test('an international championship keeps the earliest sufficient proof across countries and judges', function () {
+    $credentials = [];
+    foreach (['DE', 'DE', 'DE', 'FI', 'FR', 'FR'] as $index => $country) {
+        $credentials[] = specialChampionshipCredential($index + 1, 'CACIB_J', changes: [
+            'country' => $country, 'judgeId' => $index === 3 ? 'judge-1' : 'judge-'.($index + 1),
+        ]);
+    }
+
+    $awards = array_column(specialChampionshipRules()->calculate(specialChampionshipProfile(), $credentials, 200), null, 'code');
+
+    expect($awards['CIB_J']['details']['credential_title_ids'])->toBe([2, 4, 5]);
+});
+
 test('expired and future certificates cannot complete a special exchange', function () {
     $credentials = [specialChampionshipCredential(1, 'EAW'), specialChampionshipCredential(2, 'CAC')];
 

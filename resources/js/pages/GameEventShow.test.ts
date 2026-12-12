@@ -1,6 +1,14 @@
-import { App } from '@inertiajs/vue3';
+import { App, router } from '@inertiajs/vue3';
 import { renderToString } from '@vue/server-renderer';
-import { createSSRApp, defineComponent, h } from 'vue';
+import {
+    createSSRApp,
+    defineComponent,
+    h,
+    nextTick,
+    reactive,
+    ssrContextKey,
+} from 'vue';
+import { createTestRenderer } from '@/lib/testRenderer';
 import type { DefineComponent } from 'vue';
 import { expect, it, vi } from 'vite-plus/test';
 import GameEventShow from './GameEventShow.vue';
@@ -110,6 +118,42 @@ function entryFixture(): GameEventEntry {
         result: null,
     };
 }
+
+it('refreshes the balance at page level when another dog is refunded as registration closes', async () => {
+    const event = reactive(eventFixture());
+    const entry = entryFixture();
+    const other = reactive({ ...entry, id: 5, petId: 2 });
+    const reload = vi.spyOn(router, 'reload').mockImplementation(() => {});
+    const renderer = createTestRenderer();
+    const panel = Object.assign({}, GameEventShow, { render: () => null });
+    const app = renderer.createApp({
+        setup: () => () =>
+            h(panel, {
+                event,
+                entry,
+                ownEntries: [entry, other],
+                serverNow: event.opensAt,
+                equipment: [],
+                dogs: [],
+            }),
+    });
+    app.provide(ssrContextKey, {});
+    try {
+        app.mount({});
+        await nextTick();
+        expect(reload).not.toHaveBeenCalled();
+        event.status = 'locked';
+        other.status = 'withdrawn';
+        await nextTick();
+        expect(reload).toHaveBeenCalledExactlyOnceWith({
+            only: ['auth'],
+            headers: { 'X-DogLive-Background': '1' },
+        });
+    } finally {
+        app.unmount();
+        reload.mockRestore();
+    }
+});
 
 function showEffectsFixture() {
     const event = eventFixture();
@@ -1464,6 +1508,7 @@ it.each([
             ...preparationFixture(),
             careerExperience: 140,
             consistencyBonus: 0.08,
+            maxConsistencyBonus: 0.12,
         };
 
         const html = await renderEvent(eventFixture(), null, locale, dog);
@@ -1473,6 +1518,9 @@ it.each([
         );
         expect(html).toContain(reductionLabel);
         expect(html).toContain(reduction);
+        expect(html).toContain(
+            locale === 'en' ? '12 percentage points' : '12 процентных пунктов',
+        );
     },
 );
 

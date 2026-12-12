@@ -38,6 +38,8 @@ const props = defineProps<{
     canClaimStarterPet: boolean;
     freeSlots: number;
     price: number;
+    startingPercent: number;
+    potentialVariationPercent: number;
     adoptionToken: string;
     ageOptions: KennelAgeOption[];
 }>();
@@ -317,7 +319,11 @@ function submit() {
                 <p class="field-hint">
                     {{
                         t(
-                            'Each dog’s genetic limits vary by up to 10% from the breed values. Starting characteristics are 20% of the individual limits, rounded to whole points.',
+                            'Each dog’s genetic limits vary by up to {variation}% from the breed values. Starting characteristics are {startingPercent}% of the individual limits, rounded to whole points.',
+                            {
+                                variation: number(potentialVariationPercent),
+                                startingPercent: number(startingPercent),
+                            },
                         )
                     }}
                     {{

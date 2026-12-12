@@ -124,7 +124,7 @@ final class QuestCatalog
                 ),
                 'inspect-memorial' => self::step(
                     'Find the memorial hall',
-                    'Visit the memorial from your player card, even when it is empty. It keeps the stories of retired and departed dogs. Retirement ends a dog’s career.',
+                    'Visit the memorial from your player card, even when it is empty. It keeps the stories of dogs who have passed away. Retired dogs stay with you.',
                     'players.memorial.index', 'view:players.memorial.index',
                 ),
             ]),

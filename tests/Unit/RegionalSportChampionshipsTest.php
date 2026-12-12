@@ -19,6 +19,19 @@ function regionalSportProfile(array $changes = []): array
     return array_replace(['registered' => true, 'recognized_rkf' => true, 'championships' => []], $changes);
 }
 
+test('a configured national certificate path is shared by progress and settlement', function () {
+    $balance = require dirname(__DIR__, 2).'/config/sport_titles.php';
+    $balance['national_paths'] = [6 => ['counts' => ['certificate' => 2], 'judges' => 2, 'regions' => 1]];
+    $rules = new RegionalSportChampionships($balance);
+    $credentials = [regionalSportCredential(1, 'CACAg'), regionalSportCredential(2, 'CACAg')];
+
+    $awards = $rules->calculate('agility', regionalSportProfile(), $credentials, 100);
+    $goals = array_column($rules->progress('agility', regionalSportProfile(), $credentials, 100), null, 'code');
+
+    expect($awards[0]['details'])->toMatchArray(['exchange_path' => 'national_6', 'credential_title_ids' => [1, 2]]);
+    expect($goals['SPORT_NATIONAL_CH']['paths'][0])->toMatchArray(['key' => 'national_6', 'ready' => true, 'proof_title_ids' => [1, 2]]);
+});
+
 test('three regional certificates from two judges produce a region scoped title with exact proof', function () {
     $credentials = array_map(fn (int $id): array => regionalSportCredential($id), [1, 2, 3, 4]);
 

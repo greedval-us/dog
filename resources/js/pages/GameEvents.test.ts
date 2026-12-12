@@ -1,6 +1,7 @@
-import { App } from '@inertiajs/vue3';
+import { App, router } from '@inertiajs/vue3';
 import { renderToString } from '@vue/server-renderer';
-import { createSSRApp, defineComponent, h } from 'vue';
+import { createSSRApp, defineComponent, h, nextTick, ssrContextKey } from 'vue';
+import { createTestRenderer } from '@/lib/testRenderer';
 import type { DefineComponent } from 'vue';
 import { expect, it, vi } from 'vite-plus/test';
 import GameEvents from './GameEvents.vue';
@@ -181,6 +182,75 @@ it('adds open starts from beyond the current page without repeating an event', a
     expect(html.match(/href="\/game-events\/1"/g)).toHaveLength(1);
     expect(html.match(/href="\/game-events\/31"/g)).toHaveLength(1);
     expect(html).not.toContain('class="calendar-other-dates"');
+});
+
+it.each([
+    ['2026-10-02T23:59:59Z', 'Registration opens'],
+    ['2026-10-04T18:00:00Z', 'Registration closed'],
+])(
+    'ignores stale registration permissions outside the window at %s',
+    async (serverNow, message) => {
+        const html = await renderCalendar(
+            [eventFixture()],
+            'en',
+            undefined,
+            undefined,
+            [],
+            serverNow,
+            true,
+        );
+        expect(html).toContain(message);
+        expect(html).not.toContain('Prepare for this event');
+    },
+);
+
+it('refreshes the calendar once as registration opens and again when it closes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const elapsed = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const reload = vi.spyOn(router, 'reload').mockImplementation((options) => {
+        options?.onStart?.({} as never);
+        options?.onSuccess?.({} as never);
+        options?.onFinish?.({} as never);
+    });
+    const renderer = createTestRenderer();
+    const panel = Object.assign({}, GameEvents, { render: () => null });
+    const event = eventFixture({
+        opensAt: '2026-10-04T17:59:55Z',
+        canRegister: false,
+    });
+    const app = renderer.createApp({
+        setup: () => () =>
+            h(panel, {
+                events: [eventFixture({ id: 1 })],
+                openEventPreviews: [event],
+                serverNow: '2026-10-04T17:59:50Z',
+            }),
+    });
+    app.provide(ssrContextKey, {});
+    try {
+        app.mount({});
+        await nextTick();
+        expect(reload).not.toHaveBeenCalled();
+        elapsed.mockReturnValue(5_000);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(reload).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                only: expect.arrayContaining([
+                    'events',
+                    'openEventPreviews',
+                    'serverNow',
+                ]),
+                headers: { 'X-DogLive-Background': '1' },
+            }),
+        );
+        elapsed.mockReturnValue(10_000);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(reload).toHaveBeenCalledTimes(2);
+    } finally {
+        app.unmount();
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    }
 });
 
 it.each([

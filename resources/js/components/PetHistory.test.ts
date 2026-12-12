@@ -125,6 +125,8 @@ it('loads history passively after pet updates and generates thoughts on mount an
         previousCursor: null,
         kind: 'action',
         period: 7,
+        periods: [7, 30],
+        retentionDays: 30,
     };
     request.get.mockResolvedValue(response);
     request.post.mockImplementation((_url, options) => {
@@ -165,7 +167,7 @@ it('loads history passively after pet updates and generates thoughts on mount an
     );
     expect(reload).not.toHaveBeenCalled();
     expect(request.get).toHaveBeenCalledExactlyOnceWith(
-        '/pets/7/history?kind=action&period=7',
+        '/pets/7/history?kind=action',
         undefined,
     );
     request.get.mockClear();

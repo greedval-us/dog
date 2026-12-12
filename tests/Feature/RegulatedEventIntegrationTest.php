@@ -299,12 +299,24 @@ test('new schedules expose regulated ranks and beginner odor tests without chang
     ]);
     GameEventEntry::factory()->for($legacy, 'event')->create();
     $oldRules = $legacy->rules;
+    config([
+        'event_regulations.simulation.canicross_fault_seconds' => 30,
+        'event_regulations.simulation.stage_weights.canicross.0' => ['speed' => 1.0],
+    ]);
 
     app(GameEventSchedule::class)->ensureUpcoming();
     $count = GameEvent::query()->count();
     app(GameEventSchedule::class)->ensureUpcoming();
 
     expect(GameEvent::query()->count())->toBe($count);
+    $race = GameEvent::query()->where('discipline', 'canicross')->orderBy('starts_at')->firstOrFail();
+    expect($race->rules['canicross_fault_seconds'])->toBe(30);
+    config(['event_regulations.simulation.stage_weights.canicross.0' => ['strength' => 1.0]]);
+    $pet = Pet::factory()->create(['speed' => 0, 'strength' => 100]);
+    $dogs = app(GetGameEvents::class)->registrationDogs($pet->user, 'en', $race);
+    expect($dogs[0]['preparation']['stages'][0]['weights'])->toEqual(['speed' => 1.0])
+        ->and($dogs[0]['preparation']['stages'][0]['quality'])->toBe(0.0);
+
     expect($legacy->fresh()->rules)->toBe([...$oldRules, 'starting_npc_count' => 4]);
     expect($legacy->entries()->where('is_npc', true)->where('status', 'registered')->count())->toBe(3);
     expect(GameEvent::query()->where('rules->version', 3)->exists())->toBeTrue();

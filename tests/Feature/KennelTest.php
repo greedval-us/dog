@@ -61,6 +61,8 @@ test('kennel shows only available starter breeds in the player language', functi
     $this->actingAs($user)->get(route('kennel.index'))->assertInertia(fn (Assert $page) => $page
         ->component('Kennel')
         ->where('canClaimStarterPet', true)
+        ->where('startingPercent', 20)
+        ->where('potentialVariationPercent', 10)
         ->has('breeds', 13)
         ->where('breeds.0.name', $name)
         ->where('breeds.0.illustration', 'german_shepherd')

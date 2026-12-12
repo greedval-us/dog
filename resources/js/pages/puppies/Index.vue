@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Clock, House, PawPrint, RefreshCw, Tag, X } from '@lucide/vue';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref } from 'vue';
 import ActionHint from '@/components/ActionHint.vue';
 import BreedingNavigation from '@/components/BreedingNavigation.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -26,10 +26,10 @@ import {
 import { useI18n } from '@/composables/useI18n';
 import { useBreedingMessages } from '@/composables/useBreedingMessages';
 import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
+import { usePuppyPlacement } from '@/composables/usePuppyPlacement';
 import { careDuration } from '@/lib/petCarePresentation';
 import { dashboard } from '@/routes';
-import { index, keep, surrender } from '@/routes/puppies';
-import { store as list, destroy } from '@/routes/puppies/listing';
+import { index } from '@/routes/puppies';
 import type {
     Puppy,
     PuppyPagination,
@@ -40,6 +40,7 @@ import type { ListingPriceWithDefault } from '@/types/pet-market';
 const props = defineProps<{
     serverNow: string;
     puppyDecisionDays: number;
+    startingPercent: number;
     puppies: Puppy[];
     parentTitles: PuppyParentTitles;
     listingPrice: ListingPriceWithDefault;
@@ -57,24 +58,19 @@ const props = defineProps<{
 const { t, number } = useI18n();
 const { puppyDecision } = useBreedingMessages();
 const decision = computed(() => puppyDecision(props.puppyDecisionDays));
-const selectedId = shallowRef<number | null>(null);
-const selected = computed(() =>
-    props.puppies.find((puppy) => puppy.id === selectedId.value),
-);
-const action = ref<'keep' | 'list' | 'surrender' | null>(null);
 const moving = ref(false);
-const keepForm = useForm({ name: '', operation_token: '' });
-const listForm = useForm({ price: props.listingPrice.default });
-const transferForm = useForm({});
-const withdrawForm = useForm({});
-const pending = computed(
-    () =>
-        moving.value ||
-        keepForm.processing ||
-        listForm.processing ||
-        transferForm.processing ||
-        withdrawForm.processing,
-);
+const {
+    selected,
+    action,
+    keepForm,
+    listForm,
+    pending,
+    errors,
+    withdrawErrors,
+    open,
+    submit,
+    withdraw,
+} = usePuppyPlacement(props, () => moving.value);
 const { now } = useDeadlineRefresh(
     () => props.serverNow,
     () => [
@@ -86,6 +82,7 @@ const { now } = useDeadlineRefresh(
         'parentTitles',
         'listingPrice',
         'puppyDecisionDays',
+        'startingPercent',
         'pregnancies',
         'freeSlots',
         'blocked',
@@ -105,18 +102,6 @@ function arrivalLabel(dueAt: string): string {
           })
         : t('Puppies are arriving...');
 }
-const errors = computed(() =>
-    [
-        ...Object.values(keepForm.errors),
-        ...Object.values(listForm.errors),
-        ...Object.values(transferForm.errors),
-    ].filter((error): error is string => typeof error === 'string'),
-);
-const withdrawErrors = computed(() =>
-    Object.values(withdrawForm.errors).filter(
-        (error): error is string => typeof error === 'string',
-    ),
-);
 const title = computed(() =>
     t(
         action.value === 'keep'
@@ -128,32 +113,6 @@ const title = computed(() =>
 );
 const pageLink = (cursor: string) =>
     index.url({ query: { parent: props.parentId, cursor } });
-function open(puppy: Puppy, nextAction: 'keep' | 'list' | 'surrender') {
-    if (pending.value || props.blocked) return;
-    selectedId.value = puppy.id;
-    action.value = nextAction;
-    keepForm.clearErrors();
-    listForm.clearErrors();
-    transferForm.clearErrors();
-    keepForm.name = puppy.name;
-    keepForm.operation_token = crypto.randomUUID();
-    listForm.price = puppy.price ?? props.listingPrice.default;
-}
-function submit() {
-    if (!selected.value || pending.value || props.blocked) return;
-    const options = {
-        preserveScroll: true,
-        onSuccess: () => {
-            action.value = null;
-        },
-    };
-    if (action.value === 'keep' && props.freeSlots > 0)
-        keepForm.submit(keep(selected.value.id), options);
-    else if (action.value === 'list')
-        listForm.submit(list(selected.value.id), options);
-    else if (action.value === 'surrender')
-        transferForm.submit(surrender(selected.value.id), options);
-}
 </script>
 
 <template>
@@ -243,6 +202,7 @@ function submit() {
                 :key="puppy.id"
                 :puppy="puppy"
                 :parent-titles="parentTitles"
+                :starting-percent="startingPercent"
             >
                 <p v-if="puppy.status === 'listed'" class="puppy-sale-status">
                     {{
@@ -280,11 +240,7 @@ function submit() {
                         v-if="puppy.status === 'listed'"
                         variant="secondary"
                         :disabled="pending || blocked"
-                        @click="
-                            withdrawForm.submit(destroy(puppy.id), {
-                                preserveScroll: true,
-                            })
-                        "
+                        @click="withdraw(puppy)"
                         ><X :size="16" aria-hidden="true" />{{
                             t('Withdraw from sale')
                         }}</Button

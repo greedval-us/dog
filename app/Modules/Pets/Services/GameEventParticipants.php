@@ -15,6 +15,7 @@ use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
 use App\Modules\Pets\Queries\GetShowGroup;
+use App\Modules\Pets\Services\Events\GroupRingField;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -102,25 +103,26 @@ final class GameEventParticipants
     /** @param list<int> $ids
      * @return Collection<int,GameEventEntry>
      */
-    public function ringMembers(GameEvent $event, Pet $parent, array $ids, ?GameEvent $source = null): Collection
+    public function ringMembers(GameEvent $event, Pet $parent, array $ids, ?GameEvent $source = null, ?GroupRingField $field = null): Collection
     {
         $error = EventRegulationData::isProgenyRing($event) ? 'events.errors.progeny_entry' : 'events.errors.group_entry';
-        $source ??= $this->groups->source($event);
+        $source ??= $field->source ?? $this->groups->source($event);
         if ($source === null || $source->status === 'cancelled') {
             throw new GameEventUnavailable($error);
         }
         $participantIds = [$parent->id, ...$ids];
-        $entries = $this->groups->entries($event, $participantIds);
+        $entries = $field?->entries($participantIds) ?? $this->groups->entries($event, $participantIds);
+        $entries->loadMissing('pet.activeDiseaseEpisodes');
         $final = $source->status === 'settled';
         $at = $final ? $this->groups->freezeAt($event, $source) : CarbonImmutable::now();
-        $participationReasons = $this->participation->petBlockingReasons($participantIds, $event);
-        $reserved = $this->groups->reservedTokens($event, $entries);
+        $participationReasons = $field->blockingReasons ?? $this->participation->petBlockingReasons($participantIds, $event);
+        $reserved = $field === null ? $this->groups->reservedTokens($event, $entries) : [];
         foreach ($participantIds as $id) {
             $individual = $entries->get($id);
             if ($individual === null || $individual->pet === null) {
                 throw new GameEventUnavailable($error);
             }
-            $reservedHere = isset($reserved[$individual->pet->activity_token]);
+            $reservedHere = $field?->reserved($individual->pet) ?? isset($reserved[$individual->pet->activity_token]);
             if (($reason = $this->groups->member($event, $individual, $final, $at, $reservedHere)['reason']) !== null) {
                 throw new GameEventUnavailable($reason);
             }
@@ -132,12 +134,21 @@ final class GameEventParticipants
             }
         }
         if (! EventRegulationData::isProgenyRing($event)) {
-            if (($reason = $this->groups->compositionReason($event, array_values($entries->pluck('pet')->all()))) !== null) {
+            if (($reason = $this->groups->compositionReason($event, array_values($entries->pluck('pet')->all()), $field?->origins)) !== null) {
                 throw new GameEventUnavailable($reason);
+            }
+            if ($field !== null) {
+                if ($field->duplicate($parent->id, $participantIds)) {
+                    throw new GameEventUnavailable('events.errors.group_duplicate');
+                }
+
+                return $entries;
             }
             $identity = $participantIds;
             sort($identity);
-            foreach ($event->entries()->where('pet_id', '!=', $parent->id)->whereNotIn('status', ['cancelled', 'withdrawn'])->get() as $other) {
+            $otherAnchors = $event->entries()->whereIn('pet_id', $ids)->where('pet_id', '!=', $parent->id)
+                ->whereNotIn('status', ['cancelled', 'withdrawn'])->get(['pet_id', 'plan']);
+            foreach ($otherAnchors as $other) {
                 $otherIds = EventRegulationData::memberIds($event, $other->plan, $other->pet_id);
                 sort($otherIds);
                 if ($otherIds === $identity) {

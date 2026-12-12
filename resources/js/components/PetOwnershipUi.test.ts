@@ -63,6 +63,8 @@ it.each([true, false])(
             canClaimStarterPet: free,
             freeSlots: 1,
             price: 500,
+            startingPercent: 25,
+            potentialVariationPercent: 12,
             adoptionToken: 'token',
             ageOptions: [
                 {
@@ -83,6 +85,8 @@ it.each([true, false])(
         expect(html).toContain('value="18"');
         expect(html).toContain('Early classes');
         expect(html).toContain('Sport now');
+        expect(html).toContain('up to 12% from the breed values');
+        expect(html).toContain('25% of the individual limits');
     },
 );
 

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetEventProfileRules;
+use App\Modules\Pets\Calculators\PetLifecycleCalculator;
 use App\Modules\Pets\Calculators\StatePercentageCalculator;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetActivity;
@@ -278,57 +279,41 @@ class Pet extends Model
      */
     public function advanceTo(CarbonImmutable $at, PetDecayCalculator $calculator): void
     {
-        $requestedAt = $at->startOfSecond();
-
         if ($this->archivedAt() !== null) {
             return;
         }
 
-        $naturalDeathAt = $this->naturalDeathAt()->max($this->state_updated_at)->max($this->stats_updated_at)->startOfSecond();
-        $at = $requestedAt->min($naturalDeathAt);
-
         $values = [];
         $maximums = [];
-
         foreach (PetState::cases() as $state) {
             $values[$state->value] = (float) $this->getAttribute($state->value);
             $maximums[$state->value] = (int) $this->getAttribute($state->maximumColumn());
         }
-
-        $effects = [...($this->buffs ?? []), ...($this->debuffs ?? [])];
-        $age = ['born_at' => $this->born_at->getTimestamp(), 'lifespan_months' => $this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS];
-        $diedAt = $this->health <= 0 ? $this->state_updated_at->min($at) : null;
-        if ($at->greaterThan($this->state_updated_at)) {
-            $result = $calculator->statesUntilDeath($values, $maximums, $this->state_updated_at->getTimestamp(), $at->getTimestamp(), $effects, $this->boarding_periods ?? [], $age);
-            $this->fill($result['values']);
-            if ($result['diedAt'] !== null) {
-                $diedAt = CarbonImmutable::createFromTimestampUTC($result['diedAt']);
-                $at = $diedAt;
-            }
-            $this->state_updated_at = $at;
+        $stats = [];
+        foreach (PetStat::cases() as $stat) {
+            $stats[$stat->value] = (int) $this->getAttribute($stat->value);
         }
-        $at = $diedAt ?? $at;
-        if ($at->greaterThan($this->stats_updated_at)) {
-            $stats = [];
-            foreach (PetStat::cases() as $stat) {
-                $stats[$stat->value] = (int) $this->getAttribute($stat->value);
-            }
-            $result = $calculator->stats($stats, $this->stat_decay_remainders ?? [], $this->stats_updated_at->getTimestamp(), $at->getTimestamp(), $effects, $this->boarding_periods ?? [], $age);
-            $this->fill($result['values']);
+
+        $result = (new PetLifecycleCalculator($calculator))->advance(
+            $at->getTimestamp(), $this->naturalDeathAt()->getTimestamp(),
+            ['values' => $values, 'maximums' => $maximums, 'updatedAt' => $this->state_updated_at->getTimestamp()],
+            ['values' => $stats, 'remainders' => $this->stat_decay_remainders ?? [], 'updatedAt' => $this->stats_updated_at->getTimestamp()],
+            [...($this->buffs ?? []), ...($this->debuffs ?? [])], $this->boarding_periods ?? [],
+            ['born_at' => $this->born_at->getTimestamp(), 'lifespan_months' => $this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS],
+        );
+        $this->fill($result['values']);
+        if ($result['stateUpdatedAt'] > $this->state_updated_at->getTimestamp()) {
+            $this->state_updated_at = CarbonImmutable::createFromTimestampUTC($result['stateUpdatedAt']);
+        }
+        if ($result['statsUpdatedAt'] > $this->stats_updated_at->getTimestamp()) {
+            $this->stats_updated_at = CarbonImmutable::createFromTimestampUTC($result['statsUpdatedAt']);
             $this->stat_decay_remainders = $result['remainders'];
-            $this->stats_updated_at = $at;
         }
         if ($this->boarding_periods !== null) {
-            $consumedThrough = min($this->state_updated_at->getTimestamp(), $this->stats_updated_at->getTimestamp());
-            $this->boarding_periods = array_values(array_filter($this->boarding_periods,
-                fn (array $period): bool => $period['ends_at'] > $consumedThrough));
+            $this->boarding_periods = $result['boarding'];
         }
-
-        if ($diedAt === null && $requestedAt->greaterThanOrEqualTo($naturalDeathAt)) {
-            $diedAt = $naturalDeathAt;
-        }
-        if ($diedAt !== null) {
-            $this->died_at = $diedAt;
+        if ($result['diedAt'] !== null) {
+            $this->died_at = CarbonImmutable::createFromTimestampUTC($result['diedAt']);
             $this->health = 0;
             $this->clearActivity();
         }

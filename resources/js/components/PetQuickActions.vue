@@ -14,7 +14,7 @@ import {
     HandHeart,
     Soup,
 } from '@lucide/vue';
-import { computed, ref, useId } from 'vue';
+import { ref, useId } from 'vue';
 import ActionHint from '@/components/ActionHint.vue';
 import HelpHint from '@/components/HelpHint.vue';
 import InputError from '@/components/InputError.vue';
@@ -24,21 +24,12 @@ import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
 import { usePetCareActivity } from '@/composables/usePetCareActivity';
+import { usePetCareOptions } from '@/composables/usePetCareOptions';
 import { stateLabels, statLabels } from '@/lib/petLabels';
-import {
-    careEnergyCost,
-    careGroupReason,
-    careOptionReason,
-} from '@/lib/petCareAvailability';
-import { careModifiers } from '@/lib/petCarePreview';
-import {
-    careActions as actions,
-    careDuration,
-} from '@/lib/petCarePresentation';
 import { index as inventory } from '@/routes/inventory';
 import { index as dogWork } from '@/routes/dog-work';
 import type { PlayerPet } from '@/types/pet';
-import type { CareGroup, CareOption, PetCare } from '@/types/pet-care';
+import type { CareGroup, PetCare } from '@/types/pet-care';
 
 const props = withDefaults(
     defineProps<{ pet: PlayerPet; care: PetCare; trainingOnly?: boolean }>(),
@@ -49,6 +40,11 @@ const id = useId();
 const open = ref(false);
 const group = ref<CareGroup>('feed');
 const variant = ref('');
+const activity = usePetCareActivity(
+    () => props.pet.id,
+    () => props.care,
+    () => !props.trainingOnly,
+);
 const {
     now,
     secondsLeft,
@@ -60,73 +56,12 @@ const {
     finish,
     finishError,
     finishActivity,
-} = usePetCareActivity(
-    () => props.pet.id,
-    () => props.care,
-    () => !props.trainingOnly,
-);
-const duration = (seconds: number) => careDuration(seconds, t);
-const trainingOptions = computed(() =>
-    props.care.options.filter((option) => option.group === 'training'),
-);
-const modifiers = computed(() => careModifiers(props.care, now.value));
-const trainingEnergy = (option: CareOption) =>
-    number(
-        careEnergyCost(
-            option.baseEnergy,
-            modifiers.value.energy_cost_percent ?? 0,
-        ),
-    );
-const optionReason = (option: CareOption) =>
-    careOptionReason(
-        option,
-        props.pet.energy.value,
-        modifiers.value.energy_cost_percent ?? 0,
-    );
-function groupReason(value: CareGroup, option?: CareOption): string | null {
-    return careGroupReason(
-        {
-            care: props.care,
-            group: value,
-            now: now.value,
-            energy: props.pet.energy.value,
-            modifier: modifiers.value.energy_cost_percent ?? 0,
-            busyMessage: busyMessage.value,
-            option,
-        },
-        t,
-    );
-}
-const actionHints = computed(() => {
-    if (props.care.blocked || props.care.busy || props.care.working) return [];
-    const hints = new Map<string, string[]>();
-    for (const action of actions) {
-        const reason = groupReason(action.group);
-        if (!reason || secondsLeft(props.care.cooldowns[action.group]))
-            continue;
-        const labels = hints.get(reason) ?? [];
-        labels.push(t(action.label));
-        hints.set(reason, labels);
-    }
-    return [...hints].map(([reason, labels]) => ({
-        reason,
-        message: labels.join(' · ') + ': ' + reason,
-    }));
-});
-function actionStatus(value: CareGroup): string {
-    if (props.care.blocked) return t('Unavailable');
-    if (props.care.busy || props.care.working) return t('Busy');
-    const remaining = secondsLeft(props.care.cooldowns[value]);
-    if (remaining) return t('Rest · {time}', { time: countdown(remaining) });
-    return groupReason(value) ? t('Check requirements') : t('Choose options');
-}
+} = activity;
+const { trainingOptions, actions, actionHints, firstVariant } =
+    usePetCareOptions(props, activity);
 function choose(value: CareGroup, selectedVariant?: string): void {
     group.value = value;
-    const options = props.care.options.filter(
-        (option) => option.group === value,
-    );
-    const first = options.find((option) => !optionReason(option)) ?? options[0];
-    variant.value = selectedVariant ?? first?.id ?? '';
+    variant.value = selectedVariant ?? firstVariant(value);
     open.value = true;
 }
 </script>
@@ -203,9 +138,7 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                 class="pet-training-option"
                 :disabled="care.blocked"
                 :aria-describedby="
-                    groupReason('training', option)
-                        ? id + '-training-' + option.id
-                        : undefined
+                    option.reason ? id + '-training-' + option.id : undefined
                 "
                 @click="choose('training', option.id)"
             >
@@ -223,12 +156,11 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                 <span class="pet-training-meta"
                     ><span
                         ><Clock3 :size="12" aria-hidden="true" />{{
-                            duration(option.duration)
+                            option.duration
                         }}</span
-                    ><span
-                        :aria-label="`${t('Energy')}: ${trainingEnergy(option)}`"
+                    ><span :aria-label="`${t('Energy')}: ${option.energy}`"
                         ><Zap :size="12" aria-hidden="true" />{{
-                            trainingEnergy(option)
+                            option.energy
                         }}</span
                     ><span v-if="secondsLeft(care.cooldowns.training)"
                         ><RotateCcw :size="12" aria-hidden="true" />{{
@@ -237,10 +169,10 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                     ></span
                 >
                 <span
-                    v-if="groupReason('training', option)"
+                    v-if="option.reason"
                     :id="id + '-training-' + option.id"
                     class="pet-action-reason"
-                    >{{ groupReason('training', option) }}</span
+                    >{{ option.reason }}</span
                 >
             </Button>
             <p v-if="!trainingOptions.length" class="pet-feature-note">
@@ -256,14 +188,12 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                 class="pet-care-action-cell pet-care-action"
                 :class="[
                     'pet-tone-' + action.tone,
-                    { 'has-restriction': Boolean(groupReason(action.group)) },
+                    { 'has-restriction': Boolean(action.reason) },
                 ]"
                 :disabled="care.blocked"
                 :aria-label="t(action.label)"
                 :aria-describedby="
-                    groupReason(action.group)
-                        ? id + '-action-' + action.group
-                        : undefined
+                    action.reason ? id + '-action-' + action.group : undefined
                 "
                 @click="choose(action.group)"
             >
@@ -273,14 +203,12 @@ function choose(value: CareGroup, selectedVariant?: string): void {
                 <span class="pet-care-action-copy">
                     <strong>{{ t(action.label) }}</strong>
                     <span
-                        v-if="groupReason(action.group)"
+                        v-if="action.reason"
                         :id="id + '-action-' + action.group"
                         class="pet-action-reason"
                     >
-                        {{ actionStatus(action.group) }}
-                        <span class="sr-only">{{
-                            groupReason(action.group)
-                        }}</span>
+                        {{ action.status }}
+                        <span class="sr-only">{{ action.reason }}</span>
                     </span>
                 </span>
                 <ChevronRight

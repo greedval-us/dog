@@ -7,6 +7,7 @@ import SurfaceCard from '@/components/SurfaceCard.vue';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/composables/useI18n';
 import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
+import { petActivityProps } from '@/lib/petActivityProps';
 import { careDuration } from '@/lib/petCarePresentation';
 import { statLabels } from '@/lib/petLabels';
 import { store } from '@/routes/pets/skills';
@@ -26,7 +27,7 @@ const { now } = useDeadlineRefresh(
         props.data.skills.flatMap((skill) =>
             skill.cooldownUntil ? [skill.cooldownUntil] : [],
         ),
-    ['pet', 'skills', 'care', 'ownership'],
+    petActivityProps,
     () => form.processing,
 );
 const error = computed(() => Object.values(form.errors).join(' '));
@@ -62,7 +63,7 @@ function train(skill: PetSkill) {
     form.clearErrors();
     form.submit(store(props.pet.id), {
         preserveScroll: true,
-        only: ['pet', 'skills', 'auth', 'care', 'ownership'],
+        only: [...petActivityProps, 'auth'],
         onSuccess: () => {
             delete selectedLevels[skill.id];
             lastAttempt = '';

@@ -145,7 +145,7 @@ class Dog extends Model
         foreach (PetStat::cases() as $stat) {
             $maximum = $data->potentials[$stat->potentialColumn()] ?? $pet->getAttribute($stat->potentialColumn());
             $pet->setAttribute($stat->potentialColumn(), $maximum);
-            $pet->setAttribute($stat->value, max(1, (int) round($maximum * 0.2)));
+            $pet->setAttribute($stat->value, max(1, (int) round($maximum * (PetStat::INITIAL_PERCENT / 100))));
         }
 
         $pet->dog()->associate($this);

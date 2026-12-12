@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import StatusEffects from '@/components/StatusEffects.vue';
 import { useI18n } from '@/composables/useI18n';
+import { petActivityProps } from '@/lib/petActivityProps';
 import type { PlayerPet } from '@/types/pet';
 import type { PetCare } from '@/types/pet-care';
 import type { PetSkills as PetSkillsData } from '@/types/pet-skill';
@@ -135,9 +136,7 @@ const tabs = [
                         <p>{{ t('Could not load data. Please retry.') }}</p>
                         <Button
                             :disabled="reloading"
-                            @click="
-                                router.reload({ only: ['care', 'ownership'] })
-                            "
+                            @click="router.reload({ only: petActivityProps })"
                             >{{ t('Retry') }}</Button
                         >
                     </div></template
@@ -162,7 +161,7 @@ const tabs = [
                         <p>{{ t('Could not load data. Please retry.') }}</p>
                         <Button
                             :disabled="reloading"
-                            @click="router.reload({ only: ['pet', 'skills'] })"
+                            @click="router.reload({ only: petActivityProps })"
                             >{{ t('Retry') }}</Button
                         >
                     </div></template

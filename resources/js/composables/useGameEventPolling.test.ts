@@ -1,4 +1,5 @@
-import { createRenderer, defineComponent, nextTick, ref } from 'vue';
+import { nextTick, ref } from 'vue';
+import { mountComposable } from '@/lib/testRenderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
 import { useGameEventPolling } from './useGameEventPolling';
 import type { GameEventSummary } from '@/types/game-event';
@@ -18,30 +19,11 @@ let cleanup: (() => void) | undefined;
 function mountPolling(
     status: () => GameEventSummary['status'],
     pending: () => boolean,
-    entryStatus: () => string | undefined = () => undefined,
+    entries: () => { id: number; status: string }[] = () => [],
 ) {
-    const renderer = createRenderer<object, object>({
-        createComment: () => ({}),
-        createElement: () => ({}),
-        createText: () => ({}),
-        insert: () => {},
-        remove: () => {},
-        patchProp: () => {},
-        setElementText: () => {},
-        setText: () => {},
-        parentNode: () => null,
-        nextSibling: () => null,
-    });
-    const app = renderer.createApp(
-        defineComponent({
-            setup() {
-                useGameEventPolling(status, pending, entryStatus);
-                return () => null;
-            },
-        }),
-    );
-    app.mount({});
-    cleanup = () => app.unmount();
+    cleanup = mountComposable(() =>
+        useGameEventPolling(status, pending, entries),
+    ).unmount;
 }
 
 beforeEach(() => {
@@ -127,7 +109,7 @@ it.each([
         mountPolling(
             () => 'locked',
             () => false,
-            () => entryStatus.value,
+            () => [{ id: 4, status: entryStatus.value }],
         );
 
         entryStatus.value = current;
@@ -148,7 +130,7 @@ it.each(['completed', 'withdrawn', 'cancelled'])(
         mountPolling(
             () => 'completed',
             () => false,
-            () => entryStatus,
+            () => [{ id: 4, status: entryStatus }],
         );
 
         expect(poll.reload).not.toHaveBeenCalled();
@@ -162,7 +144,7 @@ it.each(['frozen', 'cancelled'])(
         mountPolling(
             () => 'scheduled',
             () => false,
-            () => entryStatus.value,
+            () => [{ id: 4, status: entryStatus.value }],
         );
 
         entryStatus.value = nextStatus;
@@ -171,3 +153,24 @@ it.each(['frozen', 'cancelled'])(
         expect(poll.reload).not.toHaveBeenCalled();
     },
 );
+
+it('tracks each entry by id and requests the balance once for simultaneous payouts', async () => {
+    const entries = ref([
+        { id: 4, status: 'frozen' },
+        { id: 6, status: 'registered' },
+        { id: 8, status: 'withdrawn' },
+    ]);
+    mountPolling(
+        () => 'locked',
+        () => false,
+        () => entries.value,
+    );
+    entries.value.reverse();
+    await nextTick();
+    expect(poll.reload).not.toHaveBeenCalled();
+
+    entries.value[1].status = 'withdrawn';
+    entries.value[2].status = 'completed';
+    await nextTick();
+    expect(poll.reload).toHaveBeenCalledTimes(1);
+});

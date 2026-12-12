@@ -12,7 +12,7 @@ import type { PlayerAchievement } from '@/types/achievement';
 import type { PlayerProfile } from '@/types/player';
 
 defineProps<{
-    player: PlayerProfile;
+    player: Pick<PlayerProfile, 'username' | 'avatarVersion'>;
     achievements: PlayerAchievement[];
     unlockedCount: number;
     totalCount: number;

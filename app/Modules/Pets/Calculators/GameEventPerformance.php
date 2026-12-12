@@ -14,7 +14,38 @@ use InvalidArgumentException;
  */
 final class GameEventPerformance
 {
-    private const float MAX_CAREER_CONSISTENCY = 0.08;
+    public const int DEFAULT_CANICROSS_FAULT_SECONDS = 15;
+
+    /** Historical events without a saved balance use the original simulation weights. */
+    public const array DEFAULT_STAGE_WEIGHTS = [
+        'agility' => [
+            ['speed' => 0.6, 'agility' => 0.4],
+            ['agility' => 0.45, 'obedience' => 0.35, 'intelligence' => 0.2],
+            ['endurance' => 0.35, 'speed' => 0.45, 'agility' => 0.2],
+        ],
+        'canicross' => [
+            ['endurance' => 0.45, 'strength' => 0.45, 'speed' => 0.1],
+            ['obedience' => 0.5, 'agility' => 0.3, 'speed' => 0.2],
+            ['endurance' => 0.6, 'speed' => 0.4],
+        ],
+        'nosework' => [
+            ['intelligence' => 0.6, 'obedience' => 0.4],
+            ['intelligence' => 0.5, 'obedience' => 0.5],
+            ['intelligence' => 0.6, 'endurance' => 0.4],
+        ],
+        'conformation' => [
+            ['obedience' => 1.0],
+            ['obedience' => 1.0],
+            ['obedience' => 1.0],
+        ],
+        'progeny' => [
+            [],
+            [],
+            [],
+        ],
+    ];
+
+    public const float MAX_CAREER_CONSISTENCY = 0.08;
 
     private const float CAREER_CONSISTENCY_PER_EXPERIENCE = 0.001;
 
@@ -25,37 +56,26 @@ final class GameEventPerformance
         return 100 * $value / ($value + 70);
     }
 
-    /** @return array<string, float> */
-    public function stageWeights(string $discipline, int $index): array
+    /**
+     * @param  list<array<string, float>>|null  $weights
+     * @return array<string, float>
+     */
+    public function stageWeights(string $discipline, int $index, ?array $weights = null): array
     {
-        if ($index < 0 || $index > 2) {
-            throw new InvalidArgumentException('Unknown event stage.');
-        }
+        $weights ??= self::DEFAULT_STAGE_WEIGHTS[$discipline] ?? throw new InvalidArgumentException('Unsupported event discipline.');
 
-        return match ($discipline.':'.$index) {
-            'agility:0' => ['speed' => 0.6, 'agility' => 0.4],
-            'agility:1' => ['agility' => 0.45, 'obedience' => 0.35, 'intelligence' => 0.2],
-            'agility:2' => ['endurance' => 0.35, 'speed' => 0.45, 'agility' => 0.2],
-            'canicross:0' => ['endurance' => 0.45, 'strength' => 0.45, 'speed' => 0.1],
-            'canicross:1' => ['obedience' => 0.5, 'agility' => 0.3, 'speed' => 0.2],
-            'canicross:2' => ['endurance' => 0.6, 'speed' => 0.4],
-            'nosework:0' => ['intelligence' => 0.6, 'obedience' => 0.4],
-            'nosework:1' => ['intelligence' => 0.5, 'obedience' => 0.5],
-            'nosework:2' => ['intelligence' => 0.6, 'endurance' => 0.4],
-            'conformation:0', 'conformation:1', 'conformation:2' => ['obedience' => 1.0],
-            'progeny:0', 'progeny:1', 'progeny:2' => [],
-            default => throw new InvalidArgumentException('Unsupported event discipline.'),
-        };
+        return $weights[$index] ?? throw new InvalidArgumentException('Unknown event stage.');
     }
 
     /**
      * @param  array<string, int|float>  $stats
      * @param  array<string, int|float>  $skills
+     * @param  list<array<string, float>>|null  $weights
      */
-    public function stageQuality(string $discipline, array $stats, array $skills, int $index): float
+    public function stageQuality(string $discipline, array $stats, array $skills, int $index, ?array $weights = null): float
     {
         $quality = 0.0;
-        foreach ($this->stageWeights($discipline, $index) as $stat => $weight) {
+        foreach ($this->stageWeights($discipline, $index, $weights) as $stat => $weight) {
             $quality += $this->normalizedStat($stats[$stat] ?? 0) * $weight;
         }
         if ($discipline === 'nosework') {
@@ -134,6 +154,7 @@ final class GameEventPerformance
             'initialFatigue' => $kind->isDocumentary() ? 0.0 : $this->startingFatigue($states),
             'initialFocus' => $kind->isDocumentary() ? 100.0 : $this->startingFocus($snapshot['stats'], $states, $modifiers),
             'careerExperience' => $careerExperience,
+            'maxConsistencyBonus' => $kind->isDocumentary() ? 0.0 : self::MAX_CAREER_CONSISTENCY,
             'consistencyBonus' => $kind->isDocumentary() ? 0.0 : min(self::MAX_CAREER_CONSISTENCY, $careerExperience * self::CAREER_CONSISTENCY_PER_EXPERIENCE),
             'states' => $states, 'normalizedStats' => $normalizedStats, 'modifiers' => $modifiers,
         ];

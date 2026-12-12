@@ -5,6 +5,9 @@ use App\Modules\Pets\Services\DogWorkCompletion;
 use App\Modules\Pets\Services\Events\GameEventRoster;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\Events\GameEventScheduleWriter;
+use App\Modules\Pets\Services\Events\GameEventSlots;
+use App\Modules\Pets\Services\Events\GroupRingField;
+use App\Modules\Pets\Services\Events\PriorPetActivity;
 use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventEquipment;
 use App\Modules\Pets\Services\GameEventFreezing;
@@ -71,6 +74,9 @@ arch('HTTP, console and jobs do not bypass Pets scenario transaction owners')
         GameEventEquipment::class,
         GameEventSchedule::class,
         GameEventScheduleWriter::class,
+        GameEventSlots::class,
+        GroupRingField::class,
+        PriorPetActivity::class,
         GameEventRoster::class,
         GameEventFreezing::class,
         GameEventSettlement::class,

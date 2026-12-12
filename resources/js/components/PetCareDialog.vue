@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { useI18n } from '@/composables/useI18n';
 import { useCareItems } from '@/composables/useCareItems';
+import { petActivityProps } from '@/lib/petActivityProps';
 import { careGroupReason } from '@/lib/petCareAvailability';
 import { careModifiers } from '@/lib/petCarePreview';
 import {
@@ -160,7 +161,7 @@ function start(): void {
         ),
     })).post(store.url(props.pet.id), {
         preserveScroll: true,
-        only: ['pet', 'care', 'ownership'],
+        only: petActivityProps,
         onSuccess: () => {
             open.value = false;
         },

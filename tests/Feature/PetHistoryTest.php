@@ -26,7 +26,8 @@ test('history shows only the selected owners dog with a week by default and a mo
     PetHistoryEntry::factory()->create();
 
     $this->actingAs($pet->user)->getJson(route('pets.history.index', $pet))
-        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $recent->id)->assertJsonPath('period', 7);
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $recent->id)->assertJsonPath('period', 7)
+        ->assertJsonPath('periods', [7, 30])->assertJsonPath('retentionDays', 30);
     $this->getJson(route('pets.history.index', ['pet' => $pet, 'period' => 30]))
         ->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.1.id', $older->id);
 });

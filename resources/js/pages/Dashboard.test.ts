@@ -1,7 +1,6 @@
 import { App, router } from '@inertiajs/vue3';
 import { renderToString } from '@vue/server-renderer';
 import {
-    createRenderer,
     createSSRApp,
     defineComponent,
     h,
@@ -9,6 +8,7 @@ import {
     ref,
     ssrContextKey,
 } from 'vue';
+import { createTestRenderer } from '@/lib/testRenderer';
 import type { DefineComponent } from 'vue';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from './Dashboard.vue';
@@ -282,6 +282,7 @@ it('enables home options after polling refreshes a dog that finished care', asyn
         ([interval]) => interval === 60_000,
     )?.[1];
     expect(options.headers).toEqual({ 'X-DogLive-Background': '1' });
+    expect(options.only).toContain('skills');
     const refreshed = { ...state };
     if (options.only.includes('care'))
         refreshed.care = { ...careFixture(), busy: false };
@@ -339,18 +340,7 @@ it.each([
         const dashboardPetId = ref<number | null>(1);
         const selection = ref({ petId: 1 as number | null, url: '/dashboard' });
         const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
-        const renderer = createRenderer<object, object>({
-            createComment: () => ({}),
-            createElement: () => ({}),
-            createText: () => ({}),
-            insert: () => {},
-            remove: () => {},
-            patchProp: () => {},
-            setElementText: () => {},
-            setText: () => {},
-            parentNode: () => null,
-            nextSibling: () => null,
-        });
+        const renderer = createTestRenderer();
         const panel = Object.assign({}, Dashboard, { render: () => null });
         const app = renderer.createApp({
             setup: () => () =>

@@ -108,7 +108,7 @@ final class RegulatedEventSimulator
                 throw new InvalidArgumentException('Unknown stage or decision.');
             }
             $tactic = $simulation['tactics'][$decision];
-            $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], min(2, $index)) * $preparation['careMultiplier'];
+            $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], min(2, $index), $rules['stage_weights'] ?? null) * $preparation['careMultiplier'];
             $chance = max($simulation['minimum_error_probability'], min($simulation['maximum_error_probability'],
                 $simulation['base_error_probability'] + $simulation['stage_difficulty'][$index]
                 - $quality * $simulation['quality_error_reduction'] - $focus * $simulation['focus_error_reduction']
@@ -142,7 +142,7 @@ final class RegulatedEventSimulator
                 $refusals += (int) $secondError;
                 $stageScore = -$duration;
             } else {
-                $duration += $stagePenalties * 15;
+                $duration += $stagePenalties * ($rules['canicross_fault_seconds'] ?? GameEventPerformance::DEFAULT_CANICROSS_FAULT_SECONDS);
                 $stageScore = -$duration;
             }
             $stages[] = [
