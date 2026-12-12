@@ -6,6 +6,7 @@ use App\Models\PetCareAction;
 use App\Models\Training;
 use App\Models\User;
 use App\Models\WorkShift;
+use App\Modules\Pets\Services\Events\GameEventMaintenance;
 use Carbon\CarbonInterface;
 use Database\Seeders\CharacterTraitSeeder;
 use Database\Seeders\DiseaseSeeder;
@@ -14,6 +15,7 @@ use Database\Seeders\PetHistorySeeder;
 use Database\Seeders\ShopItemSeeder;
 use Database\Seeders\TrainingSeeder;
 use Database\Seeders\WorkTypeSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Vite;
 
 test('daily work supports a new player and their dog through the first week', function () {
@@ -26,6 +28,9 @@ test('daily work supports a new player and their dog through the first week', fu
     ]);
     $firstMorning = now(config('doglive.work_timezone'))->toImmutable()->startOfDay()->addHours(9);
     $this->travelTo($firstMorning);
+
+    /** Simulate a healthy scheduler across time jumps so care requests do not catch up a week of events. */
+    Cache::forever(GameEventMaintenance::RECENT_RUN_KEY, true);
 
     $username = 'first_week_player';
     $page = visit(route('register', absolute: false), ['viewport' => ['width' => 1440, 'height' => 900]]);
@@ -87,8 +92,8 @@ test('daily work supports a new player and their dog through the first week', fu
         $action = PetCareAction::query()->where('pet_id', $pet->id)->where('variant', $variant)->latest('id')->firstOrFail();
         expect($action->completed_at)->toBeNull();
         $advanceClock($action->ends_at);
-        $page->assertMissing('#pet-care .pet-care-progress');
-        expect($action->fresh()->completed_at)->not->toBeNull();
+        $page->page()->locator('#pet-care .pet-care-progress')->waitFor(['state' => 'detached', 'timeout' => 15_000]);
+        expect($action->fresh()->completed_at)->toEqual($action->ends_at);
         $advanceClock($action->available_at);
     };
     $care = function (string $button, string $variant, int $seconds) use ($page, $finish): void {
