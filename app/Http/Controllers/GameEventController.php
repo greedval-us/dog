@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\PageCursor;
 use App\Http\Requests\RegisterGameEventRequest;
 use App\Http\Requests\UpdateGameEventRequest;
 use App\Models\GameEvent;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Modules\Pets\Actions\CancelGameEventEntry;
 use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Actions\UpdateGameEventEntry;
+use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
@@ -34,7 +36,7 @@ class GameEventController extends Controller
         ]);
 
         return Inertia::render('GameEvents', [
-            ...$events->index($user, $filters),
+            ...$events->index($user, $filters, PageCursor::chronological($filters['cursor'] ?? null, 'starts_at')),
             'serverNow' => now()->toIso8601String(),
             'calendarRefreshing' => GameEventMaintenance::needsRecovery(),
         ]);
@@ -154,11 +156,6 @@ class GameEventController extends Controller
     {
         $key = $exception->getMessage();
 
-        return str_starts_with($key, 'events.') ? __($key, [
-            'pet_daily_limit' => (int) config('game-events.pet_daily_limit', 2),
-            'pet_rest_hours' => (int) config('game-events.pet_rest_hours', 2),
-            'min' => (int) config('event_regulations.regulations.shows.progeny_minimum'),
-            'max' => (int) config('event_regulations.regulations.shows.progeny_maximum'),
-        ]) : __('events.errors.unavailable');
+        return str_starts_with($key, 'events.') ? EventRegulationData::admissionMessage($key) : __('events.errors.unavailable');
     }
 }

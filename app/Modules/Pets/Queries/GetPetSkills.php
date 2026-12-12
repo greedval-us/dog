@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Queries;
 use App\Models\Skill;
 use App\Models\User;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
+use App\Modules\Pets\Calculators\PetReservationRules;
 use App\Modules\Pets\Calculators\SkillRules;
 use App\Modules\Players\Enums\PlayerStatus;
 use Illuminate\Support\Str;
@@ -15,7 +16,12 @@ use Illuminate\Support\Str;
  */
 final class GetPetSkills
 {
-    public function __construct(private SkillRules $rules, private PetDecayCalculator $decay, private GetPetStatSnapshot $getAttributes) {}
+    public function __construct(
+        private SkillRules $rules,
+        private PetDecayCalculator $decay,
+        private GetPetStatSnapshot $getAttributes,
+        private GetNextPetReservation $reservations,
+    ) {}
 
     /** @return array{serverNow: string, token: string, cooldownSeconds: int, skills: list<SkillView>} */
     public function handle(User $user, int $petId, string $locale): array
@@ -24,6 +30,10 @@ final class GetPetSkills
         $at = now()->startOfSecond();
         $pet->advanceTo($at, $this->decay);
         $attributes = $this->getAttributes->handle($pet);
+        $reservation = PetReservationRules::refusal(
+            $this->reservations->handle($pet, $at),
+            $at->addSeconds(SkillRules::LESSON_RESERVATION_SECONDS),
+        );
 
         $learned = $pet->skills->keyBy('id');
         $skills = [];
@@ -54,6 +64,7 @@ final class GetPetSkills
                 ! $skill->is_active || $availableLevels === [] => 'This skill is unavailable.',
                 $level >= SkillRules::MAX_LEVEL => 'Your dog has mastered all levels of this skill.',
                 $pet->isBusy() => 'Finish your dog’s current activity before a skill lesson.',
+                $reservation !== null => $reservation->message(),
                 $progress?->cooldown_until?->greaterThan($at) === true => 'Wait for the cooldown between lessons for the same skill.',
                 $next !== null && ! $this->rules->meets($attributes, $next['requirementPercentages']) => 'Raise your dog’s attributes to the lesson requirements.',
                 $next !== null && $user->coins < $next['price'] => 'You do not have enough coins to pay the instructor.',

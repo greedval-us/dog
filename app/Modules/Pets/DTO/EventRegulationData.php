@@ -7,6 +7,17 @@ use App\Models\GameEvent;
 
 final readonly class EventRegulationData
 {
+    public static function admissionMessage(string $reason, ?string $locale = null): string
+    {
+        return __($reason, [
+            'daily_limit' => (int) config('game-events.daily_limit'),
+            'pet_daily_limit' => (int) config('game-events.pet_daily_limit'),
+            'pet_rest_hours' => (int) config('game-events.pet_rest_hours'),
+            'min' => (int) config('event_regulations.regulations.shows.progeny_minimum'),
+            'max' => (int) config('event_regulations.regulations.shows.progeny_maximum'),
+        ], $locale);
+    }
+
     /** @return array<string, mixed>|null */
     public static function fromEvent(GameEvent $event, string $locale): ?array
     {

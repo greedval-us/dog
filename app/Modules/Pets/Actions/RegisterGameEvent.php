@@ -72,7 +72,7 @@ final class RegisterGameEvent
                 throw $pendingRegistration;
             }
             $at = now()->startOfSecond();
-            if ($event->status !== 'registration' || $at->lessThan($event->registration_opens_at) || $at->greaterThanOrEqualTo($event->closes_at)) {
+            if (! $event->registrationOpenAt($at)) {
                 throw new GameEventUnavailable('events.errors.closed');
             }
             if (($event->rules['fee'] ?? null) !== $expectedFee) {

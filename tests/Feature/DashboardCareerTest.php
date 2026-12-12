@@ -187,6 +187,19 @@ test('completed unplaced qualifications remain in the career without becoming wi
     expect($career['summary'])->toMatchArray(['competitionStarts' => 1, 'competitionWins' => 0, 'podiums' => 0, 'cups' => 0]);
 });
 
+test('career results require a JSON boolean for a valid finish', function () {
+    $pet = Pet::factory()->create();
+    $entry = careerCompletedEntry($pet);
+    $entry->update(['result' => ['eliminated' => 'false']]);
+    careerAward($entry);
+
+    $career = app(GetPetCareer::class)->handle($pet->user, $pet->id, 'en');
+
+    expect($career['summary'])->toMatchArray(['competitionStarts' => 1, 'competitionWins' => 0, 'podiums' => 0])
+        ->and($career['titles'])->toBeEmpty()
+        ->and($career['results']['entries'][0]['eliminated'])->toBeTrue();
+});
+
 test('an eliminated trigger keeps earned championships and qualifications while hiding finish dependent awards', function () {
     $pet = Pet::factory()->create();
     $entry = careerCompletedEntry($pet, eliminated: true);

@@ -41,6 +41,13 @@ class GameEvent extends Model
         return $this->hasMany(GameEventEntry::class);
     }
 
+    public function registrationOpenAt(CarbonImmutable $at): bool
+    {
+        return $this->status === 'registration'
+            && $at->greaterThanOrEqualTo($this->registration_opens_at)
+            && $at->lessThan($this->closes_at);
+    }
+
     public function isRegulated(): bool
     {
         return ($this->rules['version'] ?? null) === RegulatedEventSimulator::VERSION;
@@ -57,6 +64,11 @@ class GameEvent extends Model
     public function isProgenyRing(): bool
     {
         return $this->discipline === GameEventDiscipline::Progeny->value && $this->isGroupRing();
+    }
+
+    public function fieldSize(): int
+    {
+        return (int) ($this->rules['field_size'] ?? config('game-events.field_size'));
     }
 
     public function isGroupRing(): bool

@@ -473,9 +473,7 @@ test('bounded event progress avoids unrelated achievement history scans for a fi
             DB::flushQueryLog();
         }
         $notificationWrites = count(array_filter($queries, fn (array $query): bool => str_starts_with($query['query'], 'insert into "notifications"')));
-        $telegramAccountLookups = count(array_filter($queries, fn (array $query): bool => str_starts_with(
-            $query['query'], 'select "id" from "telegram_accounts" where "user_id" = ?',
-        )));
+        $telegramAccountLookups = count(array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'from "telegram_accounts"')));
         $measurements[$mode] = [
             'queries' => count($queries),
             'progressQueries' => count($queries) - $notificationWrites - $telegramAccountLookups,
@@ -490,7 +488,8 @@ test('bounded event progress avoids unrelated achievement history scans for a fi
     expect($measurements['full']['mealHistoryScans'])->toBe(8);
     expect($measurements['bounded']['mealHistoryScans'])->toBe(0);
     expect($measurements['bounded']['eventLoads'])->toBe(0);
-    expect($measurements['bounded']['progressQueries'])->toBeLessThanOrEqual(72);
+    expect($measurements['bounded']['telegramAccountLookups'])->toBeLessThanOrEqual(count($fields['bounded']));
+    expect($measurements['bounded']['progressQueries'] + $measurements['bounded']['telegramAccountLookups'])->toBeLessThanOrEqual(72);
     expect($measurements['full']['progressQueries'] - $measurements['bounded']['progressQueries'])->toBeGreaterThanOrEqual(24);
     foreach ($fields as $participants) {
         foreach ($participants as [$player, $entry]) {

@@ -46,8 +46,8 @@ Route::middleware('auth')->group(function () {
     Route::patch('notifications/{notification}', [SystemNotificationController::class, 'update'])
         ->whereUuid('notification')->name('notifications.update');
     Route::get('media/players/{user:username}/avatar', [PlayerAvatarController::class, 'show'])->name('players.avatar.show');
-    Route::post('settings/avatar', [PlayerAvatarController::class, 'store'])->middleware('throttle:10,1')->name('players.avatar.store');
-    Route::delete('settings/avatar', [PlayerAvatarController::class, 'destroy'])->middleware('throttle:10,1')->name('players.avatar.destroy');
+    Route::post('settings/avatar', [PlayerAvatarController::class, 'store'])->middleware('throttle:player-avatar')->name('players.avatar.store');
+    Route::delete('settings/avatar', [PlayerAvatarController::class, 'destroy'])->middleware('throttle:player-avatar')->name('players.avatar.destroy');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -60,50 +60,50 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('game-events', [GameEventController::class, 'index'])->name('game-events.index');
     Route::get('game-events/{gameEvent}', [GameEventController::class, 'show'])->whereNumber('gameEvent')->name('game-events.show');
-    Route::post('game-events/{gameEvent}/register', [GameEventController::class, 'register'])->middleware('throttle:15,1')->name('game-events.register');
-    Route::put('game-events/{gameEvent}/entry', [GameEventController::class, 'update'])->middleware('throttle:15,1')->name('game-events.update');
-    Route::post('game-events/{gameEvent}/cancel', [GameEventController::class, 'cancel'])->middleware('throttle:15,1')->name('game-events.cancel');
+    Route::post('game-events/{gameEvent}/register', [GameEventController::class, 'register'])->middleware('throttle:game-events')->name('game-events.register');
+    Route::put('game-events/{gameEvent}/entry', [GameEventController::class, 'update'])->middleware('throttle:game-events')->name('game-events.update');
+    Route::post('game-events/{gameEvent}/cancel', [GameEventController::class, 'cancel'])->middleware('throttle:game-events')->name('game-events.cancel');
     Route::get('breeding', [BreedingController::class, 'index'])->name('breeding.index');
-    Route::post('breeding', [BreedingController::class, 'store'])->middleware('throttle:15,1')->name('breeding.store');
-    Route::post('breeding/listings', [BreedingListingController::class, 'store'])->middleware('throttle:15,1')->name('breeding.listings.store');
+    Route::post('breeding', [BreedingController::class, 'store'])->middleware('throttle:breeding')->name('breeding.store');
+    Route::post('breeding/listings', [BreedingListingController::class, 'store'])->middleware('throttle:breeding')->name('breeding.listings.store');
     Route::delete('breeding/listings/{listing}', [BreedingListingController::class, 'destroy'])->name('breeding.listings.destroy');
     Route::get('puppies', [PuppyController::class, 'index'])->name('puppies.index');
     Route::get('puppies/market', [PuppyController::class, 'market'])->name('puppies.market');
-    Route::post('puppies/{puppy}/keep', [PuppyController::class, 'keep'])->middleware('throttle:15,1')->name('puppies.keep');
-    Route::post('puppies/{puppy}/listing', [PuppyController::class, 'list'])->middleware('throttle:15,1')->name('puppies.listing.store');
+    Route::post('puppies/{puppy}/keep', [PuppyController::class, 'keep'])->middleware('throttle:puppies')->name('puppies.keep');
+    Route::post('puppies/{puppy}/listing', [PuppyController::class, 'list'])->middleware('throttle:puppies')->name('puppies.listing.store');
     Route::delete('puppies/{puppy}/listing', [PuppyController::class, 'unlist'])->name('puppies.listing.destroy');
     Route::post('puppies/{puppy}/surrender', [PuppyController::class, 'surrender'])->name('puppies.surrender');
-    Route::post('puppies/{puppy}/purchase', [PuppyController::class, 'purchase'])->middleware('throttle:15,1')->name('puppies.purchase');
+    Route::post('puppies/{puppy}/purchase', [PuppyController::class, 'purchase'])->middleware('throttle:puppies')->name('puppies.purchase');
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('players/{user:username}/achievements', PlayerAchievementController::class)->name('players.achievements');
     Route::get('pets/{pet}', PetProfileController::class)->where('pet', '[1-9][0-9]{0,17}')->name('pets.show');
     Route::get('pets/{pet}/pedigree', PetPedigreeController::class)->where('pet', '[1-9][0-9]{0,17}')->name('pets.pedigree');
-    Route::post('pets/{pet}/retire', RetirePetController::class)->middleware('throttle:15,1')->name('pets.retire');
-    Route::post('pets/{pet}/sale', [PetSaleController::class, 'store'])->middleware('throttle:15,1')->name('pets.sale.store');
-    Route::delete('pets/{pet}/sale', [PetSaleController::class, 'destroy'])->middleware('throttle:15,1')->name('pets.sale.destroy');
-    Route::post('pets/{pet}/surrender', PetSurrenderController::class)->middleware('throttle:15,1')->name('pets.surrender');
+    Route::post('pets/{pet}/retire', RetirePetController::class)->middleware('throttle:pet-ownership')->name('pets.retire');
+    Route::post('pets/{pet}/sale', [PetSaleController::class, 'store'])->middleware('throttle:pet-ownership')->name('pets.sale.store');
+    Route::delete('pets/{pet}/sale', [PetSaleController::class, 'destroy'])->middleware('throttle:pet-ownership')->name('pets.sale.destroy');
+    Route::post('pets/{pet}/surrender', PetSurrenderController::class)->middleware('throttle:pet-ownership')->name('pets.surrender');
     Route::get('pet-market', [PetSaleController::class, 'index'])->name('pet-market.index');
-    Route::post('pet-market/{listing}/purchase', [PetSaleController::class, 'purchase'])->middleware('throttle:15,1')->name('pet-market.purchase');
+    Route::post('pet-market/{listing}/purchase', [PetSaleController::class, 'purchase'])->middleware('throttle:pet-ownership')->name('pet-market.purchase');
     Route::get('pets/{pet}/history', [PetHistoryController::class, 'index'])->name('pets.history.index');
-    Route::post('pets/{pet}/thoughts', [PetThoughtController::class, 'store'])->middleware('throttle:30,1')->name('pets.thoughts.store');
+    Route::post('pets/{pet}/thoughts', [PetThoughtController::class, 'store'])->middleware('throttle:pet-thoughts')->name('pets.thoughts.store');
     Route::get('care-items', CareItemController::class)->name('care-items');
     Route::get('dog-work', [DogWorkController::class, 'index'])->name('dog-work.index');
     Route::get('veterinarian', [VeterinarianController::class, 'index'])->name('veterinarian.index');
-    Route::post('veterinarian', [VeterinarianController::class, 'store'])->middleware('throttle:15,1')->name('veterinarian.store');
-    Route::post('dog-work', [DogWorkController::class, 'store'])->middleware('throttle:15,1')->name('dog-work.store');
-    Route::post('dog-work/complete', [DogWorkController::class, 'complete'])->middleware('throttle:15,1')->name('dog-work.complete');
-    Route::post('daily-work', [DailyWorkController::class, 'store'])->middleware('throttle:15,1')->name('daily-work.store');
-    Route::post('pets/{pet}/care', [PetCareController::class, 'store'])->middleware('throttle:30,1')->name('pets.care.store');
-    Route::post('pets/{pet}/care/complete', [PetCareController::class, 'complete'])->middleware('throttle:30,1')->name('pets.care.complete');
-    Route::post('pets/{pet}/skills', [PetSkillController::class, 'store'])->middleware('throttle:15,1')->name('pets.skills.store');
+    Route::post('veterinarian', [VeterinarianController::class, 'store'])->middleware('throttle:veterinarian')->name('veterinarian.store');
+    Route::post('dog-work', [DogWorkController::class, 'store'])->middleware('throttle:dog-work')->name('dog-work.store');
+    Route::post('dog-work/complete', [DogWorkController::class, 'complete'])->middleware('throttle:dog-work')->name('dog-work.complete');
+    Route::post('daily-work', [DailyWorkController::class, 'store'])->middleware('throttle:daily-work')->name('daily-work.store');
+    Route::post('pets/{pet}/care', [PetCareController::class, 'store'])->middleware('throttle:pet-care')->name('pets.care.store');
+    Route::post('pets/{pet}/care/complete', [PetCareController::class, 'complete'])->middleware('throttle:pet-care')->name('pets.care.complete');
+    Route::post('pets/{pet}/skills', [PetSkillController::class, 'store'])->middleware('throttle:pet-skills')->name('pets.skills.store');
     Route::get('shop', [ShopController::class, 'index'])->name('shop.index');
     Route::get('inventory', InventoryController::class)->name('inventory.index');
-    Route::post('shop/purchases', [ShopController::class, 'store'])->middleware('throttle:15,1')->name('shop.store');
-    Route::post('pet-slots', [PetSlotController::class, 'store'])->middleware('throttle:15,1')->name('pet-slots.store');
+    Route::post('shop/purchases', [ShopController::class, 'store'])->middleware('throttle:shop-purchases')->name('shop.store');
+    Route::post('pet-slots', [PetSlotController::class, 'store'])->middleware('throttle:pet-slots')->name('pet-slots.store');
     Route::put('pets/{pet}/appearance', [PetAppearanceController::class, 'update'])
-        ->middleware('throttle:30,1')->name('pets.appearance.update');
+        ->middleware('throttle:pet-appearance')->name('pets.appearance.update');
     Route::post('pets/{pet}/appearance/purchases', [AssetPurchaseController::class, 'store'])
-        ->middleware('throttle:15,1')->name('pets.appearance.purchase');
+        ->middleware('throttle:appearance-purchases')->name('pets.appearance.purchase');
     Route::get('media/assets/{asset}/{variant}', AssetImageController::class)
         ->whereIn('variant', ['image', 'icon'])->name('assets.image');
     Route::get('players/{user:username}', PlayerProfileController::class)->name('players.show');
@@ -112,7 +112,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->scopeBindings()->name('players.memorial.show');
     Route::get('kennel', [KennelController::class, 'index'])->name('kennel.index');
     Route::post('kennel', [KennelController::class, 'store'])->name('kennel.store');
-    Route::post('kennel/purchases', [KennelController::class, 'purchase'])->middleware('throttle:15,1')->name('kennel.purchase');
+    Route::post('kennel/purchases', [KennelController::class, 'purchase'])->middleware('throttle:kennel-purchases')->name('kennel.purchase');
     Route::get('media/breeds/{breed}/{variant}', [GameImageController::class, 'breed'])
         ->where('breed', '[a-z_]+')->whereIn('variant', ['portrait', 'icon'])->name('breeds.image');
     Route::get('media/pet-scene', [GameImageController::class, 'scene'])->name('pet-scene');

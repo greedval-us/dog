@@ -66,7 +66,8 @@ final class RegulatedEventSettlement
         $groupRing = $event->isGroupRing();
         $memberCareer = in_array($event->discipline, ['couple', 'breeders'], true) && $groupRing;
         $show = GameEventDiscipline::from($event->discipline)->isExhibition();
-        $prepared = $this->career->prepare($event, $this->competitors($entries, $pets, $memberCareer));
+        $competitors = $this->competitors($entries, $pets, $memberCareer);
+        $prepared = $this->career->prepare($event, $competitors);
         $receipts = [];
         $winners = [];
         foreach ($entries as $entry) {
@@ -94,7 +95,7 @@ final class RegulatedEventSettlement
                 foreach ($this->frozenMemberIds($entry) as $memberId) {
                     $member = $pets->get($memberId);
                     if ($member !== null) {
-                        $this->career->record($event, $entry, $member, null);
+                        $this->career->apply($event, $entry, $member, null);
                         if ($won) {
                             $winners[] = $member->id;
                         }
@@ -109,7 +110,7 @@ final class RegulatedEventSettlement
                 $this->wallet->change($owner, 'coins', $entry->prize, 'event-entry:'.$entry->id.':prize', 'event_prize');
             }
             if (! $memberCareer) {
-                $this->career->record($event, $entry, $pet, $prepared[$pet->id] ?? null);
+                $this->career->apply($event, $entry, $pet, $prepared[$pet->id] ?? null);
                 if ($won) {
                     $winners[] = $pet->id;
                 }
@@ -122,6 +123,7 @@ final class RegulatedEventSettlement
             }
         }
 
+        $this->career->saveBatch($event, $competitors);
         $this->progress->awardEventEntries($receipts, static function (GameEventEntry $completed) use ($show): PlayerProgressFact {
             $won = $completed->rank === 1 && ($completed->result['qualified'] ?? false);
 

@@ -13,6 +13,7 @@ use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Queries\GetPetSlots;
 use App\Modules\Pets\Services\PetLifecycle;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -138,6 +139,27 @@ test('offline death freezes states and attributes at the first second health rea
     expect($notification->data['message']['en'])->toBe($pet->name.' has passed away. Their memory is preserved in your memorial.');
     expect($notification->data['actionUrl'])->toBe(route('players.memorial.show', ['user' => $pet->user->username, 'pet' => $pet->id], absolute: false));
     expect(app(GetPetSlots::class)->handle($pet->user)[0]['pet'])->toBeNull();
+});
+
+test('offline deaths reuse the locked owner for every notification', function () {
+    $owner = User::factory()->create(['pet_slots' => 2]);
+    Pet::factory()->count(2)->for($owner)->create([
+        'health' => 5, 'satiety' => 0, 'hydration' => 0,
+        'state_updated_at' => now()->subHours(3), 'stats_updated_at' => now()->subHours(3),
+    ]);
+
+    DB::enableQueryLog();
+    try {
+        app(PetLifecycle::class)->synchronizeOwner($owner);
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    $ownerReads = array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "users"'));
+    expect($ownerReads)->toHaveCount(1);
+    expect($owner->notifications()->get()->where('data.kind', 'pet_death'))->toHaveCount(2);
 });
 
 test('death before ten game years never records retirement', function () {

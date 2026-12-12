@@ -73,6 +73,27 @@ it('shows the action duration, costs and measured changes in a history entry', a
     expect(html).toContain('20% → 21.25%');
 });
 
+it('shows a sale price without attributing a gain to the new owner', async () => {
+    const html = await renderToString(
+        h(PetHistoryEntry, {
+            entry: {
+                id: 2,
+                kind: 'action',
+                eventCode: 'ownership_changed',
+                title: 'New owner',
+                message: null,
+                occurredAt: '2026-10-16T03:00:00Z',
+                details: { salePrice: 137 },
+            },
+        }),
+    );
+
+    expect(html).toContain('Sale price in coins');
+    expect(html).toContain('137');
+    expect(html).not.toContain('+137');
+    expect(html).not.toContain('-137');
+});
+
 function petFixture(): PlayerPet {
     return {
         id: 7,

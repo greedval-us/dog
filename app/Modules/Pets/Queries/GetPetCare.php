@@ -8,11 +8,11 @@ use App\Models\User;
 use App\Modules\Inventory\Calculators\ItemQuality;
 use App\Modules\Pets\Calculators\PetCareRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
+use App\Modules\Pets\Calculators\PetReservationRules;
 use App\Modules\Pets\Calculators\PetStatusRules;
 use App\Modules\Pets\Calculators\TrainingRules;
 use App\Modules\Pets\Enums\CareRefusal;
 use App\Modules\Pets\Enums\PetStat;
-use App\Modules\Pets\Services\PetEventReservation;
 use App\Modules\Players\Enums\PlayerStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -34,7 +34,7 @@ final class GetPetCare
         private GetCareStatusEffects $careStatuses,
         private GetTrainingOptions $trainings,
         private TrainingRules $trainingRules,
-        private PetEventReservation $reservations,
+        private GetNextPetReservation $reservations,
     ) {}
 
     /** @return CareView */
@@ -54,7 +54,7 @@ final class GetPetCare
 
         $variants = [];
         $careEffects = $this->careStatuses->handle();
-        $reservedAt = $this->reservations->nextStartsAt($pet, $at);
+        $reservedAt = $this->reservations->handle($pet, $at);
         $statePercentages = $pet->statePercentages(null);
 
         foreach ($options as $id => $option) {
@@ -74,9 +74,8 @@ final class GetPetCare
             $reason = $this->rules->unavailableCode($option, $statePercentages, $pet->energy, $recovery !== [])
                 ?? ($gainsByQuality !== [] && array_sum($gainsByQuality[ItemQuality::MAXIMUM]) === 0 ? CareRefusal::TrainingPotential : null);
             // Energy is recalculated in the browser when a timed modifier expires.
-            if (($reason === null || $reason === CareRefusal::Energy)
-                && $this->reservations->reason($reservedAt, $at->addSeconds($option->duration)) !== null) {
-                $reason = CareRefusal::EventReserved;
+            if ($reason === null || $reason === CareRefusal::Energy) {
+                $reason = PetReservationRules::refusal($reservedAt, $at->addSeconds($option->duration)) ?? $reason;
             }
             $variants[] = [
                 'id' => $id,

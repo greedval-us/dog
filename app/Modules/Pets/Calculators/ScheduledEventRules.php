@@ -77,7 +77,11 @@ final class ScheduledEventRules
         if ($discipline === 'nosework' && in_array($regulation['rank'], ['certificate', 'championship', 'cup', 'cac_rkf', 'cac_rkf_special'], true)) {
             $regulation['certificatePolicy'] = $this->noseworkStrictFirstPlace ? NoseworkEntryRules::FIRST_PLACE : NoseworkEntryRules::STANDARD_PLACEMENTS;
         }
-        $titleSource = GameEventDiscipline::from($discipline)->isExhibition() ? 'rkf_championships' : 'rkf_sport_titles';
+        $titleSource = match (true) {
+            GameEventDiscipline::from($discipline)->isExhibition() => $international ? InternationalChampionships::SHOW_SOURCE : 'rkf_championships',
+            $international && $discipline === 'agility' => InternationalChampionships::AGILITY_SOURCE,
+            default => 'rkf_sport_titles',
+        };
         $regulation['sources'] = [
             ['key' => 'discipline', 'url' => $regulation['sourceUrl']],
             ['key' => $titleSource, 'url' => $this->regulations['sources'][$titleSource]],

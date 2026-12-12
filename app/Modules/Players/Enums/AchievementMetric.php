@@ -35,13 +35,22 @@ enum AchievementMetric: string
     case TitledOffspring = 'titled_offspring';
     case AmmunitionPurchases = 'ammunition_purchases';
 
+    public const array COMPETITION = [
+        self::CompetitionStarts, self::CompetitionPodiums, self::CompetitionWins,
+        self::AgilityWins, self::NoseworkWins, self::CanicrossWins,
+    ];
+
+    public const array EXHIBITION = [
+        self::ExhibitionStarts, self::ExhibitionPodiums, self::ExhibitionWins, self::ProgenyStarts,
+    ];
+
+    public const array RECURRING_EVENTS = [self::WeeklyEventWins, self::MonthlyEventWins];
+
+    public const array EVENTS = [...self::COMPETITION, ...self::EXHIBITION, ...self::RECURRING_EVENTS];
+
     public function usesGameHistory(): bool
     {
-        return match ($this) {
-            self::CompetitionStarts, self::CompetitionPodiums, self::CompetitionWins,
-            self::AgilityWins, self::NoseworkWins, self::CanicrossWins,
-            self::ExhibitionStarts, self::ExhibitionPodiums, self::ExhibitionWins,
-            self::WeeklyEventWins, self::MonthlyEventWins, self::ProgenyStarts,
+        return in_array($this, self::EVENTS, true) || match ($this) {
             self::LittersBorn, self::PuppiesBorn, self::PuppiesKept,
             self::PuppiesSold, self::TitledOffspring, self::AmmunitionPurchases => true,
             default => false,

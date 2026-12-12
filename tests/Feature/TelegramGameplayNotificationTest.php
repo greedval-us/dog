@@ -36,6 +36,28 @@ test('a player receives a localized competition result after commit and a retry 
     expect($account->fresh()->menu_message_id)->toBe(17);
 });
 
+test('a competition batch uses the linked account of each player without querying per notification', function () {
+    Queue::fake([SendTelegramNotification::class]);
+    $linked = TelegramAccount::factory()->create();
+    $other = User::factory()->create();
+    $owners = User::query()->with('telegramAccount:id,user_id')->whereKey([$linked->user_id, $other->id])->get();
+
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        foreach ($owners as $owner) {
+            app(PlayerNotifications::class)->eventCompleted($owner, 24, 'agility', false, 'Rex');
+        }
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect(Queue::pushed(SendTelegramNotification::class)->sole()->accountId)->toBe($linked->id);
+    expect(collect($queries)->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'telegram_accounts')))->toBeEmpty();
+});
+
 test('rolling back a gameplay event also cancels the telegram alert', function () {
     $account = TelegramAccount::factory()->create();
     Http::preventStrayRequests();

@@ -60,16 +60,18 @@ test('preparation and title recommendations explain the same rest conflict as re
 });
 
 test('preparation exposes the account daily limit even when the selected dog has no starts', function () {
+    config(['game-events.daily_limit' => 2]);
     $owner = User::factory()->create();
     $pet = participationPreviewPet($owner);
-    foreach ([9, 12, 15] as $hour) {
+    foreach ([9, 12] as $hour) {
         GameEventEntry::factory()->for(participationPreviewEvent($hour), 'event')->for($owner)->create(['status' => 'registered']);
     }
     $target = participationPreviewEvent(18);
 
     $dogs = app(GetGameEvents::class)->registrationDogs($owner, 'en', $target);
 
-    expect(collect($dogs)->firstWhere('id', $pet->id)['preparation']['blockingReasons'])->toContain(__('events.errors.daily_limit', [], 'en'));
+    expect(collect($dogs)->firstWhere('id', $pet->id)['preparation']['blockingReasons'][0])->toContain('2');
+    expect(collect($dogs)->firstWhere('id', $pet->id)['preparation']['blockingReasons'])->toContain(__('events.errors.daily_limit', ['daily_limit' => 2], 'en'));
 });
 
 test('a dogs existing entry does not conflict with its own preparation', function () {

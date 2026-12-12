@@ -6,12 +6,18 @@ use App\Models\PetTitle;
 use App\Modules\Pets\Calculators\PetAgeRules;
 use Carbon\CarbonImmutable;
 
+/**
+ * @phpstan-type Requirement array{key:string,label:string,current:int|float,target:int|float,met:bool,note:string|null}
+ * @phpstan-type Document array{id:int,name:string,code:string,awardedAt:string,eventId:int|null,status:string,reason:string|null}
+ * @phpstan-type Path array{key:string,label:string,ready:bool,recommended:bool,requirements:list<Requirement>,credentials:list<Document>,events:list<array<string,mixed>>,notes:list<string>}
+ * @phpstan-type Goal array{key:string,code:string,name:string,discipline:string,scopeLabel:string|null,status:string,repeatable:bool,earnedCount:int,summary:string,paths:list<Path>}
+ */
 final readonly class PetTitleProgressData
 {
     /**
      * @param  list<array<string,mixed>>  $goals
      * @param  array<int,PetTitle>  $titles
-     * @return array{generatedAt:string,goals:list<array<string,mixed>>}
+     * @return array{generatedAt:string,goals:list<Goal>}
      */
     public static function fromGoals(array $goals, array $titles, string $locale, int $at): array
     {
@@ -24,7 +30,7 @@ final readonly class PetTitleProgressData
     /**
      * @param  array<string,mixed>  $goal
      * @param  array<int,PetTitle>  $titles
-     * @return array<string,mixed>
+     * @return Goal
      */
     private static function goal(array $goal, array $titles, string $locale): array
     {
@@ -48,7 +54,7 @@ final readonly class PetTitleProgressData
     /**
      * @param  array<string,mixed>  $path
      * @param  array<int,PetTitle>  $titles
-     * @return array<string,mixed>
+     * @return Path
      */
     private static function path(array $path, array $titles, string $locale, bool $recommended): array
     {
@@ -75,7 +81,7 @@ final readonly class PetTitleProgressData
 
     /**
      * @param  array{key:string,kind?:string,current?:int|float,required?:int|float,met?:bool,codes?:list<string>,showLeg?:string,ready_at?:int}  $requirement
-     * @return array{key:string,label:string,current:int|float,target:int|float,met:bool,note:string|null}
+     * @return Requirement
      */
     private static function requirement(array $requirement, string $locale, string $key): array
     {
@@ -111,7 +117,7 @@ final readonly class PetTitleProgressData
     /**
      * @param  array<string,mixed>  $path
      * @param  array<int,PetTitle>  $titles
-     * @return array{list<array<string,mixed>>,bool}
+     * @return array{list<Document>,bool}
      */
     private static function credentials(array $path, array $titles, string $locale): array
     {

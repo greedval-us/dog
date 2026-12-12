@@ -283,6 +283,17 @@ test('invalid names or breed selections leave the gift available', function (arr
     'invalid breed id' => [['dog_id' => 'invalid'], 'dog_id'],
 ]);
 
+test('a direct adoption rejects invalid names before consuming the free gift', function (string $name) {
+    $owner = User::factory()->create();
+    $dog = Dog::factory()->create(['is_starter' => true]);
+
+    expect(fn () => app(AdoptStarterPet::class)->handle($owner, new AdoptStarterPetData($dog->id, $name)))
+        ->toThrow(AdoptionUnavailable::class);
+
+    expect($owner->refresh()->starter_pet_claimed_at)->toBeNull();
+    $this->assertDatabaseMissing('pets', ['user_id' => $owner->id]);
+})->with(['blank' => '   ', 'too long' => str_repeat('я', 65)]);
+
 test('non starter breeds cannot be claimed by submitting their ids', function () {
     $dog = Dog::factory()->create();
     $user = User::factory()->create();

@@ -16,6 +16,13 @@ final class GameEventSimulator
 
     public const SNAPSHOT_VERSION = 1;
 
+    /** These coefficients belong to the version-two replay protocol. */
+    private const array STRATEGIES = [
+        'careful' => ['risk' => -0.14, 'pace' => 0.9, 'fatigue' => 8, 'focus' => 7, 'presentation' => 1],
+        'balanced' => ['risk' => 0.0, 'pace' => 1.0, 'fatigue' => 13, 'focus' => -2, 'presentation' => 3],
+        'bold' => ['risk' => 0.12, 'pace' => 1.15, 'fatigue' => 22, 'focus' => -9, 'presentation' => 5],
+    ];
+
     public function __construct(private GameEventPerformance $performance = new GameEventPerformance) {}
 
     /**
@@ -44,18 +51,7 @@ final class GameEventSimulator
     public function simulate(string $discipline, array $snapshot, array $plan, array $rules, array $draws): array
     {
         $kind = $this->discipline($discipline);
-        $protocol = GameEventProtocol::fromArrays($discipline, $snapshot, $rules);
-        if (($rules['version'] ?? null) !== self::VERSION
-            || $protocol->snapshotVersion !== self::SNAPSHOT_VERSION
-            || ! $this->hasThreeStages($rules['stages'] ?? null) || ! $this->hasThreeStages($plan['stages'] ?? null)
-            || ! is_array($snapshot['stats'] ?? null) || ! is_array($snapshot['states'] ?? null) || count($draws) < 6) {
-            throw new InvalidArgumentException('Unsupported version-two event simulation.');
-        }
-        foreach ($draws as $draw) {
-            if (! is_finite($draw) || $draw < 0 || $draw > 1) {
-                throw new InvalidArgumentException('Event draws must be finite probabilities.');
-            }
-        }
+        $this->validateSimulation($discipline, $snapshot, $plan, $rules, $draws);
         $preparation = $this->performance->preparation($discipline, $snapshot);
         if ($kind->isDocumentary()) {
             return $this->progeny($snapshot, $plan, $rules, $preparation);
@@ -74,36 +70,21 @@ final class GameEventSimulator
 
         foreach ($rules['stages'] as $index => $key) {
             $decision = $plan['stages'][$index];
-            if (! in_array($decision, ['careful', 'balanced', 'bold'], true)) {
-                throw new InvalidArgumentException('Unknown stage decision.');
-            }
+            $strategy = self::STRATEGIES[$decision] ?? throw new InvalidArgumentException('Unknown stage decision.');
             $startFatigue = $fatigue;
             $startFocus = $focus;
-            $risk = match ($decision) {
-                'careful' => -0.14, 'bold' => 0.12, default => 0.0,
-            };
-            $pace = match ($decision) {
-                'careful' => 0.9, 'bold' => 1.15, default => 1.0,
-            };
-            $pace *= 1 + $modifiers['pace'];
+            $pace = $strategy['pace'] * (1 + $modifiers['pace']);
             $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], $index) * $careMultiplier;
             $difficulty = [0.04, 0.12, 0.08][$index] + ($discipline === 'nosework' && $index === 2 ? 0.06 : 0);
-            $chance = max(0.02, min(0.8, 0.46 + $difficulty - $quality * 0.003 - $focus * 0.002 + $fatigue * 0.004 + $risk - $consistency - $modifiers['precision']));
-            $mistakeChance = $discipline === 'nosework'
-                ? 1 - (1 - $chance * 0.25) * (1 - $chance)
-                : 1 - (1 - $chance) * (1 - $chance * 0.4);
-            $penalties = (int) ($draws[$index * 2] < $chance) + (int) ($draws[$index * 2 + 1] < $chance * 0.4);
+            $chance = max(0.02, min(0.8, 0.46 + $difficulty - $quality * 0.003 - $focus * 0.002 + $fatigue * 0.004 + $strategy['risk'] - $consistency - $modifiers['precision']));
+            $mistakes = $this->mistakes($kind, $chance, $draws[$index * 2], $draws[$index * 2 + 1], $fatigue, $decision);
+            $penalties = $mistakes['penalties'];
             $time = max(1.0, (100 - $quality * 0.55 + $fatigue * ($discipline === 'canicross' ? 1.0 : 0.4)) / max(0.4, $pace));
-            $note = $penalties > 0 ? ($fatigue > 50 ? 'fatigue' : 'precision') : ($decision === 'careful' ? 'controlled' : 'clear');
             $exterior = null;
             $exteriorContribution = 0.0;
             $presentationContribution = 0.0;
             if ($discipline === 'nosework') {
-                $alert = $draws[$index * 2] < $chance * 0.25;
-                $miss = $draws[$index * 2 + 1] < $chance;
-                $falseAlert = $falseAlert || $alert;
-                $penalties = (int) $alert + (int) $miss;
-                $note = $alert ? 'false_alert' : ($miss ? 'missed_hide' : 'clear');
+                $falseAlert = $falseAlert || $mistakes['falseAlert'];
                 $score = max(0, 100 - $penalties * 35) - $time * 0.05;
             } elseif ($kind->isExhibition()) {
                 $inheritedQuality = (float) ($snapshot['exterior'][['type', 'structure', 'movement'][$index]] ?? 65);
@@ -114,22 +95,18 @@ final class GameEventSimulator
                 $exteriorContribution = $exterior * 0.8;
                 $presentationContribution = ($states['cleanliness'] + $states['health'] + $focus) / 3 * $careMultiplier * 0.2;
                 $score = $exteriorContribution + $presentationContribution
-                    + ($decision === 'bold' ? 5 : ($decision === 'careful' ? 1 : 3)) - $penalties * 12;
+                    + $strategy['presentation'] - $penalties * 12;
             } else {
-                $time += $penalties * ($discipline === 'agility' ? 5 : 15);
+                $time += $penalties * ($discipline === 'agility' ? 5 : GameEventPerformance::DEFAULT_CANICROSS_FAULT_SECONDS);
                 $score = -$time;
             }
-            $fatigue = min(100, $fatigue + match ($decision) {
-                'careful' => 8, 'bold' => 22, default => 13,
-            } * (1 - $modifiers['stamina']));
-            $focus = max(0, min(100, $focus + match ($decision) {
-                'careful' => 7, 'bold' => -9, default => -2,
-            } - $penalties * 6));
+            $fatigue = min(100, $fatigue + $strategy['fatigue'] * (1 - $modifiers['stamina']));
+            $focus = max(0, min(100, $focus + $strategy['focus'] - $penalties * 6));
             $stages[] = [
                 'key' => $key, 'decision' => $decision, 'time' => round($time, 2), 'penalties' => $penalties,
-                'score' => round($score, 2), 'fatigue' => round($fatigue, 2), 'focus' => round($focus, 2), 'note' => $note,
+                'score' => round($score, 2), 'fatigue' => round($fatigue, 2), 'focus' => round($focus, 2), 'note' => $mistakes['note'],
                 'factors' => [
-                    'quality' => round($quality, 4), 'careMultiplier' => round($careMultiplier, 4), 'mistakeChance' => round($mistakeChance, 4),
+                    'quality' => round($quality, 4), 'careMultiplier' => round($careMultiplier, 4), 'mistakeChance' => round($mistakes['chance'], 4),
                     'startFatigue' => round($startFatigue, 4), 'startFocus' => round($startFocus, 4), 'exterior' => $exterior,
                     'exteriorContribution' => round($exteriorContribution, 4), 'presentationContribution' => round($presentationContribution, 4),
                 ],
@@ -145,6 +122,49 @@ final class GameEventSimulator
         return [
             'version' => self::VERSION, 'score' => round($totalScore, 2), 'time' => round($totalTime, 2), 'penalties' => $totalPenalties,
             'eliminated' => $eliminated, 'stages' => $stages, 'preparation' => $preparation,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     * @param  array<string, mixed>  $plan
+     * @param  array<string, mixed>  $rules
+     * @param  list<float>  $draws
+     */
+    private function validateSimulation(string $discipline, array $snapshot, array $plan, array $rules, array $draws): void
+    {
+        $protocol = GameEventProtocol::fromArrays($discipline, $snapshot, $rules);
+        if (($rules['version'] ?? null) !== self::VERSION
+            || $protocol->snapshotVersion !== self::SNAPSHOT_VERSION
+            || ! $this->hasThreeStages($rules['stages'] ?? null) || ! $this->hasThreeStages($plan['stages'] ?? null)
+            || ! is_array($snapshot['stats'] ?? null) || ! is_array($snapshot['states'] ?? null) || count($draws) < 6) {
+            throw new InvalidArgumentException('Unsupported version-two event simulation.');
+        }
+        foreach ($draws as $draw) {
+            if (! is_finite($draw) || $draw < 0 || $draw > 1) {
+                throw new InvalidArgumentException('Event draws must be finite probabilities.');
+            }
+        }
+    }
+
+    /** @return array{penalties:int, chance:float, falseAlert:bool, note:string} */
+    private function mistakes(GameEventDiscipline $kind, float $chance, float $first, float $second, float $fatigue, string $decision): array
+    {
+        $nosework = $kind === GameEventDiscipline::Nosework;
+        $firstChance = $nosework ? $chance * 0.25 : $chance;
+        $secondChance = $nosework ? $chance : $chance * 0.4;
+        $penalties = (int) ($first < $firstChance) + (int) ($second < $secondChance);
+        $falseAlert = $nosework && $first < $firstChance;
+        $note = match (true) {
+            $falseAlert => 'false_alert',
+            $nosework => $penalties > 0 ? 'missed_hide' : 'clear',
+            $penalties > 0 => $fatigue > 50 ? 'fatigue' : 'precision',
+            default => $decision === 'careful' ? 'controlled' : 'clear',
+        };
+
+        return [
+            'penalties' => $penalties, 'chance' => 1 - (1 - $firstChance) * (1 - $secondChance),
+            'falseAlert' => $falseAlert, 'note' => $note,
         ];
     }
 
@@ -176,7 +196,7 @@ final class GameEventSimulator
         $stages = [];
         foreach ($rules['stages'] as $index => $key) {
             $decision = $plan['stages'][$index];
-            if (! in_array($decision, ['careful', 'balanced', 'bold'], true)) {
+            if (! isset(self::STRATEGIES[$decision])) {
                 throw new InvalidArgumentException('Unknown stage decision.');
             }
             $stages[] = [

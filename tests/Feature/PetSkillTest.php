@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\GameEvent;
+use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetSkillLesson;
 use App\Models\Skill;
@@ -63,6 +65,26 @@ test('all five levels cost coins in order and a mastered skill cannot be purchas
     expect($view['level'])->toBe(5);
     expect($view['active'])->toBeTrue();
     expect($view['canTrain'])->toBeFalse();
+});
+
+test('lesson preview and purchase both respect the exact start of a physical reservation', function () {
+    $this->freezeSecond();
+    $owner = User::factory()->create(['coins' => 100])->refresh();
+    $pet = Pet::factory()->for($owner)->create(['intelligence' => 100, 'obedience' => 100]);
+    $skill = Skill::factory()->create();
+    $event = GameEvent::factory()->create(['closes_at' => now()->addSeconds(2)]);
+    GameEventEntry::factory()->for($event, 'event')->for($owner)->for($pet)->create();
+    $query = app(GetPetSkills::class);
+
+    expect($query->handle($owner, $pet->id, 'en')['skills'][0]['canTrain'])->toBeTrue();
+    $this->travel(1)->seconds();
+
+    expect($query->handle($owner, $pet->id, 'en')['skills'][0])
+        ->toMatchArray(['canTrain' => false, 'reason' => 'events.errors.reserved']);
+    $this->actingAs($owner)->post(route('pets.skills.store', $pet), skillLessonPayload($skill))
+        ->assertSessionHasErrors(['skill' => __('events.errors.reserved')]);
+    $this->assertDatabaseCount('pet_skill_lessons', 0);
+    $this->assertDatabaseCount('currency_transactions', 0);
 });
 
 test('the ten second cooldown ends at its exact timestamp', function () {

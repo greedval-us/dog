@@ -22,6 +22,7 @@ export type PetHistoryEntry = {
         stage?: 'started' | 'completed';
         name?: string;
         diseaseName?: string | null;
+        salePrice?: number;
         coins?: number;
         gems?: number;
         experienceAwarded?: number;

@@ -4,6 +4,7 @@ namespace App\Modules\Players\DTO;
 
 use App\Models\User;
 use App\Modules\Players\Calculators\PlayerLevelRules;
+use App\Modules\Players\Calculators\PlayerProgressRules;
 use Illuminate\Contracts\Support\Arrayable;
 
 /**
@@ -65,12 +66,10 @@ final readonly class PlayerProfileData implements Arrayable
                 'actionsCount' => array_sum($statistics),
                 'feedingCount' => $statistics['care.meal'] ?? 0,
                 'wateringCount' => $statistics['care.water'] ?? 0,
-                'playCount' => ($statistics['care.attention'] ?? 0) + ($statistics['care.toy'] ?? 0),
-                'groomingCount' => ($statistics['care.wash'] ?? 0) + ($statistics['care.care'] ?? 0),
-                'restCount' => ($statistics['care.nap'] ?? 0) + ($statistics['care.sleep'] ?? 0),
+                ...PlayerProgressRules::careCounts($statistics),
                 'skillLessonsCount' => $statistics['skill_training'] ?? 0,
                 'workCount' => $statistics['work'] ?? 0,
-                'veterinaryCount' => array_sum(array_filter($statistics, static fn (string $code): bool => str_starts_with($code, 'veterinary.'), ARRAY_FILTER_USE_KEY)),
+                'veterinaryCount' => PlayerProgressRules::veterinaryCount($statistics),
                 'activeDays' => $user->active_days,
                 'lastActionAt' => $user->last_pet_action_at?->toISOString(),
                 ...$gameStatistics->toArray(),

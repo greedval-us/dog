@@ -5,15 +5,16 @@ namespace App\Modules\Pets\Actions;
 use App\Models\BreedingListing;
 use App\Models\CurrencyTransaction;
 use App\Models\Pet;
-use App\Models\PetHistoryEntry;
 use App\Models\PetSaleListing;
 use App\Models\PetSalePurchase;
 use App\Models\User;
 use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
+use App\Modules\Pets\Calculators\PetHistoryRules;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\PetOwnershipEligibility;
+use App\Modules\Pets\Services\PetHistoryRecorder;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -34,6 +35,7 @@ final class PurchasePetSale
         private PlayerNotifications $notifications,
         private RecordQuestEvent $journal,
         private PlayerProgress $progress,
+        private PetHistoryRecorder $history,
     ) {}
 
     public function handle(User $user, int $listingId, int $expectedPrice, string $token): PetSalePurchase
@@ -100,11 +102,8 @@ final class PurchasePetSale
                 'listing_id' => $listing->id, 'pet_id' => $pet->id, 'buyer_id' => $buyer->id,
                 'seller_id' => $seller->id, 'token' => $token, 'price_paid' => $listing->price,
             ]);
-            PetHistoryEntry::query()->firstOrCreate(['pet_id' => $pet->id, 'source_key' => 'ownership:sale:'.$receipt->id], [
-                'kind' => 'action', 'event_code' => 'ownership_changed',
-                'title' => ['ru' => 'Смена владельца', 'en' => 'New owner'],
-                'details' => ['sellerId' => $seller->id, 'buyerId' => $buyer->id, 'coins' => $listing->price],
-                'occurred_at' => now(),
+            $this->history->record($pet, PetHistoryRules::OWNERSHIP_CHANGED, 'ownership:sale:'.$receipt->id, now(), [
+                'sellerId' => $seller->id, 'buyerId' => $buyer->id, 'salePrice' => $listing->price,
             ]);
             $this->progress->refreshAchievements($buyer, [AchievementMetric::FirstDog, AchievementMetric::ActiveDogs], notifyOnUnlock: true);
             $this->notifications->petSold($seller, $pet->id, $pet->name, $listing->price);

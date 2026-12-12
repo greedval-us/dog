@@ -141,7 +141,7 @@ final class GameEventRoster
     private function initialSize(GameEvent $event): int
     {
         return $event->isGroupRing() ? 0
-            : $this->randomness->rosterTarget($event->seed, (int) ($event->rules['field_size'] ?? 8));
+            : $this->randomness->rosterTarget($event->seed, $event->fieldSize());
     }
 
     /** @return list<Breed> */

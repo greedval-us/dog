@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
  * @phpstan-import-type Change from PetHistoryChange
  * @phpstan-import-type Effect from \App\Modules\Pets\Calculators\PetStatusRules
  *
- * @phpstan-type Details array{stage?: 'started'|'completed', name?: array<string, string>|null, diseaseName?: array<string, string>|null, level?: int, experienceAwarded?: int, durationSeconds?: int, coins?: int, gems?: int, changes?: list<Change>, items?: list<array{category: string, name: array<string, string>|null, uses: int}>, confirmedAt?: string, statusRecovery?: array<string, int>, awardedEffects?: list<Effect>, automatic?: bool}
+ * @phpstan-type Details array{stage?: 'started'|'completed', name?: array<string, string>|null, diseaseName?: array<string, string>|null, level?: int, experienceAwarded?: int, durationSeconds?: int, coins?: int, gems?: int, salePrice?: int, sellerId?: int, buyerId?: int, changes?: list<Change>, items?: list<array{category: string, name: array<string, string>|null, uses: int}>, confirmedAt?: string, statusRecovery?: array<string, int>, awardedEffects?: list<Effect>, automatic?: bool}
  */
 final class PetHistoryRecorder
 {

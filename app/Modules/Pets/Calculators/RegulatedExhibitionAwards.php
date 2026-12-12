@@ -2,11 +2,15 @@
 
 namespace App\Modules\Pets\Calculators;
 
+use App\Modules\Pets\DTO\EventTitleCredentialData;
+
 /**
+ * @phpstan-import-type Award from EventTitleCredentialData
+ *
  * @phpstan-type ClassResult array{entry:array<string,mixed>,runner:array<string,mixed>|null}
  * @phpstan-type Classes array<string,ClassResult>
  */
-final class RegulatedExhibitionAwards
+final readonly class RegulatedExhibitionAwards
 {
     /** @param array<string,mixed> $balance */
     public function __construct(private array $balance) {}
@@ -14,7 +18,7 @@ final class RegulatedExhibitionAwards
     /**
      * @param  array<string,mixed>  $regulation
      * @param  list<array<string,mixed>>  $entries
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     public function calculate(array $regulation, array $entries): array
     {
@@ -36,7 +40,7 @@ final class RegulatedExhibitionAwards
 
     /**
      * @param  list<array<string,mixed>>  $entries
-     * @param  list<array<string,mixed>>  $awards
+     * @param  list<Award>  $awards
      * @return array<int,array<string,Classes>>
      */
     private function classWinners(array $entries, array &$awards): array
@@ -78,7 +82,7 @@ final class RegulatedExhibitionAwards
     /**
      * @param  array<string,Classes>  $sexes
      * @param  array<string,mixed>  $regulation
-     * @param  list<array<string,mixed>>  $awards
+     * @param  list<Award>  $awards
      * @return array<string,mixed>|null
      */
     private function judgeBreed(array $sexes, array $regulation, array &$awards): ?array
@@ -89,13 +93,7 @@ final class RegulatedExhibitionAwards
         $breedCandidates = [];
         $young = [];
         foreach ($sexes as $sex => $classes) {
-            $adult = [];
-            foreach (['intermediate', 'open', 'working', 'champion', 'club_champion'] as $class) {
-                if (isset($classes[$class])) {
-                    $adult[] = $classes[$class]['entry'];
-                }
-            }
-            $adult = $this->sorted($adult);
+            $adult = $this->adultWinners($classes);
             if ($adult !== []) {
                 $best = $adult[0];
                 $breedCandidates[] = $best;
@@ -121,6 +119,33 @@ final class RegulatedExhibitionAwards
         foreach ($young as $class => $candidates) {
             $awards[] = $this->award($this->sorted($candidates)[0], 'BEST_'.strtoupper($class), 'comparison');
         }
+
+        return $this->bestOfBreed($breedCandidates, $awards);
+    }
+
+    /**
+     * @param  Classes  $classes
+     * @return list<array<string,mixed>>
+     */
+    private function adultWinners(array $classes): array
+    {
+        $adult = [];
+        foreach (['intermediate', 'open', 'working', 'champion', 'club_champion'] as $class) {
+            if (isset($classes[$class])) {
+                $adult[] = $classes[$class]['entry'];
+            }
+        }
+
+        return $this->sorted($adult);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $breedCandidates
+     * @param  list<Award>  $awards
+     * @return array<string,mixed>|null
+     */
+    private function bestOfBreed(array $breedCandidates, array &$awards): ?array
+    {
         $candidates = $this->sorted($breedCandidates);
         if ($candidates === []) {
             return null;
@@ -139,7 +164,7 @@ final class RegulatedExhibitionAwards
      * @param  non-empty-list<array<string,mixed>>  $adult
      * @param  Classes  $classes
      * @param  array<string,mixed>  $regulation
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     private function adultCertificates(array $adult, array $classes, array $regulation, bool $nationalShow): array
     {
@@ -195,7 +220,7 @@ final class RegulatedExhibitionAwards
     /**
      * @param  array<string,mixed>  $reserve
      * @param  array<string,mixed>  $winner
-     * @return array<string,mixed>
+     * @return Award
      */
     private function reserveAward(array $reserve, array $winner, string $code): array
     {
@@ -205,7 +230,7 @@ final class RegulatedExhibitionAwards
     /**
      * @param  ClassResult  $result
      * @param  array<string,mixed>  $regulation
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     private function ageClassCertificates(string $class, array $result, array $regulation, bool $nationalShow): array
     {
@@ -233,7 +258,7 @@ final class RegulatedExhibitionAwards
 
     /**
      * @param  list<array<string,mixed>>  $bestOfBreeds
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     private function finalAwards(array $bestOfBreeds): array
     {
@@ -302,7 +327,7 @@ final class RegulatedExhibitionAwards
     /**
      * @param  array<string,mixed>  $entry
      * @param  array<string,mixed>  $details
-     * @return array<string,mixed>
+     * @return Award
      */
     private function award(array $entry, string $code, string $kind, array $details = []): array
     {

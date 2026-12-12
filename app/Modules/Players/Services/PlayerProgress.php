@@ -6,6 +6,8 @@ use App\Models\GameEventEntry;
 use App\Models\User;
 use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Players\Calculators\PlayerLevelRules;
+use App\Modules\Players\Calculators\PlayerProgressRules;
+use App\Modules\Players\DTO\EventAchievementData;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Enums\AchievementMetric;
 use Brick\Math\BigInteger;
@@ -45,7 +47,10 @@ final class PlayerProgress
             $owner = User::query()->lockForUpdate()->findOrFail($user->id);
             $completed = $receipt->newQuery()->whereKey($receipt->getKey())->lockForUpdate()->firstOrFail();
 
-            return $this->awardLocked($owner, $receipt, $completed, $facts, $onlyAffectedAchievements);
+            $fact = $this->completedFact($owner, $completed, $facts);
+            $metrics = $onlyAffectedAchievements ? PlayerProgressRules::affectedMetrics($fact) : null;
+
+            return $this->awardLocked($owner, $receipt, $completed, $fact, $metrics);
         }, attempts: 3);
     }
 
@@ -62,19 +67,40 @@ final class PlayerProgress
         }
 
         DB::transaction(function () use ($entries, $facts): void {
-            $owners = User::query()->whereKey(array_unique(array_column($entries, 'user_id')))
+            $owners = User::query()->with('telegramAccount:id,user_id')->whereKey(array_unique(array_column($entries, 'user_id')))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $receipts = GameEventEntry::query()->whereKey(array_column($entries, 'id'))
                 ->where('status', 'completed')->where('is_npc', false)
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
+            $awards = [];
+            $metricsByOwner = [];
             foreach ($entries as $entry) {
                 $owner = $owners->get($entry->user_id);
                 $completed = $receipts->get($entry->id);
                 if (! $entry->exists || $owner === null || $completed === null) {
                     throw new InvalidArgumentException('Player progress requires a saved, completed human event entry.');
                 }
-                $this->awardLocked($owner, $entry, $completed, $facts, true);
+                $fact = $this->completedFact($owner, $completed, $facts);
+                if ($completed->experience_awarded !== null) {
+                    continue;
+                }
+
+                $metrics = PlayerProgressRules::affectedMetrics($fact);
+                $awards[] = ['owner' => $owner, 'receipt' => $entry, 'completed' => $completed, 'fact' => $fact, 'metrics' => $metrics];
+                foreach ($metrics as $metric) {
+                    $metricsByOwner[$owner->id][$metric->value] = $metric;
+                }
+            }
+
+            $batch = count($awards) > 1 ? $this->achievements->prepareEventBatch($metricsByOwner) : [];
+            foreach ($awards as $award) {
+                $id = $award['owner']->id;
+                $prepared = $batch[$id] ?? null;
+                $this->awardLocked(...$award, prepared: $prepared);
+                if ($prepared !== null) {
+                    $batch[$id] = $prepared->historyOnly();
+                }
             }
         }, attempts: 3);
     }
@@ -82,11 +108,10 @@ final class PlayerProgress
     /**
      * @template TReceipt of Model
      *
-     * @param  TReceipt  $receipt
      * @param  TReceipt  $completed
      * @param  Closure(TReceipt): PlayerProgressFact  $facts
      */
-    private function awardLocked(User $owner, Model $receipt, Model $completed, Closure $facts, bool $onlyAffectedAchievements): int
+    private function completedFact(User $owner, Model $completed, Closure $facts): PlayerProgressFact
     {
         if ($completed->getAttribute('user_id') !== $owner->id) {
             throw new InvalidArgumentException('Player progress requires a completed action owned by the player.');
@@ -99,12 +124,34 @@ final class PlayerProgress
         if (! array_key_exists('experience_awarded', $completed->getAttributes())) {
             throw new InvalidArgumentException('Player progress requires a durable experience receipt marker.');
         }
+
+        return $fact;
+    }
+
+    /** @param list<AchievementMetric>|null $metrics */
+    private function awardLocked(User $owner, Model $receipt, Model $completed, PlayerProgressFact $fact, ?array $metrics, ?EventAchievementData $prepared = null): int
+    {
         $awarded = $completed->getAttribute('experience_awarded');
         if ($awarded !== null) {
             return $awarded;
         }
 
-        $code = $fact->code;
+        $experience = $this->reward($fact->code);
+        $this->recordProgress($owner, $fact, $experience);
+        $completed->forceFill(['experience_awarded' => $experience])->save();
+        $receipt->setAttribute('experience_awarded', $experience);
+
+        $this->achievements->synchronizeLocked($owner, $metrics, notifyOnUnlock: true, prepared: $prepared);
+        $questEvent = PlayerProgressRules::questEvent($fact->code);
+        if ($questEvent !== null) {
+            $this->journal->record($owner, $questEvent);
+        }
+
+        return $experience;
+    }
+
+    private function reward(string $code): int
+    {
         $rewards = config('player-progress.rewards', []);
         $experience = $rewards[$code] ?? config('player-progress.default_experience', 10);
 
@@ -112,6 +159,12 @@ final class PlayerProgress
             throw new InvalidArgumentException('Player experience rewards must be non-negative integers.');
         }
 
+        return $experience;
+    }
+
+    private function recordProgress(User $owner, PlayerProgressFact $fact, int $experience): void
+    {
+        $code = $fact->code;
         $totalExperience = (string) BigInteger::of($owner->experience)->plus($experience);
         $progress = PlayerLevelRules::progress($totalExperience);
         $statistics = $owner->pet_statistics;
@@ -130,56 +183,5 @@ final class PlayerProgress
             'active_days' => $owner->active_days + (int) ($owner->last_pet_action_at?->setTimezone($dayTimezone)->toDateString() !== $awardedAt->setTimezone($dayTimezone)->toDateString()),
             'last_pet_action_at' => $awardedAt,
         ])->save();
-
-        $completed->forceFill(['experience_awarded' => $experience])->save();
-        $receipt->setAttribute('experience_awarded', $experience);
-        $this->achievements->synchronizeLocked($owner, $onlyAffectedAchievements ? $this->affectedMetrics($fact) : null, notifyOnUnlock: true);
-        $questEvent = match ($code) {
-            'care.attention', 'care.toy' => 'care.play',
-            'care.nap', 'care.sleep' => 'care.rest',
-            'care.wash', 'care.care' => 'care.groom',
-            'veterinary.checkup', 'veterinary.vaccination', 'veterinary.treatment' => 'veterinary.visit',
-            'competition', 'exhibition' => 'event.result',
-            'care.meal', 'care.water', 'care.walk', 'training', 'skill_training', 'work' => $code,
-            default => null,
-        };
-        if ($questEvent !== null) {
-            $this->journal->record($owner, $questEvent);
-        }
-
-        return $experience;
-    }
-
-    /** @return list<AchievementMetric> */
-    private function affectedMetrics(PlayerProgressFact $fact): array
-    {
-        $metrics = [AchievementMetric::FirstDog, AchievementMetric::ActiveDays];
-        $codeMetrics = match ($fact->code) {
-            'care.meal' => [AchievementMetric::Meals, AchievementMetric::DailyMeals],
-            'care.wash' => [AchievementMetric::Washes],
-            'skill_training' => [AchievementMetric::Skills],
-            'work' => [AchievementMetric::Jobs],
-            'competition' => [AchievementMetric::CompetitionStarts, AchievementMetric::CompetitionPodiums,
-                AchievementMetric::CompetitionWins, AchievementMetric::AgilityWins, AchievementMetric::NoseworkWins,
-                AchievementMetric::CanicrossWins, AchievementMetric::WeeklyEventWins, AchievementMetric::MonthlyEventWins],
-            'exhibition' => [AchievementMetric::ExhibitionStarts, AchievementMetric::ExhibitionPodiums,
-                AchievementMetric::ExhibitionWins, AchievementMetric::ProgenyStarts,
-                AchievementMetric::WeeklyEventWins, AchievementMetric::MonthlyEventWins],
-            default => str_starts_with($fact->code, 'veterinary.') ? [AchievementMetric::Veterinary] : [],
-        };
-        if ($fact->walk) {
-            $metrics[] = AchievementMetric::Walks;
-        }
-        if ($fact->training) {
-            $metrics[] = AchievementMetric::Trainings;
-        }
-        if ($fact->competitionWin && ! in_array(AchievementMetric::CompetitionWins, $codeMetrics, true)) {
-            $metrics[] = AchievementMetric::CompetitionWins;
-        }
-        if ($fact->exhibitionWin && ! in_array(AchievementMetric::ExhibitionWins, $codeMetrics, true)) {
-            $metrics[] = AchievementMetric::ExhibitionWins;
-        }
-
-        return [...$metrics, ...$codeMetrics];
     }
 }

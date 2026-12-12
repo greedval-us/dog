@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\PageCursor;
 use App\Models\User;
 use App\Modules\Appearance\Queries\GetPetAppearance;
 use App\Modules\Pets\Queries\GetPetCare;
@@ -12,8 +13,6 @@ use App\Modules\Pets\Queries\GetPetSlots;
 use App\Modules\Pets\Queries\GetPrimaryPet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\Cursor;
-use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,16 +27,7 @@ class DashboardController extends Controller
             'pet' => ['sometimes', 'integer', 'min:1'],
             'career_cursor' => ['nullable', 'string', 'max:2048'],
         ]);
-        $cursor = null;
-        if (! empty($input['career_cursor'])) {
-            $cursor = Cursor::fromEncoded($input['career_cursor']);
-            abort_if($cursor === null, 422);
-            abort_unless(is_bool($cursor->toArray()['_pointsToNextItems'] ?? null), 422);
-            Validator::make($cursor->toArray(), [
-                'id' => ['required', 'regex:/^[1-9][0-9]{0,17}$/'],
-                'completed_at' => ['required', 'string', 'date_format:Y-m-d H:i:s'],
-            ])->validate();
-        }
+        $cursor = PageCursor::chronological($input['career_cursor'] ?? null, 'completed_at');
         $selectedPet = $request->has('pet')
             ? $user->pets()->whereKey($request->integer('pet'))->firstOrFail()
             : $user->pets()->active()->oldest('id')->first();

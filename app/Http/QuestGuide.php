@@ -10,7 +10,12 @@ use App\Modules\Onboarding\QuestJournal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Lang;
 
-/** @phpstan-import-type QuestStep from QuestCatalog */
+/**
+ * @phpstan-import-type QuestStep from QuestCatalog
+ * @phpstan-import-type JournalState from QuestJournal
+ *
+ * @phpstan-type Candidate array{chapterId:string, chapterTitle:string, stepId:string, step:QuestStep}
+ */
 final class QuestGuide
 {
     public function __construct(private QuestJournal $journal) {}
@@ -54,11 +59,7 @@ final class QuestGuide
         }
 
         $beforeVisit = $user->onboarding_journal;
-        // Evaluated when the controller actually renders an Inertia page. Deferred data
-        // requests, background polls and speculative navigation do not count as visits.
-        if ($request->isMethod('GET') && ! $request->hasHeader('X-Inertia-Partial-Component') && ! $request->hasHeader('X-Inertia-Partial-Data')
-            && $request->header('X-DogLive-Background') !== '1' && ! $request->prefetch()
-            && ! str_contains(strtolower((string) $request->header('Sec-Purpose')), 'prefetch')) {
+        if ($this->isPageVisit($request)) {
             $this->journal->reconcileUnlockedSlot($user);
             $this->journal->record($user, 'view:'.$route);
         }
@@ -68,13 +69,50 @@ final class QuestGuide
             return null;
         }
 
+        $newlyCompleted = array_diff($state['completed'], $beforeVisit['completed'], $beforeVisit['skipped']);
+        ['choice' => $choice, 'local' => $local] = $this->selectHint($request, $route, $state, $newlyCompleted);
+        if ($choice === null) {
+            return null;
+        }
+        ['chapterId' => $chapterId, 'chapterTitle' => $title, 'stepId' => $stepId, 'step' => $step] = $choice;
+
+        $dogId = $step['requiresDog'] ? $this->activeDogId($user) : null;
+        $detail = $this->step($user, $step, $dogId);
+        if (! $local && $detail['url'] === $request->getPathInfo()) {
+            return null;
+        }
+        $event = $request->route('gameEvent');
+        if ($event instanceof GameEvent && $dogId !== null && $stepId === 'enter-event'
+            && $event->registrationOpenAt(now())) {
+            $detail['url'] = $request->getPathInfo();
+        }
+
+        return ['chapterId' => $chapterId, 'chapterTitle' => $this->text($title), 'stepId' => $stepId, ...$detail];
+    }
+
+    private function isPageVisit(Request $request): bool
+    {
+        return $request->isMethod('GET')
+            && ! $request->hasHeader('X-Inertia-Partial-Component')
+            && ! $request->hasHeader('X-Inertia-Partial-Data')
+            && $request->header('X-DogLive-Background') !== '1'
+            && ! $request->prefetch()
+            && ! str_contains(strtolower((string) $request->header('Sec-Purpose')), 'prefetch');
+    }
+
+    /**
+     * @param  JournalState  $state
+     * @param  array<int, string>  $newlyCompleted
+     * @return array{choice:?Candidate,local:bool}
+     */
+    private function selectHint(Request $request, string $route, array $state, array $newlyCompleted): array
+    {
         $chapters = QuestCatalog::chapters();
         $selected = $state['selected'];
         if ($selected !== null && isset($chapters[$selected])) {
             $chapters = [$selected => $chapters[$selected]] + $chapters;
         }
         $hidden = array_flip([...$state['completed'], ...$state['skipped']]);
-        $newlyCompleted = array_diff($state['completed'], $beforeVisit['completed'], $beforeVisit['skipped']);
         $visit = null;
         $directStep = $request->query('quest');
         $skippedAdoption = in_array('adopt-dog', $state['skipped'], true);
@@ -96,7 +134,7 @@ final class QuestGuide
                 if (isset($hidden[$stepId]) || ($skippedAdoption && $step['requiresDog'] && $directStep !== $stepId)) {
                     continue;
                 }
-                $candidate = [$id, $chapter['title'], $stepId, $step];
+                $candidate = ['chapterId' => $id, 'chapterTitle' => $chapter['title'], 'stepId' => $stepId, 'step' => $step];
                 $firstPending ??= $candidate;
                 if ($onPage) {
                     if ($directStep === $stepId) {
@@ -115,24 +153,8 @@ final class QuestGuide
         if ($local === null && $visit !== null) {
             $request->attributes->set('onboardingVisit', $visit);
         }
-        $choice = $local ?? $next;
-        if ($choice === null) {
-            return null;
-        }
-        [$chapterId, $title, $stepId, $step] = $choice;
 
-        $dogId = $step['requiresDog'] ? $this->activeDogId($user) : null;
-        $detail = $this->step($user, $step, $dogId);
-        if ($local === null && $detail['url'] === $request->getPathInfo()) {
-            return null;
-        }
-        $event = $request->route('gameEvent');
-        if ($event instanceof GameEvent && $dogId !== null && $stepId === 'enter-event'
-            && $event->calendarStatus() === 'scheduled' && now()->betweenIncluded($event->registration_opens_at, $event->closes_at)) {
-            $detail['url'] = $request->getPathInfo();
-        }
-
-        return ['chapterId' => $chapterId, 'chapterTitle' => $this->text($title), 'stepId' => $stepId, ...$detail];
+        return ['choice' => $local ?? $next, 'local' => $local !== null];
     }
 
     private function ownPage(User $user, Request $request): bool

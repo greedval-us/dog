@@ -5,11 +5,8 @@ namespace App\Modules\Pets\Calculators;
 use App\Modules\Pets\DTO\GameEventProtocol;
 use InvalidArgumentException;
 
-/** @phpstan-import-type Preparation from GameEventProtocol */
-final class RegulatedEventSimulator
+final readonly class RegulatedEventSimulator
 {
-    private const float SECOND_ERROR_MULTIPLIER = 0.4;
-
     private const float FATIGUE_TIME_PENALTY = 0.4;
 
     private const float MINIMUM_PACE = 0.4;
@@ -100,10 +97,8 @@ final class RegulatedEventSimulator
             }
             $tactic = $simulation['tactics'][$decision];
             $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], min(2, $index), $rules['stage_weights'] ?? null) * $preparation['careMultiplier'];
-            $chance = $this->mistakeChance($simulation, $preparation, $index, $quality, $focus, $fatigue, $tactic['risk']);
-            $firstError = $draws[$index * 2] < $chance;
-            $secondError = $draws[$index * 2 + 1] < $chance * self::SECOND_ERROR_MULTIPLIER;
-            $stagePenalties = (int) $firstError + (int) $secondError;
+            $mistakes = $run->mistakes($simulation, $draws, $quality, $tactic['risk']);
+            $stagePenalties = $mistakes['penalties'];
             $duration = max(1.0, ($simulation['base_stage_seconds'] - $quality * $simulation['quality_time_reduction'] + $fatigue * self::FATIGUE_TIME_PENALTY)
                 / max(self::MINIMUM_PACE, $tactic['pace'] * (1 + $preparation['modifiers']['pace'])));
             $stageQualified = true;
@@ -112,7 +107,7 @@ final class RegulatedEventSimulator
             $extra = [];
             $miss = false;
             if ($noseworkTimeLimit !== null) {
-                $search = $this->nosework->stage($plan, $rules, $firstError, $secondError, $duration, $noseworkTimeLimit);
+                $search = $this->nosework->stage($plan, $rules, $mistakes['first'], $mistakes['second'], $duration, $noseworkTimeLimit);
                 $stageScore = $search['score'];
                 $note = $search['note'];
                 $extra = $search['details'];
@@ -139,11 +134,11 @@ final class RegulatedEventSimulator
                 'qualified' => $stageQualified,
                 'factors' => ['quality' => round($quality, 4), 'careMultiplier' => $preparation['careMultiplier'],
                     'consistencyBonus' => $preparation['consistencyBonus'],
-                    'mistakeChance' => round(1 - (1 - $chance) * (1 - $chance * self::SECOND_ERROR_MULTIPLIER), 4),
+                    'mistakeChance' => $mistakes['probability'],
                     'startFatigue' => round($fatigue, 4), 'startFocus' => round($focus, 4),
                     ...$showFactors],
                 ...$extra,
-            ], $tactic, $miss, $discipline === 'agility' && $secondError);
+            ], $tactic, $miss, $discipline === 'agility' && $mistakes['second']);
         }
 
         return $run->finish($discipline, $plan, $rules, $exhibition, $this->agility);
@@ -170,18 +165,5 @@ final class RegulatedEventSimulator
                 throw new InvalidArgumentException('Event draws must be finite probabilities.');
             }
         }
-    }
-
-    /**
-     * @param  array<string,mixed>  $simulation
-     * @param  Preparation  $preparation
-     */
-    private function mistakeChance(array $simulation, array $preparation, int $index, float $quality, float $focus, float $fatigue, float $risk): float
-    {
-        return max($simulation['minimum_error_probability'], min($simulation['maximum_error_probability'],
-            $simulation['base_error_probability'] + $simulation['stage_difficulty'][$index]
-            - $quality * $simulation['quality_error_reduction'] - $focus * $simulation['focus_error_reduction']
-            + $fatigue * $simulation['fatigue_error_increase'] + $risk
-            - $preparation['consistencyBonus'] - $preparation['modifiers']['precision']));
     }
 }

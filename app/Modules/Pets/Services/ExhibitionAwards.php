@@ -15,7 +15,7 @@ final class ExhibitionAwards
 
     public function recordPlace(GameEvent $event, GameEventEntry $entry): void
     {
-        if ($entry->rank !== null && $entry->rank <= 3 && ! ($entry->result['eliminated'] ?? true)) {
+        if ($entry->rank !== null && $entry->rank <= 3 && ($entry->result['eliminated'] ?? null) === false) {
             $this->record($event, $entry, 'conformation_class_place_'.$entry->rank);
         }
     }
@@ -23,7 +23,7 @@ final class ExhibitionAwards
     public function recordBreedTitles(GameEvent $event): void
     {
         $finalists = $event->entries()->where('status', 'completed')->where('rank', 1)
-            ->where('result->eliminated', false)->orderBy('id')->get()
+            ->whereRaw(GameEventEntry::NOT_ELIMINATED_SQL)->orderBy('id')->get()
             ->filter(fn (GameEventEntry $entry): bool => ExhibitionClass::tryFrom($entry->snapshot['exhibition_class'] ?? '')?->competesForBreedTitles() ?? false)
             ->groupBy(fn (GameEventEntry $entry): int => (int) ($entry->snapshot['breed_id']
                 ?? throw new LogicException('A breed finalist must have a breed in its snapshot.')));

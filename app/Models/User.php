@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -38,6 +39,7 @@ use Illuminate\Notifications\Notifiable;
  * @property array<string, int> $pet_statistics
  * @property int $active_days
  * @property CarbonImmutable|null $last_pet_action_at
+ * @property-read TelegramAccount|null $telegramAccount
  * @property-read int $pets_count
  * @property string $locale
  * @property string $timezone
@@ -60,7 +62,7 @@ use Illuminate\Notifications\Notifiable;
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['name', 'username', 'email', 'password', 'bio'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'avatar_path', 'onboarding_journal'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'avatar_path', 'onboarding_journal', 'telegramAccount'])]
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
@@ -70,6 +72,12 @@ class User extends Authenticatable implements HasLocalePreference
     public function pets(): HasMany
     {
         return $this->hasMany(Pet::class);
+    }
+
+    /** @return HasOne<TelegramAccount, $this> */
+    public function telegramAccount(): HasOne
+    {
+        return $this->hasOne(TelegramAccount::class);
     }
 
     public function freePetSlots(): int

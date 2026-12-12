@@ -20,10 +20,13 @@ use App\Modules\Pets\Calculators\RegulatedSportAwards;
 use App\Modules\Pets\Calculators\SpecialExhibitionAwards;
 use App\Modules\Pets\Calculators\SpecialExhibitionChampionships;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Random\Engine\Secure;
@@ -100,7 +103,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureRateLimiting();
         DevCommands::artisan('schedule:work', 'scheduler');
+    }
+
+    private function configureRateLimiting(): void
+    {
+        /** @var array<string, int> $perMinute */
+        $perMinute = Config::array('doglive.rate_limits_per_minute');
+
+        foreach ($perMinute as $name => $attempts) {
+            RateLimiter::for($name, static fn (Request $request): Limit => Limit::perMinute($attempts)
+                ->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        }
     }
 
     /**

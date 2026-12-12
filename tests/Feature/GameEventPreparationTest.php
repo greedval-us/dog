@@ -185,6 +185,27 @@ test('documentary and group registration skip inventory queries', function (stri
     expect($queries->registrationEquipment($owner, 'en', $event))->toBeEmpty();
 })->with(['progeny', 'couple', 'breeders']);
 
+test('a single narrow offspring query includes a child for both parents and preserves the title count', function () {
+    $owner = User::factory()->create();
+    $father = Pet::factory()->for($owner)->create();
+    $mother = Pet::factory()->for($owner)->for($father->dog)->create();
+    $child = Pet::factory()->for($father->dog)->create(['father_id' => $father->id, 'mother_id' => $mother->id]);
+    PetTitle::factory()->for($child)->create();
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (str_contains($query->sql, '"father_id" in') && str_contains($query->sql, '"mother_id" in')) {
+            $queries[] = $query->sql;
+        }
+    });
+
+    $dogs = app(GetGameEvents::class)->registrationDogs($owner, 'en');
+
+    expect($queries)->toHaveCount(1);
+    expect($queries[0])->not->toContain('"pets".*');
+    expect($dogs[0]['offspring'])->toHaveCount(1)->toBe($dogs[1]['offspring']);
+    expect($dogs[0]['offspring'][0])->toMatchArray(['id' => $child->id, 'titlesCount' => 1]);
+});
+
 test('sport registration skips direct offspring queries even when the dog has offspring', function () {
     $owner = User::factory()->create();
     $parent = Pet::factory()->for($owner)->create();

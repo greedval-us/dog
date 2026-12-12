@@ -9,7 +9,9 @@ use App\Models\PetCareAction;
 use App\Models\PetSaleListing;
 use App\Models\User;
 use App\Modules\Pets\Calculators\PetAgeRules;
-use App\Modules\Pets\Calculators\PetDecayCalculator;
+use App\Modules\Pets\Calculators\PetHistoryRules;
+use App\Modules\Pets\Calculators\PetLifecycleCalculator;
+use App\Modules\Pets\DTO\PetLifecycleSnapshot;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
 use App\Modules\Players\Services\PlayerNotifications;
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 final class PetLifecycleSynchronization
 {
     public function __construct(
-        private PetDecayCalculator $decay,
+        private PetLifecycleCalculator $calculator,
         private PetHistoryRecorder $history,
         private PetCareCompletion $careCompletion,
         private GetPendingEventRegistrations $registrations,
@@ -37,35 +39,17 @@ final class PetLifecycleSynchronization
         return DB::transaction(function () use ($user, $at, &$thresholds): array {
             $owner = User::query()->lockForUpdate()->findOrFail($user->id);
             $this->assertCanAdvance($owner, $at);
-            $pets = $owner->pets()->whereNull('surrendered_at')->whereNull('died_at')->orderBy('id')->lockForUpdate()->get();
+            $pets = $owner->pets()->chaperone('user')->whereNull('surrendered_at')->whereNull('died_at')
+                ->orderBy('id')->lockForUpdate()->get();
             $completedCareIds = $this->boarding->cover($owner, $pets, $at, $thresholds);
             $expiredListingPetIds = [];
             foreach ($pets as $pet) {
                 if ($pet->retired_at !== null || $pet->ageMonthsAt($at) >= PetAgeRules::BREEDING_MAXIMUM_MONTHS) {
                     $expiredListingPetIds[] = $pet->id;
                 }
-                if (($pet->boarding_periods ?? []) !== []) {
-                    $completedCareId = $this->careCompletion->completeDue($owner, $pet, $at, $thresholds);
-                    if ($completedCareId !== null) {
-                        $completedCareIds[] = $completedCareId;
-                    }
-                    $pet->advanceTo($at, $this->decay);
-                    $this->persist($pet);
-
-                    continue;
-                }
-                $elapsed = clone $pet;
-                $elapsed->advanceTo($at, $this->decay);
-                if ($elapsed->archivedAt() === null && ! $elapsed->isDirty('retired_at')) {
-                    continue;
-                }
-                $completedCareId = $this->careCompletion->completeDue($owner, $pet, $at, $thresholds);
+                $completedCareId = $this->synchronizePet($owner, $pet, $at, $thresholds);
                 if ($completedCareId !== null) {
                     $completedCareIds[] = $completedCareId;
-                }
-                $pet->advanceTo($at, $this->decay);
-                if ($pet->isDirty() || $pet->isBusy()) {
-                    $this->persist($pet);
                 }
             }
 
@@ -75,6 +59,33 @@ final class PetLifecycleSynchronization
 
             return $completedCareIds;
         }, attempts: 3);
+    }
+
+    /**
+     * Only boarding or an impending death requires settlement. Earlier care can change the projected outcome.
+     *
+     * @param  array<string, int>  $thresholds
+     */
+    private function synchronizePet(User $owner, Pet $pet, CarbonImmutable $at, array &$thresholds): ?int
+    {
+        $transition = null;
+        if (($pet->boarding_periods ?? []) === [] && $pet->archivedAt() === null) {
+            $transition = $this->calculator->advance($at->getTimestamp(), PetLifecycleSnapshot::fromPet($pet));
+            if ($transition->diedAt === null) {
+                return null;
+            }
+        }
+
+        $completedCareId = $this->careCompletion->completeDue($owner, $pet, $at, $thresholds);
+        if ($pet->archivedAt() === null) {
+            if ($transition === null || $completedCareId !== null) {
+                $transition = $this->calculator->advance($at->getTimestamp(), PetLifecycleSnapshot::fromPet($pet));
+            }
+            $pet->applyLifecycleTransition($transition);
+        }
+        $this->persist($pet);
+
+        return $completedCareId;
     }
 
     /** The caller holds the owner row lock in the transaction that will change gameplay state. */
@@ -110,12 +121,13 @@ final class PetLifecycleSynchronization
             $this->notifications->petDied($pet->user, $pet->id, $pet->name);
         }
 
-        if ($archivedAt !== null) {
-            $code = $pet->died_at === null ? 'life.surrender' : 'life.death';
-            $this->history->record($pet, $code, $code.':'.$pet->id, $archivedAt, [
+        if ($pet->died_at !== null) {
+            $this->history->record($pet, 'life.death', 'life.death:'.$pet->id, $pet->died_at, [
                 'stage' => 'completed', 'automatic' => false,
                 'changes' => [],
             ]);
+        } elseif ($pet->surrendered_at !== null) {
+            $this->history->record($pet, PetHistoryRules::SURRENDERED, 'ownership:surrender', $pet->surrendered_at);
         }
         if ($retiredAt !== null) {
             $this->history->record($pet, 'life.retirement', 'life.retirement:'.$pet->id.':'.$retiredAt->getTimestamp(), $retiredAt, [

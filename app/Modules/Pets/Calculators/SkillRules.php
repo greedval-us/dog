@@ -12,6 +12,8 @@ final class SkillRules
 
     public const COOLDOWN_SECONDS = GameplayTiming::SKILL_COOLDOWN_SECONDS;
 
+    public const int LESSON_RESERVATION_SECONDS = 1;
+
     private const int MAX_LESSON_PRICE = 1_000_000_000;
 
     /**

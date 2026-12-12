@@ -118,6 +118,7 @@ final class GameEventSettlement
      */
     private function finish(GameEvent $event, Collection $owners, Collection $pets, array $winningPetIds, CarbonImmutable $at, array $entryIds): void
     {
+        $owners->load('telegramAccount:id,user_id');
         if ($winningPetIds !== []) {
             $breederIds = BreedingLitter::query()->whereNotNull('delivered_at')
                 ->whereHas('puppies', fn (Builder $query): Builder => $query->whereIn('pet_id', $winningPetIds))
