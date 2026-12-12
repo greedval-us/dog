@@ -5,9 +5,9 @@ namespace App\Modules\Pets\Services;
 use App\Models\Pet;
 use App\Models\PetDisease;
 use App\Models\PetDiseaseCounter;
-use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\PetStatusRules;
 use App\Modules\Pets\Calculators\VeterinaryRules;
+use App\Modules\Pets\DTO\PreparedVeterinaryVisit;
 use App\Modules\Pets\DTO\VeterinaryServiceDefinition;
 use App\Modules\Pets\Enums\VeterinaryService;
 use Carbon\CarbonImmutable;
@@ -16,21 +16,21 @@ use InvalidArgumentException;
 final class VeterinaryCare
 {
     public function __construct(
-        private PetDecayCalculator $decay,
         private PetStatusRules $statuses,
         private VeterinaryRules $rules,
         private PetStateSynchronizer $state,
     ) {}
 
-    /** The calling Action owns the transaction, owner/pet locks and final pet save. */
-    public function apply(Pet $pet, VeterinaryServiceDefinition $definition, ?PetDisease $episode, CarbonImmutable $at, ?CarbonImmutable $availableAt): void
+    /** Preparation has advanced the locked pet to the visit time. The caller owns the final save. */
+    public function apply(Pet $pet, PreparedVeterinaryVisit $visit): void
     {
-        $pet->advanceTo($at, $this->decay);
+        $definition = $visit->definition;
+        $at = $visit->performedAt;
 
         match ($definition->service) {
-            VeterinaryService::Treatment => $this->treat($pet, $episode ?? throw new InvalidArgumentException('Treatment requires a disease episode.'), $at),
+            VeterinaryService::Treatment => $this->treat($pet, $visit->episode ?? throw new InvalidArgumentException('Treatment requires a disease episode.'), $at),
             VeterinaryService::Checkup => $pet->health = $this->rules->checkupHealth($pet->health, $pet->health_max, $definition->healthRestorePercent),
-            VeterinaryService::Vaccination => $this->vaccinate($pet, $definition, $at, $availableAt ?? throw new InvalidArgumentException('Vaccination requires an expiry date.')),
+            VeterinaryService::Vaccination => $this->vaccinate($pet, $definition, $at, $visit->availableAt ?? throw new InvalidArgumentException('Vaccination requires an expiry date.')),
         };
 
         $this->state->synchronize($pet, $at);

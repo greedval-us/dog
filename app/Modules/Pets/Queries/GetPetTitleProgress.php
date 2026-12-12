@@ -53,8 +53,11 @@ final class GetPetTitleProgress
         }
         $candidates = $this->events->candidates($owner, $pet, $profile, $locale, $at);
         $goals = $this->recommendations->attach($goals, $candidates, $profile, $locale, $credentials);
+        $championships = $titles->where('kind', 'championship')
+            ->groupBy(static fn (PetTitle $title): string => $title->discipline.':'.$title->code);
         foreach ($goals as &$goal) {
-            $earned = $this->earned($goal, $titles);
+            $matching = $championships->get($goal['discipline'].':'.$goal['code'], new Collection);
+            $earned = $this->earnedWithinScope($matching, $goal['scope_key'] ?? '');
             $goal['earnedCount'] = $earned->count();
             if (($goal['achieved'] ?? false) && (! $goal['repeatable'] || str_starts_with($goal['scope_key'], 'edition:'))) {
                 $goal['status'] = 'achieved';
@@ -75,7 +78,7 @@ final class GetPetTitleProgress
             }
         }
         unset($goal);
-        usort($goals, fn (array $first, array $second): int => $this->priority($first) <=> $this->priority($second));
+        $goals = array_values(collect($goals)->sortBy($this->priority(...))->all());
 
         return PetTitleProgressData::fromGoals($goals, $titles->keyBy('id')->all(), $locale, $at->getTimestamp());
     }
@@ -93,29 +96,24 @@ final class GetPetTitleProgress
     }
 
     /**
-     * @param  array<string,mixed>  $goal
      * @param  Collection<int,PetTitle>  $titles
      * @return Collection<int,PetTitle>
      */
-    private function earned(array $goal, Collection $titles): Collection
+    private function earnedWithinScope(Collection $titles, string $scope): Collection
     {
-        return $titles->filter(function (PetTitle $title) use ($goal): bool {
-            if ($title->kind !== 'championship' || $title->code !== $goal['code'] || $title->discipline !== $goal['discipline']) {
-                return false;
-            }
-            $scope = $goal['scope_key'] ?? '';
-            if ($scope === 'region:any') {
-                return false;
-            }
-            if (str_starts_with($scope, 'region:')) {
-                return mb_strtolower(trim((string) ($title->details['region'] ?? ''))) === substr($scope, strlen('region:'));
-            }
-            if (str_starts_with($scope, 'edition:')) {
-                return $title->scope_key === $scope;
-            }
+        if ($scope === 'region:any') {
+            return new Collection;
+        }
+        if (str_starts_with($scope, 'region:')) {
+            $region = substr($scope, strlen('region:'));
 
-            return true;
-        });
+            return $titles->filter(static fn (PetTitle $title): bool => mb_strtolower(trim((string) ($title->details['region'] ?? ''))) === $region);
+        }
+        if (str_starts_with($scope, 'edition:')) {
+            return $titles->whereStrict('scope_key', $scope);
+        }
+
+        return $titles;
     }
 
     /**
@@ -141,11 +139,12 @@ final class GetPetTitleProgress
     private function priority(array $goal): array
     {
         $paths = $goal['paths'];
-        $ready = count(array_filter($paths, fn (array $path): bool => $path['ready'])) > 0;
+        $ready = false;
         $known = 0;
         $missing = PHP_INT_MAX;
         $events = 0;
         foreach ($paths as $path) {
+            $ready = $ready || $path['ready'];
             $known = max($known, count($path['available_title_ids']));
             $missing = min($missing, count(array_filter($path['requirements'], fn (array $requirement): bool => ! $requirement['met'])));
             $events += count($path['events']);

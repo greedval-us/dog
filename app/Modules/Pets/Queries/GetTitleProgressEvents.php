@@ -34,8 +34,10 @@ final class GetTitleProgressEvents
         $events = GameEvent::query()->where('status', 'registration')->where('closes_at', '>', $at)
             ->where('rules->version', RegulatedEventSimulator::VERSION)
             ->whereIn('discipline', ['conformation', 'agility', 'nosework', 'canicross'])
-            ->with(['entries' => fn (Relation $entries) => $entries->where('user_id', $owner->id)])
-            ->orderBy('starts_at')->orderBy('id')->get();
+            ->with(['entries' => fn (Relation $entries) => $entries->where('user_id', $owner->id)
+                ->select(['id', 'game_event_id', 'pet_id', 'status', 'plan'])])
+            ->orderBy('starts_at')->orderBy('id')
+            ->get(['id', 'discipline', 'frequency', 'status', 'registration_opens_at', 'closes_at', 'starts_at', 'ends_at', 'rules']);
         if ($events->isEmpty()) {
             return [];
         }
@@ -67,12 +69,8 @@ final class GetTitleProgressEvents
                 ], ['startsAt' => $event->starts_at, 'closesAt' => $event->closes_at,
                     'energyCost' => (float) ($event->rules['energy_cost'] ?? 0),
                     'minimumMonths' => $this->rules->minimumMonths($event->discipline, $regulation, $option['plan'])]);
-                $reason = isset($reasons[0]) ? __($reasons[0], [], $locale) : null;
-                if ($reason === null && $participationReason !== null) {
-                    $reason = __($participationReason, [
-                        'pet_daily_limit' => (int) config('game-events.pet_daily_limit'), 'pet_rest_hours' => (int) config('game-events.pet_rest_hours'),
-                    ], $locale);
-                }
+                $reason = $reasons[0] ?? $participationReason;
+                $reason = $reason === null ? null : EventRegulationData::admissionMessage($reason, $locale);
                 if ($event->registration_opens_at->isAfter($at)) {
                     $reason = __('title_progress.reasons.not_open', [], $locale);
                 } elseif ($own !== null && ! $registered) {

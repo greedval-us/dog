@@ -4,6 +4,10 @@ namespace App\Modules\Pets\Calculators;
 
 final class PetHistoryRules
 {
+    public const string OWNERSHIP_CHANGED = 'ownership_changed';
+
+    public const string SURRENDERED = 'surrendered';
+
     public const int DEFAULT_DAYS = 7;
 
     public const int RETENTION_DAYS = 30;

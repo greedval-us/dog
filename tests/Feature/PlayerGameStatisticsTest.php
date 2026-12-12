@@ -68,6 +68,68 @@ test('batched event progress locks saved results and awards a retried or repeate
         ->and($first->fresh()->rank)->toBe(1);
 });
 
+test('a batch reads achievements and event history once and keeps individual win totals', function () {
+    $winner = Achievement::factory()->create(['rules' => ['metric' => 'competition_wins', 'target' => 2]]);
+    $players = User::factory()->count(3)->create();
+    $entries = [];
+    foreach ($players as $index => $player) {
+        $pet = Pet::factory()->for($player)->create();
+        $entries[] = recordedPlayerEvent($player, $pet, 'agility', 'daily', $index + 1, 0, 0);
+    }
+    $players[0]->forceFill(['competition_wins' => 1])->save();
+    GameEventEntry::query()->whereKey(array_column($entries, 'id'))->update(['experience_awarded' => null]);
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    try {
+        app(PlayerProgress::class)->awardEventEntries($entries, static fn (GameEventEntry $entry): PlayerProgressFact => new PlayerProgressFact(
+            'competition', $entry->completed_at, competitionWin: $entry->rank === 1,
+        ));
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "achievements"')))->toHaveCount(1);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "game_event_entries" as "entries"')))->toHaveCount(1);
+    $this->assertDatabaseHas('player_achievements', ['achievement_id' => $winner->id, 'user_id' => $players[0]->id, 'progress' => 2]);
+    $this->assertDatabaseCount('player_achievements', 1);
+    expect($players[0]->notifications()->count())->toBe(1);
+});
+
+test('multiple entries for one player reuse event history and refresh achievement unlocks', function (string $code, string $discipline, int $historyReads, int $notices) {
+    Achievement::factory()->create(['rules' => ['metric' => 'agility_wins', 'target' => 1]]);
+    Achievement::factory()->create(['rules' => ['metric' => 'competition_starts', 'target' => 5]]);
+    $player = User::factory()->create();
+    $pet = Pet::factory()->for($player)->create();
+    $entries = [
+        recordedPlayerEvent($player, $pet, $discipline, 'daily', 1, 0, 0),
+        recordedPlayerEvent($player, $pet, $discipline, 'weekly', 2, 0, 0),
+    ];
+    GameEventEntry::query()->whereKey(array_column($entries, 'id'))->update(['experience_awarded' => null]);
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+
+    try {
+        app(PlayerProgress::class)->awardEventEntries($entries, static fn (GameEventEntry $entry): PlayerProgressFact => new PlayerProgressFact(
+            $code, $entry->completed_at, competitionWin: $code === 'competition' && $entry->rank === 1,
+            exhibitionWin: $code === 'exhibition' && $entry->rank === 1,
+        ));
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "game_event_entries" as "entries"')))->toHaveCount($historyReads);
+    expect($player->notifications()->count())->toBe($notices);
+    expect($player->refresh()->pet_statistics[$code])->toBe(2);
+})->with([
+    'one shared competition query' => ['competition', 'agility', 1, 1],
+    'no sport metrics in a show' => ['exhibition', 'conformation', 0, 0],
+]);
+
 test('public statistics aggregate saved human event receipts without losing history after a dog changes owners', function () {
     $owner = User::factory()->create(['coins' => 317, 'experience' => '90']);
     $viewer = User::factory()->create();
@@ -163,6 +225,7 @@ test('incomplete malformed and eliminated receipts never become wins podiums or 
     $invalid = [
         ['result' => null], ['result' => []], ['rank' => null], ['completed_at' => null],
         ['result' => ['eliminated' => true]],
+        ['result' => ['eliminated' => 'false']],
     ];
     foreach ($invalid as $attributes) {
         $entry = recordedPlayerEvent($owner, $pet, 'agility', 'daily', 1, 25, 999);
@@ -173,12 +236,12 @@ test('incomplete malformed and eliminated receipts never become wins podiums or 
 
     $statistics = app(GetPlayerGameStatistics::class)->handle($owner);
 
-    expect($statistics->competitionStarts)->toBe(3);
+    expect($statistics->competitionStarts)->toBe(4);
     expect($statistics->competitionPodiums)->toBe(1);
     expect($statistics->competitionWins)->toBe(1);
     expect($statistics->titlesCount)->toBe(0);
     expect($statistics->eventPrizeCoins)->toBe(100);
-    expect($statistics->eventFeesCoins)->toBe(75);
+    expect($statistics->eventFeesCoins)->toBe(100);
 });
 
 test('unplaced regulated starts require a completed protocol and cannot contribute prize money', function () {

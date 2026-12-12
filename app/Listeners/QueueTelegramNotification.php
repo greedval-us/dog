@@ -3,7 +3,6 @@
 namespace App\Listeners;
 
 use App\Jobs\SendTelegramNotification;
-use App\Models\TelegramAccount;
 use App\Models\User;
 use App\Notifications\SystemNotification;
 use Illuminate\Notifications\DatabaseNotification;
@@ -23,7 +22,10 @@ final class QueueTelegramNotification
             return;
         }
 
-        $accountId = TelegramAccount::query()->where('user_id', $event->notifiable->id)->value('id');
+        $owner = $event->notifiable;
+        $accountId = $owner->relationLoaded('telegramAccount')
+            ? $owner->telegramAccount?->id
+            : $owner->telegramAccount()->value('id');
         if ($accountId !== null) {
             SendTelegramNotification::dispatch($accountId, $event->response->id)->afterCommit();
         }

@@ -75,7 +75,6 @@ final class GetPetCareer
         $page = (clone $entries)->with('event:id,discipline,frequency')
             ->select(['id', 'game_event_id', 'pet_id', 'division', 'rank', 'prize', 'completed_at', 'result'])
             ->selectRaw("snapshot->>'name' AS historical_name")
-            ->selectRaw("result->>'eliminated' AS was_eliminated")
             ->orderByDesc('completed_at')->orderByDesc('id')->cursorPaginate(20, ['*'], 'career_cursor', $cursor);
 
         return [
@@ -99,7 +98,7 @@ final class GetPetCareer
             'division' => $entry->division, 'rank' => $entry->rank, 'prize' => $entry->pet_id === $pet->id ? $entry->prize : 0,
             'completedAt' => $completedAt->toIso8601String(),
             'petName' => $this->historicalMemberName($entry, $pet),
-            'eliminated' => $entry->getAttribute('was_eliminated') !== 'false',
+            'eliminated' => ($entry->result['eliminated'] ?? null) !== false,
         ];
     }
 
@@ -128,7 +127,7 @@ final class GetPetCareer
      */
     private function titles(Pet $pet, Builder $entries, string $locale): array
     {
-        $validResults = (clone $entries)->where('game_event_entries.result->eliminated', false);
+        $validResults = (clone $entries)->whereRaw(GameEventEntry::NOT_ELIMINATED_SQL);
         $identity = ['discipline', 'code', 'class_key', 'sex', 'kind'];
         $context = [
             'award_frequency' => "CASE WHEN kind = 'legacy' THEN frequency ELSE NULL END",
@@ -174,12 +173,13 @@ final class GetPetCareer
      */
     private function summary(Builder $entries): array
     {
+        $finished = GameEventEntry::NOT_ELIMINATED_SQL;
         /** @var Collection<int, object{discipline: string, starts: int|string, wins: int|string, podiums: int|string, cups: int|string}> $statistics */
         $statistics = (clone $entries)->join('game_events', 'game_events.id', '=', 'game_event_entries.game_event_id')
             ->select('game_events.discipline')->selectRaw('count(*) AS starts')
-            ->selectRaw("count(case when game_event_entries.rank = 1 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS wins")
-            ->selectRaw("count(case when game_event_entries.rank between 1 and 3 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS podiums")
-            ->selectRaw("count(case when (game_events.rules->>'version' = ? and game_events.rules->'regulation'->>'rank' = 'cup' or game_events.rules->>'version' <> ? and game_events.frequency = 'weekly') and game_event_entries.rank = 1 and game_event_entries.result->>'eliminated' = 'false' then 1 end) AS cups", [RegulatedEventSimulator::VERSION, RegulatedEventSimulator::VERSION])
+            ->selectRaw("count(*) FILTER (WHERE game_event_entries.rank = 1 and {$finished}) AS wins")
+            ->selectRaw("count(*) FILTER (WHERE game_event_entries.rank between 1 and 3 and {$finished}) AS podiums")
+            ->selectRaw("count(*) FILTER (WHERE (game_events.rules->>'version' = ? and game_events.rules->'regulation'->>'rank' = 'cup' or game_events.rules->>'version' <> ? and game_events.frequency = 'weekly') and game_event_entries.rank = 1 and {$finished}) AS cups", [RegulatedEventSimulator::VERSION, RegulatedEventSimulator::VERSION])
             ->groupBy('game_events.discipline')->toBase()->get();
         $summary = ['competitionStarts' => 0, 'competitionWins' => 0, 'exhibitionStarts' => 0, 'exhibitionWins' => 0, 'podiums' => 0, 'cups' => 0];
         foreach ($statistics as $statistic) {

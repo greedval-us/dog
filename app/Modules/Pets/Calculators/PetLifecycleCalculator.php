@@ -3,16 +3,13 @@
 namespace App\Modules\Pets\Calculators;
 
 use App\Modules\Pets\DTO\PetLifecycleSnapshot;
+use App\Modules\Pets\DTO\PetLifecycleTransition;
 
-/** @phpstan-import-type BoardingPeriod from PetBoardingRules */
 final readonly class PetLifecycleCalculator
 {
     public function __construct(private PetDecayCalculator $decay) {}
 
-    /**
-     * @return array{values:array<string,float|int>,remainders:array<string,float>,stateUpdatedAt:int,statsUpdatedAt:int,boarding:list<BoardingPeriod>,diedAt:?int}
-     */
-    public function advance(int $requestedAt, PetLifecycleSnapshot $snapshot): array
+    public function advance(int $requestedAt, PetLifecycleSnapshot $snapshot): PetLifecycleTransition
     {
         $stateAt = $snapshot->stateUpdatedAt;
         $statsAt = $snapshot->statsUpdatedAt;
@@ -39,13 +36,13 @@ final readonly class PetLifecycleCalculator
 
         $consumedThrough = min($stateAt, $statsAt);
 
-        return [
-            'values' => $values,
-            'remainders' => $remainders,
-            'stateUpdatedAt' => $stateAt,
-            'statsUpdatedAt' => $statsAt,
-            'boarding' => array_values(array_filter($boarding, static fn (array $period): bool => $period['ends_at'] > $consumedThrough)),
-            'diedAt' => $diedAt ?? ($requestedAt >= $naturalDeathAt ? $naturalDeathAt : null),
-        ];
+        return new PetLifecycleTransition(
+            values: $values,
+            remainders: $remainders,
+            stateUpdatedAt: $stateAt,
+            statsUpdatedAt: $statsAt,
+            boarding: array_values(array_filter($boarding, static fn (array $period): bool => $period['ends_at'] > $consumedThrough)),
+            diedAt: $diedAt ?? ($requestedAt >= $naturalDeathAt ? $naturalDeathAt : null),
+        );
     }
 }

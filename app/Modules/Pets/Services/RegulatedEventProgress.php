@@ -16,6 +16,9 @@ use App\Modules\Pets\Queries\GetPetEventProfile;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
+/**
+ * @phpstan-import-type Credential from EventTitleCredentialData
+ */
 final class RegulatedEventProgress
 {
     public function __construct(
@@ -30,7 +33,7 @@ final class RegulatedEventProgress
      * Read the locked competitors after this event's individual awards are recorded.
      *
      * @param  Collection<int, Pet>  $pets
-     * @return array<int,array{profile:array<string,mixed>,credentials:list<array<string,mixed>>}>
+     * @return array<int,array{profile:array<string,mixed>,credentials:list<Credential>}>
      */
     public function prepare(GameEvent $event, Collection $pets): array
     {
@@ -56,22 +59,22 @@ final class RegulatedEventProgress
     /**
      * The event processor owns the transaction and holds the pet lock.
      *
-     * @param  array{profile:array<string,mixed>,credentials:list<array<string,mixed>>}|null  $prepared
+     * @param  array{profile:array<string,mixed>,credentials:list<Credential>}|null  $prepared
      */
-    public function record(GameEvent $event, GameEventEntry $entry, Pet $pet, ?array $prepared): void
+    public function apply(GameEvent $event, GameEventEntry $entry, Pet $pet, ?array $prepared): void
     {
         $won = $entry->rank === 1 && ($entry->result['qualified'] ?? false);
-        $record = $pet->sportRecords->firstWhere('discipline', $event->discipline)
-            ?? new PetSportRecord(['pet_id' => $pet->id, 'discipline' => $event->discipline, 'starts' => 0, 'wins' => 0, 'experience' => 0]);
+        $record = $pet->sportRecords->firstWhere('discipline', $event->discipline);
+        if ($record === null) {
+            $record = new PetSportRecord(['pet_id' => $pet->id, 'discipline' => $event->discipline, 'starts' => 0, 'wins' => 0, 'experience' => 0]);
+            $pet->sportRecords->push($record);
+        }
         $record->starts++;
         $record->wins += (int) $won;
         $balance = config('game-events.career');
         $earned = ($entry->result['eliminated'] ?? false) ? $balance['eliminated_experience'] : ($won ? $balance['win_experience'] : $balance['finish_experience']);
         $record->experience = min($balance['experience_cap'], $record->experience + $earned);
         if (in_array($event->discipline, ['couple', 'breeders'], true)) {
-            $record->save();
-            $pet->unsetRelation('sportRecords');
-
             return;
         }
         if ($prepared === null) {
@@ -81,7 +84,6 @@ final class RegulatedEventProgress
         $credentials = $prepared['credentials'];
         $policy = (int) ($event->regulation()['version'] ?? 1);
         $record->regulatory_progress = $this->rules->progression($event->discipline, $profile, $credentials);
-        $record->save();
         $held = [];
         foreach ($pet->titles as $championship) {
             $held[$championship->discipline][] = $championship->code;
@@ -103,13 +105,42 @@ final class RegulatedEventProgress
                 }
             } while (RegulatedEventRules::usesExpandedRegulation($policy) && $created);
         }
-        $pet->unsetRelation('sportRecords');
         $pet->unsetRelation('titles');
     }
 
     /**
+     * Each competitor is locked for the whole event. A group member may have multiple starts.
+     *
+     * @param  Collection<int, Pet>  $competitors
+     */
+    public function saveBatch(GameEvent $event, Collection $competitors): void
+    {
+        $rows = [];
+        foreach ($competitors as $pet) {
+            $record = $pet->sportRecords->firstWhere('discipline', $event->discipline);
+            if ($record !== null && $record->isDirty('starts')) {
+                $rows[] = [
+                    'pet_id' => $pet->id,
+                    'discipline' => $event->discipline,
+                    'starts' => $record->starts,
+                    'wins' => $record->wins,
+                    'experience' => $record->experience,
+                    'regulatory_progress' => $record->getAttributes()['regulatory_progress'],
+                ];
+            }
+            $pet->unsetRelation('sportRecords');
+        }
+
+        if ($rows !== []) {
+            PetSportRecord::query()->upsert($rows, ['pet_id', 'discipline'], [
+                'starts', 'wins', 'experience', 'regulatory_progress',
+            ]);
+        }
+    }
+
+    /**
      * @param  array<int,int>  $petIds
-     * @return array<int,list<array<string,mixed>>>
+     * @return array<int,list<Credential>>
      */
     private function credentialsByPet(array $petIds, GameEvent $event): array
     {
@@ -127,7 +158,7 @@ final class RegulatedEventProgress
 
     /**
      * @param  array<string,mixed>  $profile
-     * @param  list<array<string,mixed>>  $credentials
+     * @param  list<Credential>  $credentials
      * @return list<array<string,mixed>>
      */
     private function championships(string $discipline, array $profile, array $credentials, int $at, int $policy): array

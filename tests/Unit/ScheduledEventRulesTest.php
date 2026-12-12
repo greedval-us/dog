@@ -14,6 +14,21 @@ function scheduledEventRules(array $breedIds): ScheduledEventRules
     );
 }
 
+test('scheduled events cite the title rules of the governing body', function (string $discipline, string $system, string $source) {
+    $schedule = scheduledEventRules([]);
+    $sources = (require dirname(__DIR__, 2).'/config/event_regulations.php')['sources'];
+    $rank = $discipline === 'conformation' ? 'cacib' : 'certificate';
+
+    $regulation = $schedule->regulation($discipline, 'daily', new DateTimeImmutable('2026-01-04T20:00:00+03:00'), overrides: ['rank' => $rank, 'system' => $system]);
+
+    expect($regulation['sources'])->toContain(['key' => $source, 'url' => $sources[$source]]);
+})->with([
+    'international show' => ['conformation', 'fci', 'fci_championships'],
+    'international agility' => ['agility', 'fci', 'fci_agility_champion'],
+    'national show' => ['conformation', 'rkf', 'rkf_championships'],
+    'national agility' => ['agility', 'rkf', 'rkf_sport_titles'],
+]);
+
 test('weekly breed competitions cover the entire catalogue once per rotation', function (string $discipline) {
     $breedIds = [2, 5, 7, 11, 15, 16, 21, 23, 27, 29, 31, 36];
     $schedule = scheduledEventRules($breedIds);

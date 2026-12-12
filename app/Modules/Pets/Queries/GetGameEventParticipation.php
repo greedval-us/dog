@@ -32,7 +32,7 @@ final class GetGameEventParticipation
         $closes = array_map(fn (GameEvent $event): int => $event->closes_at->getTimestamp(), $events);
         $ends = array_map(fn (GameEvent $event): int => $event->ends_at->getTimestamp(), $events);
         $timezone = config('game-events.timezone');
-        $hours = (int) config('game-events.pet_rest_hours', 2);
+        $hours = (int) config('game-events.pet_rest_hours');
         $from = CarbonImmutable::createFromTimestampUTC(min($starts))->setTimezone($timezone)->startOfDay()->utc();
         $until = CarbonImmutable::createFromTimestampUTC(max($starts))->setTimezone($timezone)->startOfDay()->addDay()->utc();
         $restFrom = CarbonImmutable::createFromTimestampUTC(min($closes))->subHours($hours);
@@ -47,7 +47,8 @@ final class GetGameEventParticipation
         return array_values(GameEventEntry::query()->where(fn (Builder $query): Builder => $query->where('user_id', $ownerId)->orWhere(fn (Builder $members) => $members->involvingPets($petIds)))
             ->whereNotIn('status', ['cancelled', 'withdrawn'])
             ->whereHas('event', fn (Builder $query): Builder => $query->where('ends_at', '>=', $from)->where('closes_at', '<', $until))
-            ->with('event:id,discipline,status,starts_at,closes_at,ends_at,rules')->orderBy('id')->get()
+            ->with('event:id,discipline,status,starts_at,closes_at,ends_at,rules')->orderBy('id')
+            ->get(['id', 'game_event_id', 'user_id', 'pet_id', 'is_npc', 'status', 'plan'])
             ->flatMap(function (GameEventEntry $entry): array {
                 $event = $entry->event ?? throw new LogicException('A participation entry must refer to an event.');
                 $members = $event->isGroupRing() ? $event->memberIds($entry->plan, $entry->pet_id) : [$entry->pet_id];

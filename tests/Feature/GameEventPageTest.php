@@ -27,6 +27,13 @@ test('event registration and calendar require authentication', function () {
     $this->assertDatabaseCount('game_event_entries', 0);
 });
 
+test('the calendar rejects a cursor for a different chronological feed', function () {
+    $cursor = new Cursor(['occurred_at' => now()->toDateTimeString(), 'id' => 1]);
+
+    $this->actingAs(User::factory()->create())->getJson(route('game-events.index', ['cursor' => $cursor->encode()]))
+        ->assertUnprocessable()->assertJsonValidationErrors(['starts_at']);
+});
+
 test('the calendar filters monthly shows and does not expose the event random seed', function () {
     $this->freezeTime();
     $user = User::factory()->create();
@@ -84,6 +91,9 @@ test('the first calendar page includes the nearest open registration for discipl
     expect($first['events'])->toHaveCount(30);
     expect(array_column($first['openEventPreviews'], 'id'))->toBe([$nextOpen->id]);
     expect($first['openEventPreviews'][0]['canRegister'])->toBeTrue();
+
+    $this->actingAs($player)->get(route('game-events.index', [...$filters, 'cursor' => $first['nextCursor']]))
+        ->assertInertia(fn (Assert $page) => $page->where('events.0.id', $alreadyEntered->id));
 
     $second = $calendar->index($player, $filters, Cursor::fromEncoded($first['nextCursor']));
     expect(array_column($second['events'], 'id'))->toContain($alreadyEntered->id, $nextOpen->id, $later->id);

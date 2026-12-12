@@ -4,6 +4,10 @@ namespace App\Modules\Pets\Calculators;
 
 final readonly class InternationalChampionships
 {
+    public const string SHOW_SOURCE = 'fci_championships';
+
+    public const string AGILITY_SOURCE = 'fci_agility_champion';
+
     private const array YOUTH_CERTIFICATES = ['CIB_J' => 'CACIB_J', 'CIB_V' => 'CACIB_V'];
 
     private const array EXHIBITION_REQUIREMENTS = [4, 3, 3];
@@ -15,6 +19,11 @@ final readonly class InternationalChampionships
     private const array AGILITY_REQUIREMENTS = [2, 2, 2];
 
     public function __construct(private ChampionshipProgress $criteria, private int $intervalSeconds) {}
+
+    public static function isShowTitle(string $code): bool
+    {
+        return isset(self::YOUTH_CERTIFICATES[$code]) || in_array($code, ['CIB', 'CIE'], true);
+    }
 
     /**
      * @param  array<string,mixed>  $profile

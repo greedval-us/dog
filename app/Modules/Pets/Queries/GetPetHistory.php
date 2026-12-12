@@ -57,6 +57,10 @@ final class GetPetHistory
     private function entryView(PetHistoryEntry $entry, string $locale): array
     {
         $details = $entry->details ?? [];
+        if ($entry->event_code === PetHistoryRules::OWNERSHIP_CHANGED && isset($details['coins'])) {
+            $details['salePrice'] ??= $details['coins'];
+            unset($details['coins']);
+        }
         foreach (['name', 'diseaseName'] as $field) {
             if (is_array($details[$field] ?? null)) {
                 $details[$field] = $this->label($details[$field], $locale);

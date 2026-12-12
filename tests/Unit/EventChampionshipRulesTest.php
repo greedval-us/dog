@@ -31,6 +31,24 @@ test('optional agility advancement preserves the lower class until the first hig
     expect($rules->progression('agility', $progress, $credentials)['agility_available_levels'])->toBe([2]);
 });
 
+test('agility advancement respects the configured excellent grade boundary', function (float $faults, array $expectedLevels) {
+    $balance = require dirname(__DIR__, 2).'/config/event_regulations.php';
+    $balance['regulations']['agility']['excellent_max_faults'] = 6.0;
+    $rules = new EventChampionshipRules($balance);
+    $credentials = [];
+    foreach ([1 => 0.0, 2 => 5.0, 3 => $faults] as $id => $result) {
+        $credentials[] = [...regulatedCredential($id, 'AGILITY_QUALIFICATION'), 'discipline' => 'agility',
+            'details' => ['level' => 1, 'faults' => $result, 'format' => 'agility']];
+    }
+
+    $progress = $rules->progression('agility', ['agility_level' => 1], $credentials);
+
+    expect($progress['agility_available_levels'])->toBe($expectedLevels);
+})->with([
+    'at the threshold' => [6.0, [1, 2]],
+    'above the threshold' => [6.01, [1]],
+]);
+
 test('international junior titles require three countries and judges without a yearly wait', function () {
     $rules = new EventChampionshipRules(require dirname(__DIR__, 2).'/config/event_regulations.php');
     $profile = ['registered' => true, 'recognized_rkf' => true, 'recognized_fci' => true, 'pedigree_complete' => true, 'working_breed' => false, 'championships' => []];

@@ -41,9 +41,9 @@ final readonly class GameEventSummaryData
             ],
             'regulation' => EventRegulationData::fromEvent($event, app()->getLocale()),
             'participationRules' => [
-                'playerDailyLimit' => (int) config('game-events.daily_limit', 3),
-                'petDailyLimit' => (int) config('game-events.pet_daily_limit', 2),
-                'petRestHours' => (int) config('game-events.pet_rest_hours', 2),
+                'playerDailyLimit' => (int) config('game-events.daily_limit'),
+                'petDailyLimit' => (int) config('game-events.pet_daily_limit'),
+                'petRestHours' => (int) config('game-events.pet_rest_hours'),
             ],
             'canRegister' => self::canRegister($event, $user),
             'stages' => array_map(fn (string $key): array => ['key' => $key, 'label' => $event->isRegulated() ? __('events.stages.'.$key) : $key, 'options' => ['careful', 'balanced', 'bold']], $event->rules['stages']),
@@ -63,9 +63,7 @@ final readonly class GameEventSummaryData
 
     public static function canRegister(GameEvent $event, User $user): bool
     {
-        $at = now();
-
-        return $event->status === 'registration' && $at->greaterThanOrEqualTo($event->registration_opens_at) && $at->lessThan($event->closes_at)
+        return $event->registrationOpenAt(now())
             && (! $event->entries->contains('user_id', $user->id) || $event->allowsMultipleDogs());
     }
 }

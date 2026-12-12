@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
+use App\Modules\Inventory\CanicrossKit;
 
 /** @return array<string, mixed> */
 function competitionAmmunitionFixture(): array
@@ -51,3 +52,11 @@ test('an item exactly at the modifier budget is valid in either order', function
 test('ordinary items provide no competition modifiers', function () {
     expect((new CompetitionAmmunitionRules)->metadata(['mood' => 10]))->toBeNull();
 });
+
+test('virtual runners keep stable equipment ids and prefer a standard harness when it fits', function (string $size, int $harnessId) {
+    $ids = array_column(CanicrossKit::forSize($size), 'id', 'slot');
+
+    expect($ids['body'])->toBe($harnessId);
+    expect($ids['line'])->toBe(-2);
+    expect($ids['handler'])->toBe(-3);
+})->with([['small', -4], ['medium', -1], ['large', -1]]);

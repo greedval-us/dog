@@ -515,7 +515,7 @@ test('settlement loads qualification histories together and applies each result 
     $this->freezeSecond();
     $pet = Pet::factory()->create(['born_at' => now()->subDays(6)]);
     $other = Pet::factory()->create(['born_at' => now()->subDays(8)]);
-    PetSportRecord::factory()->for($other)->create(['discipline' => 'nosework', 'starts' => 2,
+    PetSportRecord::factory()->for($other)->create(['discipline' => 'nosework', 'starts' => 2, 'tier' => 2,
         'regulatory_progress' => ['nosework_tests' => ['pr1' => ['anise'], 'pr2' => []]]]);
     $event = regulatedIntegrationEvent('nosework', ['version' => 2, 'format' => 'odor_test']);
     $entry = regulatedClearFrozenEntry($event, $pet, ['sport_class' => 'nw_test', 'program' => 'pr1', 'test_type' => 'birch']);
@@ -538,11 +538,16 @@ test('settlement loads qualification histories together and applies each result 
     expect($first->starts)->toBe(1);
     expect($first->regulatory_progress['nosework_tests']['pr1'])->toBe(['birch']);
     expect($second->starts)->toBe(3);
+    expect($second->tier)->toBe(2);
     expect($second->regulatory_progress['nosework_tests']['pr1'])->toBe(['anise', 'lavender']);
     expect($event->entries()->where('experience_awarded', 20)->count())->toBe(2);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "game_event_entries" where "game_event_entries"."id" in')
         && str_contains($sql, 'for update')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_sport_records"')))->toHaveCount(1);
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "telegram_accounts"')
+        && ! str_contains($sql, ' in (')))->toBeEmpty();
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'insert into "pet_sport_records"')
+        || str_contains($sql, 'update "pet_sport_records"')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'insert into "pet_titles"')))->toHaveCount(1);
     expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_titles"')
         && str_contains($sql, '"regulation_version" in')))->toHaveCount(1);

@@ -26,7 +26,7 @@ final readonly class SportProgression
             if ($level < 3) {
                 $receipts = array_values(array_filter($credentials, fn (array $credential): bool => ($credential['code'] ?? '') === 'AGILITY_QUALIFICATION'
                     && ($credential['details']['level'] ?? 0) === $level && ($credential['details']['format'] ?? '') === 'agility'
-                    && ($credential['details']['faults'] ?? PHP_INT_MAX) <= 5.99));
+                    && ($credential['details']['faults'] ?? PHP_INT_MAX) <= $this->balance['regulations']['agility']['excellent_max_faults']));
                 $clear = array_values(array_filter($receipts, fn (array $credential): bool => (float) $credential['details']['faults'] === 0.0));
                 if ($this->criteria->meets($clear, 3, 2)) {
                     $level++;

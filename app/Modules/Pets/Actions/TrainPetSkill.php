@@ -134,7 +134,7 @@ final class TrainPetSkill
         }
 
         $at = now()->startOfSecond()->toImmutable();
-        $this->reservations->assertAvailable($pet, $at, $at->addSecond());
+        $this->reservations->assertAvailable($pet, $at, $at->addSeconds(SkillRules::LESSON_RESERVATION_SECONDS));
         if ($progress?->cooldown_until?->greaterThan($at)) {
             throw new PetUnavailable('Wait for the cooldown between lessons for the same skill.');
         }

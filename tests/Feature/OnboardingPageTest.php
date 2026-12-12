@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\GameEvent;
 use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Onboarding\QuestJournal;
@@ -75,4 +76,22 @@ test('a journal link targets its step and visits to another player do not count'
     expect(app(QuestJournal::class)->journal($player->refresh())['completed'])->toContain('inspect-achievements', 'inspect-pedigree');
     $this->get('/pet-market')->assertInertia(fn (Assert $page) => $page->where('onboardingVisit.stepId', 'inspect-market'));
     $this->get('/pet-market')->assertInertia(fn (Assert $page) => $page->where('onboardingVisit', null));
+});
+
+test('the entry hint uses the same half-open registration window as the event page', function () {
+    $this->freezeSecond();
+    $owner = User::factory()->create();
+    Pet::factory()->for($owner)->create();
+    $event = GameEvent::factory()->create(['registration_opens_at' => now(), 'closes_at' => now()->addMinute()]);
+    $this->actingAs($owner)->patch(route('onboarding.hints'), ['enabled' => true])->assertRedirect();
+    $url = route('game-events.show', ['gameEvent' => $event, 'quest' => 'enter-event']);
+
+    $this->get($url)->assertInertia(fn (Assert $page) => $page
+        ->where('event.canRegister', true)
+        ->where('onboarding.hint.url', route('game-events.show', $event, false)));
+
+    $this->travelTo($event->closes_at);
+    $this->get($url)->assertInertia(fn (Assert $page) => $page
+        ->where('event.canRegister', false)
+        ->where('onboarding.hint.url', route('game-events.index', absolute: false)));
 });

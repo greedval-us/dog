@@ -5,11 +5,13 @@ use App\Models\BreedingLitter;
 use App\Models\GameAsset;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
+use App\Models\PetHistoryEntry;
 use App\Models\User;
 use App\Modules\Pets\Actions\PublishPetSale;
 use App\Modules\Pets\Actions\PurchasePetSale;
 use App\Modules\Pets\Actions\SurrenderPet;
 use App\Modules\Pets\Exceptions\PetUnavailable;
+use App\Modules\Pets\Queries\GetPetHistory;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -39,12 +41,31 @@ test('a retired dog can be sold once without changing its identity or age', func
         ->and($seller->fresh()->coins)->toBe(157)->and($buyer->fresh()->coins)->toBe(363)
         ->and($listing->fresh()->is_active)->toBeFalse();
     $this->assertDatabaseCount('pet_sale_purchases', 1);
+    $history = app(GetPetHistory::class)->handle($buyer, $pet->id, 'en', event: 'ownership_changed');
+    expect($history['events'])->toContain(['code' => 'ownership_changed', 'name' => 'New owner']);
+    expect($history['data'])->toHaveCount(1);
+    expect($history['data'][0]['details'])->toMatchArray(['salePrice' => 137])->not->toHaveKey('coins');
     $notification = $seller->notifications()->get()->where('data.kind', 'pet_sold')->sole();
     expect($notification->data['message']['en'])->toBe($pet->name.' was sold for 137 coins. The payment has been added to your balance.');
     expect($notification->data['actionUrl'])->toBe(route('pets.show', $pet->id, absolute: false));
     expect($buyer->notifications()->get()->where('data.kind', 'pet_sold')->isNotEmpty())->toBeFalse();
     $this->assertDatabaseCount('currency_transactions', 2);
     expect(fn () => app(PurchasePetSale::class)->handle($buyer, $listing->id, 138, $token))->toThrow(PetUnavailable::class);
+});
+
+test('a legacy sale stays a neutral price in history after the dog changes owner again', function () {
+    $pet = Pet::factory()->create();
+    $entry = PetHistoryEntry::factory()->create([
+        'pet_id' => $pet->id,
+        'event_code' => 'ownership_changed',
+        'title' => ['ru' => 'Смена владельца', 'en' => 'New owner'],
+        'details' => ['sellerId' => 91, 'buyerId' => 92, 'coins' => 350],
+    ]);
+
+    $history = app(GetPetHistory::class)->find($pet->user, $pet->id, $entry->id, 'ru');
+
+    expect($history['details'])->toMatchArray(['salePrice' => 350])->not->toHaveKey('coins');
+    expect($entry->fresh()->details['coins'])->toBe(350);
 });
 
 test('insufficient funds and occupied slots cannot transfer a dog or pay its seller', function (string $failure) {
@@ -80,6 +101,10 @@ test('surrender releases a pensioners slot without coins or death', function () 
     app(SurrenderPet::class)->handle($owner, $pet->id);
     app(SurrenderPet::class)->handle($owner, $pet->id);
     expect($owner->notifications()->get()->where('data.kind', 'pet_death')->isNotEmpty())->toBeFalse();
+    $history = app(GetPetHistory::class)->handle($owner, $pet->id, 'ru', event: 'surrendered');
+    expect($history['events'])->toContain(['code' => 'surrendered', 'name' => 'Передача в приют']);
+    expect($history['data'])->toHaveCount(1);
+    expect($history['data'][0]['title'])->toBe('Передача в приют');
     expect($pet->fresh()->surrendered_at)->not->toBeNull()->and($pet->fresh()->died_at)->toBeNull()
         ->and($owner->pets()->active()->exists())->toBeFalse()
         ->and($owner->fresh()->canClaimStarterPet())->toBeTrue()->and($owner->fresh()->coins)->toBe(17)

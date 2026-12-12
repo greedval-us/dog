@@ -33,6 +33,7 @@ test('two doubled certificates close national championships with minimal proof',
     $award = array_values(array_filter($awards, fn (array $award): bool => $award['code'] === $title))[0] ?? null;
     expect($award)->not->toBeNull();
     expect($award['details']['credential_title_ids'])->toBe([1, 2]);
+    expect($award['details']['source_url'])->toBe(specialChampionshipBalance()['special_exhibitions']['sources']['titles']);
     expect($award['scope_key'])->toBe('');
 })->with([['CAC', 'CH_RUS'], ['JCAC', 'JCH_RUS'], ['VCAC', 'VCH_RUS']]);
 
@@ -141,6 +142,7 @@ test('an international championship keeps the earliest sufficient proof across c
     $awards = array_column(specialChampionshipRules()->calculate(specialChampionshipProfile(), $credentials, 200), null, 'code');
 
     expect($awards['CIB_J']['details']['credential_title_ids'])->toBe([2, 4, 5]);
+    expect($awards['CIB_J']['details']['source_url'])->toBe(specialChampionshipBalance()['sources']['fci_championships']);
 });
 
 test('expired and future certificates cannot complete a special exchange', function () {

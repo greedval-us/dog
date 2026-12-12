@@ -7,6 +7,10 @@ use App\Modules\Pets\DTO\GameEventProtocol;
 /** @phpstan-import-type Preparation from GameEventProtocol */
 final class RegulatedEventRun
 {
+    private const float SECOND_ERROR_MULTIPLIER = 0.4;
+
+    private const int FOCUS_LOSS_PER_PENALTY = 6;
+
     /** @var list<array<string,mixed>> */
     private array $stages = [];
 
@@ -43,6 +47,35 @@ final class RegulatedEventRun
         return $this->focus;
     }
 
+    /** @return list<array<string,mixed>> */
+    public function stages(): array
+    {
+        return $this->stages;
+    }
+
+    /**
+     * @param  array<string,mixed>  $simulation
+     * @param  list<float>  $draws
+     * @return array{first:bool,second:bool,penalties:int,probability:float}
+     */
+    public function mistakes(array $simulation, array $draws, float $quality, float $risk = 0.0): array
+    {
+        $index = count($this->stages);
+        $chance = max($simulation['minimum_error_probability'], min($simulation['maximum_error_probability'],
+            $simulation['base_error_probability'] + $simulation['stage_difficulty'][$index]
+            - $quality * $simulation['quality_error_reduction'] - $this->focus * $simulation['focus_error_reduction']
+            + $this->fatigue * $simulation['fatigue_error_increase'] + $risk
+            - $this->preparation['consistencyBonus'] - $this->preparation['modifiers']['precision']));
+        $secondChance = $chance * self::SECOND_ERROR_MULTIPLIER;
+        $first = $draws[$index * 2] < $chance;
+        $second = $draws[$index * 2 + 1] < $secondChance;
+
+        return [
+            'first' => $first, 'second' => $second, 'penalties' => (int) $first + (int) $second,
+            'probability' => round(1 - (1 - $chance) * (1 - $secondChance), 4),
+        ];
+    }
+
     /**
      * Totals use the unrounded values. Only the published stage is rounded.
      *
@@ -58,7 +91,7 @@ final class RegulatedEventRun
         $this->foundAll = $this->foundAll && ! $miss;
         $this->refusals += (int) $refusal;
         $this->fatigue = min(100.0, $this->fatigue + $tactic['fatigue'] * (1 - $this->preparation['modifiers']['stamina']));
-        $this->focus = max(0.0, min(100.0, $this->focus + $tactic['focus'] - $stage['penalties'] * 6));
+        $this->focus = max(0.0, min(100.0, $this->focus + $tactic['focus'] - $stage['penalties'] * self::FOCUS_LOSS_PER_PENALTY));
         $stage['time'] = round($stage['time'], 2);
         $stage['score'] = round($stage['score'], 2);
         $this->stages[] = $stage;

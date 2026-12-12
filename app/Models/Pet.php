@@ -8,6 +8,7 @@ use App\Modules\Pets\Calculators\PetEventProfileRules;
 use App\Modules\Pets\Calculators\PetLifecycleCalculator;
 use App\Modules\Pets\Calculators\StatePercentageCalculator;
 use App\Modules\Pets\DTO\PetLifecycleSnapshot;
+use App\Modules\Pets\DTO\PetLifecycleTransition;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Enums\PetSex;
@@ -251,7 +252,7 @@ class Pet extends Model
 
     public function naturalDeathAt(): CarbonImmutable
     {
-        return $this->born_at->addSeconds(($this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS) * PetAgeRules::SECONDS_PER_MONTH);
+        return $this->born_at->addSeconds(PetAgeRules::secondsForMonths($this->lifespan_months ?? PetAgeRules::DEFAULT_LIFESPAN_MONTHS));
     }
 
     public function ageMonthsAt(CarbonImmutable $at): int
@@ -294,20 +295,27 @@ class Pet extends Model
             return;
         }
 
-        $result = (new PetLifecycleCalculator($calculator))->advance($at->getTimestamp(), PetLifecycleSnapshot::fromPet($this));
-        $this->fill($result['values']);
-        if ($result['stateUpdatedAt'] > $this->state_updated_at->getTimestamp()) {
-            $this->state_updated_at = CarbonImmutable::createFromTimestampUTC($result['stateUpdatedAt']);
+        $this->applyLifecycleTransition((new PetLifecycleCalculator($calculator))->advance(
+            $at->getTimestamp(), PetLifecycleSnapshot::fromPet($this),
+        ));
+    }
+
+    /** Apply a projection calculated from this pet's unchanged snapshot. */
+    public function applyLifecycleTransition(PetLifecycleTransition $transition): void
+    {
+        $this->fill($transition->values);
+        if ($transition->stateUpdatedAt > $this->state_updated_at->getTimestamp()) {
+            $this->state_updated_at = CarbonImmutable::createFromTimestampUTC($transition->stateUpdatedAt);
         }
-        if ($result['statsUpdatedAt'] > $this->stats_updated_at->getTimestamp()) {
-            $this->stats_updated_at = CarbonImmutable::createFromTimestampUTC($result['statsUpdatedAt']);
-            $this->stat_decay_remainders = $result['remainders'];
+        if ($transition->statsUpdatedAt > $this->stats_updated_at->getTimestamp()) {
+            $this->stats_updated_at = CarbonImmutable::createFromTimestampUTC($transition->statsUpdatedAt);
+            $this->stat_decay_remainders = $transition->remainders;
         }
         if ($this->boarding_periods !== null) {
-            $this->boarding_periods = $result['boarding'];
+            $this->boarding_periods = $transition->boarding;
         }
-        if ($result['diedAt'] !== null) {
-            $this->died_at = CarbonImmutable::createFromTimestampUTC($result['diedAt']);
+        if ($transition->diedAt !== null) {
+            $this->died_at = CarbonImmutable::createFromTimestampUTC($transition->diedAt);
             $this->health = 0;
             $this->clearActivity();
         }

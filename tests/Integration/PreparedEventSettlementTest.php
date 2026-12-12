@@ -3,12 +3,12 @@
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
-use App\Models\PetSportRecord;
 use App\Models\User;
 use App\Modules\Pets\Calculators\RegulatedEventResults;
 use App\Modules\Pets\Services\GameEventAdmission;
 use App\Modules\Pets\Services\GameEventProcessor;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -269,18 +269,21 @@ test('a worker killed after preparation leaves a frozen event recoverable by the
 
 test('an error during publication rolls back titles, payouts, progress and release together', function (string $point) {
     $entry = frozenEventForSettlement();
-    $eventName = 'eloquent.saving: '.($point === 'titles' ? GameEventEntry::class : PetSportRecord::class);
-    Event::listen($eventName, function () use ($entry, $point): void {
+    $table = $point === 'titles' ? 'pet_titles' : 'pet_sport_records';
+    $interrupted = false;
+    DB::listen(function (QueryExecuted $query) use ($entry, $point, $table, &$interrupted): void {
+        if ($interrupted || ! str_starts_with($query->sql, 'insert into "'.$table.'"')) {
+            return;
+        }
+
+        $interrupted = true;
         expect($entry->titles()->count())->toBeGreaterThan(0);
         expect($entry->user->fresh()->coins)->toBe($point === 'titles' ? 475 : 575);
         expect($entry->fresh()->experience_awarded)->toBeNull();
         throw new RuntimeException('Interrupted publication');
     });
-    try {
-        expect(fn () => app(GameEventProcessor::class)->processDue())->toThrow(RuntimeException::class, 'Interrupted publication');
-    } finally {
-        Event::forget($eventName);
-    }
+
+    expect(fn () => app(GameEventProcessor::class)->processDue())->toThrow(RuntimeException::class, 'Interrupted publication');
 
     $entry->refresh();
     expect($entry->status)->toBe('frozen')->and($entry->result)->toBeNull()->and($entry->experience_awarded)->toBeNull();

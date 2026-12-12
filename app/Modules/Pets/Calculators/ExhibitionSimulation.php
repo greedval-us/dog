@@ -8,8 +8,15 @@ use InvalidArgumentException;
 /** @phpstan-import-type Preparation from GameEventProtocol */
 final class ExhibitionSimulation
 {
+    private const int POINTS_PER_PENALTY = 5;
+
     /** @param array<string,mixed> $simulation */
     public function __construct(private array $simulation, private RegulatedEventRules $regulations) {}
+
+    public static function score(float $exterior, float $presentation, int $penalties): float
+    {
+        return max(0.0, min(100.0, $exterior + $presentation - $penalties * self::POINTS_PER_PENALTY));
+    }
 
     /**
      * @param  array<string,mixed>  $snapshot
@@ -30,7 +37,7 @@ final class ExhibitionSimulation
         $presentationContribution = max(0.0, min(100 * $simulation['presentation_weight'],
             ($preparation['states']['cleanliness'] + $preparation['states']['health'] + $focus) / 3
             * $preparation['careMultiplier'] * $simulation['presentation_weight'] * $presentationMultiplier));
-        $stageScore = max(0.0, min(100.0, $exteriorContribution + $presentationContribution - $stagePenalties * 5));
+        $stageScore = self::score($exteriorContribution, $presentationContribution, $stagePenalties);
 
         return [
             'score' => $stageScore,

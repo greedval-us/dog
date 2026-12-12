@@ -144,9 +144,19 @@ function duration(seconds: number): string {
                 >
             </div>
             <dl
-                v-if="entry.details.coins || entry.details.gems"
+                v-if="
+                    entry.details.salePrice !== undefined ||
+                    entry.details.coins ||
+                    entry.details.gems
+                "
                 class="pet-history-changes"
             >
+                <div v-if="entry.details.salePrice !== undefined">
+                    <dt>{{ t('Sale price in coins') }}</dt>
+                    <dd>
+                        <strong>{{ number(entry.details.salePrice) }}</strong>
+                    </dd>
+                </div>
                 <div v-if="entry.details.coins">
                     <dt>{{ t('Coins') }}</dt>
                     <dd>

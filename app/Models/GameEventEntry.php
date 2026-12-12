@@ -42,6 +42,9 @@ class GameEventEntry extends Model
     /** @use HasFactory<GameEventEntryFactory> */
     use HasFactory;
 
+    /** Keep the JSON type so the string "false" cannot qualify as a completed finish. */
+    public const string NOT_ELIMINATED_SQL = "(result->'eliminated')::text = 'false'";
+
     /** @return BelongsTo<GameEvent, $this> */
     public function event(): BelongsTo
     {

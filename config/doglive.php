@@ -3,6 +3,27 @@
 use App\Modules\Pets\Calculators\GameplayTiming;
 
 return [
+    'rate_limits_per_minute' => [
+        'player-avatar' => 10,
+        'game-events' => 15,
+        'breeding' => 15,
+        'puppies' => 15,
+        'pet-ownership' => 15,
+        'pet-thoughts' => 30,
+        'veterinarian' => 15,
+        'dog-work' => 15,
+        'daily-work' => 15,
+        'pet-care' => 30,
+        'pet-skills' => 15,
+        'shop-purchases' => 15,
+        'pet-slots' => 15,
+        'pet-appearance' => 30,
+        'appearance-purchases' => 15,
+        'kennel-purchases' => 15,
+        'telegram-connection' => 6,
+        'boarding' => 15,
+        'account-password' => 6,
+    ],
     'work_timezone' => 'Europe/Moscow',
     'disease_timezone' => 'Europe/Moscow',
     'dog_work_daily_offers' => 6,

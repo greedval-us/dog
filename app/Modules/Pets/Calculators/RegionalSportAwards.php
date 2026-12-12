@@ -2,7 +2,12 @@
 
 namespace App\Modules\Pets\Calculators;
 
-final class RegionalSportAwards
+use App\Modules\Pets\DTO\EventTitleCredentialData;
+
+/**
+ * @phpstan-import-type Award from EventTitleCredentialData
+ */
+final readonly class RegionalSportAwards
 {
     /** @param array<string,mixed> $balance */
     public function __construct(private RegulatedSportAwards $base, private array $balance) {}
@@ -10,7 +15,7 @@ final class RegionalSportAwards
     /**
      * @param  array<string,mixed>  $regulation
      * @param  list<array<string,mixed>>  $entries
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     public function calculate(string $discipline, array $regulation, array $entries): array
     {
@@ -29,16 +34,7 @@ final class RegionalSportAwards
         if (! is_int($minimum)) {
             return $awards;
         }
-        $divisions = [];
-        $fieldSizes = [];
-        foreach ($entries as $entry) {
-            if ($breedScope && (int) ($this->profile($entry)['breed_id'] ?? 0) !== (int) $regulation['breedId']) {
-                continue;
-            }
-            $field = $this->fieldKey($discipline, $entry, $breedScope);
-            $fieldSizes[$field] = ($fieldSizes[$field] ?? 0) + 1;
-            $divisions[$entry['division']][] = $entry;
-        }
+        [$divisions, $fieldSizes] = $this->fields($discipline, $entries, $breedScope ? $regulation['breedId'] : null);
         foreach ($divisions as $participants) {
             usort($participants, fn (array $first, array $second): int => [(int) ($first['rank'] ?? PHP_INT_MAX), (int) $first['id']] <=> [(int) ($second['rank'] ?? PHP_INT_MAX), (int) $second['id']]);
             $norm = $discipline === 'canicross' ? $this->raceNorm($participants) : null;
@@ -74,9 +70,29 @@ final class RegionalSportAwards
     }
 
     /**
+     * @param  list<array<string,mixed>>  $entries
+     * @return array{array<array-key,list<array<string,mixed>>>,array<string,int>}
+     */
+    private function fields(string $discipline, array $entries, ?int $breedId): array
+    {
+        $divisions = [];
+        $fieldSizes = [];
+        foreach ($entries as $entry) {
+            if ($breedId !== null && (int) ($this->profile($entry)['breed_id'] ?? 0) !== $breedId) {
+                continue;
+            }
+            $field = $this->fieldKey($discipline, $entry, $breedId !== null);
+            $fieldSizes[$field] = ($fieldSizes[$field] ?? 0) + 1;
+            $divisions[$entry['division']][] = $entry;
+        }
+
+        return [$divisions, $fieldSizes];
+    }
+
+    /**
      * @param  array<string,mixed>  $regulation
      * @param  list<array<string,mixed>>  $entries
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     private function baseAwards(string $discipline, array $regulation, array $entries): array
     {
@@ -104,7 +120,7 @@ final class RegionalSportAwards
     /**
      * @param  array<string,mixed>  $regulation
      * @param  array<string,mixed>  $entry
-     * @return list<array<string,mixed>>
+     * @return list<Award>
      */
     private function nationalAwards(
         string $discipline,
@@ -257,7 +273,7 @@ final class RegionalSportAwards
      * @param  array<string,mixed>  $entry
      * @param  array<string,mixed>  $regulation
      * @param  array<string,mixed>  $details
-     * @return array<string,mixed>
+     * @return Award
      */
     private function award(array $entry, string $code, string $kind, array $regulation, string $discipline, array $details = []): array
     {
@@ -266,7 +282,7 @@ final class RegionalSportAwards
             'nosework' => 'rkf_nosework_2026_09', default => 'rkf_racing_2026_06',
         }];
         if (($regulation['system'] ?? 'rkf') === 'fci') {
-            $sources = ['fci_agility', 'fci_agility_champion'];
+            $sources = ['fci_agility', InternationalChampionships::AGILITY_SOURCE];
         }
 
         return ['entry_id' => $entry['id'], 'code' => $code, 'kind' => $kind, 'scope_key' => '', 'details' => [...$details,
