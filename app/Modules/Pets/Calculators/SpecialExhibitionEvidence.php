@@ -12,8 +12,11 @@ final readonly class SpecialExhibitionEvidence
     /** @var list<array<string,mixed>> */
     public array $history;
 
+    /** @var array<string,array<int,array<string,mixed>>> */
+    private array $nationalByCode;
+
     /** @var list<array<string,mixed>> */
-    private array $national;
+    private array $championships;
 
     /** @var array<string,array<int,true>> */
     private array $used;
@@ -48,8 +51,18 @@ final readonly class SpecialExhibitionEvidence
         $this->history = $history;
         $this->used = $this->indexUsedProof($history);
         $this->validAfter = $at - ($balance['regulations']['certificate_validity_months'] ?? 60) * PetAgeRules::SECONDS_PER_MONTH;
-        $this->national = array_values(array_filter($history, fn (array $receipt): bool => ($receipt['country'] ?? '') === 'RU'
-            && $receipt['awarded_at'] >= $this->validAfter));
+        $byCode = [];
+        $championships = [];
+        foreach ($history as $position => $receipt) {
+            if (($receipt['country'] ?? '') === 'RU' && $receipt['awarded_at'] >= $this->validAfter) {
+                $byCode[$receipt['code']][$position] = $receipt;
+            }
+            if (($receipt['kind'] ?? '') === 'championship') {
+                $championships[] = $receipt;
+            }
+        }
+        $this->nationalByCode = $byCode;
+        $this->championships = $championships;
         $hasClub = (bool) ($profile['has_nkp'] ?? true);
         if (! $hasClub) {
             $clubCodes = ['KCHK', 'JKCHK', 'VKCHK', 'CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'];
@@ -100,7 +113,7 @@ final readonly class SpecialExhibitionEvidence
         $certificates = $this->certificates($certificate);
         $winner = null;
         $others = $certificates;
-        foreach ($this->national as $candidate) {
+        foreach ($this->nationalReceipts(array_keys($shows)) as $candidate) {
             $series = $shows[$candidate['code']] ?? null;
             if ($series === null || ! $this->special($candidate, $series)) {
                 continue;
@@ -122,16 +135,18 @@ final readonly class SpecialExhibitionEvidence
     /** @return list<array<string,mixed>> */
     public function certificates(string $certificate, bool $doubled = false): array
     {
-        return array_values(array_filter($this->national, fn (array $receipt): bool => $receipt['code'] === $certificate && (! $doubled || $this->doubled($receipt, $certificate))));
+        $receipts = array_values($this->nationalByCode[$certificate] ?? []);
+
+        return $doubled ? array_values(array_filter($receipts, fn (array $receipt): bool => $this->doubled($receipt, $certificate))) : $receipts;
     }
 
     /** @return list<array<string,mixed>> */
     public function grandCertificates(string $code, string $certificate): array
     {
-        return array_values(array_filter($this->available($code), function (array $receipt) use ($certificate): bool {
+        return array_values(array_filter($this->nationalReceipts([$certificate], $code), function (array $receipt): bool {
             $series = $receipt['details']['specialShow'] ?? null;
 
-            return $receipt['code'] === $certificate && in_array($series, self::GRAND_SHOWS, true) && $this->special($receipt, $series);
+            return in_array($series, self::GRAND_SHOWS, true) && $this->special($receipt, $series);
         }));
     }
 
@@ -141,7 +156,7 @@ final readonly class SpecialExhibitionEvidence
      */
     public function legWinners(string $code, array $policy): array
     {
-        return array_values(array_filter($this->available($code), fn (array $receipt): bool => in_array($receipt['code'], $policy['codes'], true) && $this->special($receipt, $policy['series'])));
+        return array_values(array_filter($this->nationalReceipts($policy['codes'], $code), fn (array $receipt): bool => $this->special($receipt, $policy['series'])));
     }
 
     /**
@@ -150,9 +165,11 @@ final readonly class SpecialExhibitionEvidence
      */
     public function championships(array $required, ?string $purpose = null): array
     {
-        $receipts = $purpose === null ? $this->history : $this->available($purpose);
+        if ($purpose === null) {
+            return array_values(array_filter($this->championships, fn (array $receipt): bool => in_array($receipt['code'], $required, true)));
+        }
 
-        return array_values(array_filter($receipts, fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship' && in_array($receipt['code'], $required, true)));
+        return array_values(array_filter($this->nationalReceipts($required, $purpose), fn (array $receipt): bool => ($receipt['kind'] ?? '') === 'championship'));
     }
 
     /**
@@ -198,13 +215,10 @@ final readonly class SpecialExhibitionEvidence
     /** @param array<string,mixed> $receipt */
     private function doubled(array $receipt, string $certificate): bool
     {
-        foreach ($this->balance['special_exhibitions']['shows'] ?? [] as $series => $policy) {
-            if (in_array($certificate, $policy['double_certificates'], true) && $this->special($receipt, $series)) {
-                return true;
-            }
-        }
+        $series = $receipt['details']['specialShow'] ?? null;
 
-        return false;
+        return is_string($series) && in_array($certificate, $this->balance['special_exhibitions']['shows'][$series]['double_certificates'] ?? [], true)
+            && $this->special($receipt, $series);
     }
 
     public function doubledCertificateCount(): int
@@ -245,12 +259,22 @@ final readonly class SpecialExhibitionEvidence
             && is_string($second['judgeId'] ?? null) && $second['judgeId'] !== '' && $first['judgeId'] !== $second['judgeId'];
     }
 
-    /** @return list<array<string,mixed>> */
-    private function available(string $purpose): array
+    /**
+     * @param  list<string>  $codes
+     * @return list<array<string,mixed>>
+     */
+    private function nationalReceipts(array $codes, ?string $purpose = null): array
     {
-        $used = $this->used[$purpose] ?? [];
+        $receipts = [];
+        foreach ($codes as $code) {
+            $receipts += $this->nationalByCode[$code] ?? [];
+        }
+        if (count($codes) > 1) {
+            ksort($receipts, SORT_NUMERIC);
+        }
+        $used = $purpose === null ? [] : ($this->used[$purpose] ?? []);
 
-        return array_values(array_filter($this->national, fn (array $receipt): bool => ! isset($used[$receipt['title_id']])));
+        return array_values($used === [] ? $receipts : array_filter($receipts, fn (array $receipt): bool => ! isset($used[$receipt['title_id']])));
     }
 
     /** @return list<int> */

@@ -1,6 +1,14 @@
-import { App } from '@inertiajs/vue3';
+import { App, router } from '@inertiajs/vue3';
 import { renderToString } from '@vue/server-renderer';
-import { createSSRApp, defineComponent, h } from 'vue';
+import {
+    createSSRApp,
+    defineComponent,
+    h,
+    nextTick,
+    reactive,
+    ssrContextKey,
+} from 'vue';
+import { createTestRenderer } from '@/lib/testRenderer';
 import type { DefineComponent } from 'vue';
 import { expect, it, vi } from 'vite-plus/test';
 import GameEventShow from './GameEventShow.vue';
@@ -29,6 +37,7 @@ function eventFixture(): GameEventDetail {
         memberLimits: null,
         requiredGearSlots: [],
         modifierCap: 0.2,
+        maxConsistencyBonus: 0.08,
         fieldSize: 8,
         hasOwnEntry: false,
         participationRules: {
@@ -110,6 +119,42 @@ function entryFixture(): GameEventEntry {
         result: null,
     };
 }
+
+it('refreshes the balance at page level when another dog is refunded as registration closes', async () => {
+    const event = reactive(eventFixture());
+    const entry = entryFixture();
+    const other = reactive({ ...entry, id: 5, petId: 2 });
+    const reload = vi.spyOn(router, 'reload').mockImplementation(() => {});
+    const renderer = createTestRenderer();
+    const panel = Object.assign({}, GameEventShow, { render: () => null });
+    const app = renderer.createApp({
+        setup: () => () =>
+            h(panel, {
+                event,
+                entry,
+                ownEntries: [entry, other],
+                serverNow: event.opensAt,
+                equipment: [],
+                dogs: [],
+            }),
+    });
+    app.provide(ssrContextKey, {});
+    try {
+        app.mount({});
+        await nextTick();
+        expect(reload).not.toHaveBeenCalled();
+        event.status = 'locked';
+        other.status = 'withdrawn';
+        await nextTick();
+        expect(reload).toHaveBeenCalledExactlyOnceWith({
+            only: ['auth'],
+            headers: { 'X-DogLive-Background': '1' },
+        });
+    } finally {
+        app.unmount();
+        reload.mockRestore();
+    }
+});
 
 function showEffectsFixture() {
     const event = eventFixture();
@@ -1465,14 +1510,19 @@ it.each([
             careerExperience: 140,
             consistencyBonus: 0.08,
         };
+        const event = eventFixture();
+        event.maxConsistencyBonus = 0.12;
 
-        const html = await renderEvent(eventFixture(), null, locale, dog);
+        const html = await renderEvent(event, null, locale, dog);
 
         expect(html).toMatch(
             new RegExp(`${experienceLabel}</dt>\\s*<dd>140</dd>`),
         );
         expect(html).toContain(reductionLabel);
         expect(html).toContain(reduction);
+        expect(html).toContain(
+            locale === 'en' ? '12 percentage points' : '12 процентных пунктов',
+        );
     },
 );
 
@@ -1588,6 +1638,7 @@ it('shows recorded experience and warm-up effects in a regulated agility replay'
 
     expect(html).toMatch(/Discipline experience<\/dt>\s*<dd>45<\/dd>/);
     expect(html.match(/4\.5 pp/g)).toHaveLength(2);
+    expect(html).toContain('8 percentage points');
     expect(html).toContain('Recorded warm-up effect');
     expect(html).toContain('Base error risk: -6 pp');
     expect(html).not.toContain('<dd>140</dd>');

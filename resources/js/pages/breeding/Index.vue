@@ -29,6 +29,7 @@ import type {
     BreedingOwnListing,
     BreedingParent,
     BreedingPlayerOffer,
+    BreedingRules,
     BreedingSelection,
 } from '@/types/breeding';
 import type { ListingPriceWithDefault } from '@/types/pet-market';
@@ -40,6 +41,7 @@ const props = defineProps<{
     puppyDecisionDays: number;
     breedingMinimumMonths: number;
     breedingMaximumMonths: number;
+    breedingRules: BreedingRules;
     access: { level: number; requiredLevel: number; allowed: boolean };
     dogs: BreedingParent[];
     ownListings: BreedingOwnListing[];
@@ -114,6 +116,7 @@ const { now } = useDeadlineRefresh(
     [
         'access',
         'puppyDecisionDays',
+        'breedingRules',
         'dogs',
         'ownListings',
         'listingPrice',
@@ -239,7 +242,11 @@ function listingPageLink(cursor: string): string {
                 <Spinner />
                 {{ t('Loading puppy forecast...') }}
             </div>
-            <BreedingPreview v-if="preview" :forecast="preview">
+            <BreedingPreview
+                v-if="preview"
+                :forecast="preview"
+                :rules="breedingRules"
+            >
                 <ActionHint :message="actionReason" />
                 <p v-if="ownPair" class="field-hint">
                     {{

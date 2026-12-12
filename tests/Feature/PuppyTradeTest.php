@@ -56,6 +56,7 @@ test('the puppy page shows only the owners puppies with localized breed and coat
 
     $this->actingAs($owner)->get(route('puppies.index'))->assertInertia(fn (Assert $page) => $page
         ->component('puppies/Index')->has('puppies', 1)->has('pregnancies', 0)
+        ->where('startingPercent', 20)
         ->where('puppyDecisionDays', 3)->where('puppies.0.ageMonths', 0)
         ->where('parentId', null)->where('puppies.0.id', $puppy->id)
         ->where('puppies.0.breed', $breed)->where('puppies.0.coatLabel', $coat)
@@ -132,6 +133,7 @@ test('the puppy market separates active player listings from kennel puppies', fu
 
     $this->actingAs($viewer)->get(route('puppies.market'))->assertInertia(fn (Assert $page) => $page
         ->component('puppies/Market')->where('source', 'players')->has('puppies', 1)
+        ->where('startingPercent', 20)
         ->where('serverNow', now()->toIso8601String())
         ->where('puppies.0.id', $listed->id)->where('puppies.0.price', 137)
         ->where('puppies.0.seller.id', $listed->user_id)

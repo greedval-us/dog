@@ -131,6 +131,26 @@ test('changing the anchor cannot enter the same couple twice', function () {
     expect($owner->fresh()->coins)->toBe(975);
 });
 
+test('a withdrawn duplicate stops blocking the remaining couple during the same freeze', function () {
+    $this->freezeSecond();
+    [$owner, $male, $female, $show, $ring] = enteredCouple();
+    $first = GameEventEntry::factory()->for($ring, 'event')->for($male)->for($owner)->create([
+        'plan' => ['member_ids' => [$female->id], 'stages' => array_fill(0, 3, 'balanced')],
+    ]);
+    $second = GameEventEntry::factory()->for($ring, 'event')->for($female)->for($owner)->create([
+        'plan' => ['member_ids' => [$male->id], 'stages' => array_fill(0, 3, 'balanced')],
+    ]);
+    $this->travelTo($show->ends_at);
+
+    app(GameEventProcessor::class)->processDue();
+
+    expect($first->fresh()->status)->toBe('withdrawn')
+        ->and($first->fresh()->result['reason'])->toBe('events.errors.group_duplicate')
+        ->and($second->fresh()->status)->toBe('frozen')
+        ->and($male->fresh()->activity_token)->toBe($second->operation_token)
+        ->and($female->fresh()->activity_token)->toBe($second->operation_token);
+});
+
 test('each individual exhibition has three sequential collective contests with a shared registration deadline', function () {
     $this->travelTo(CarbonImmutable::parse('2026-10-21 06:00:00', 'Europe/Moscow'));
     app(GameEventSchedule::class)->ensureUpcoming();

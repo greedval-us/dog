@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Pets\Calculators\PetHistoryRules;
 use App\Modules\Pets\Queries\GetPetHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ class PetHistoryController extends Controller
         abort_unless($user instanceof User && $pet->user_id === $user->id, 404);
         $input = $request->validate([
             'kind' => ['sometimes', Rule::in(['action', 'thought'])],
-            'period' => ['sometimes', 'integer', Rule::in([7, 30])],
+            'period' => ['sometimes', 'integer', Rule::in(PetHistoryRules::PERIODS)],
             'event' => ['nullable', 'string', 'max:80', 'regex:/^[a-z][a-z0-9_.]*$/'],
             'cursor' => ['nullable', 'string', 'max:2048'],
         ]);
@@ -37,7 +38,7 @@ class PetHistoryController extends Controller
 
         return response()->json($history->handle(
             $user, $pet->id, app()->getLocale(), $input['kind'] ?? 'action',
-            (int) ($input['period'] ?? 7), $input['event'] ?? null, $cursor,
+            (int) ($input['period'] ?? PetHistoryRules::DEFAULT_DAYS), $input['event'] ?? null, $cursor,
         ));
     }
 }

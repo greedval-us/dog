@@ -4,9 +4,9 @@ import BreedingParentCard from '@/components/BreedingParentCard.vue';
 import SurfaceCard from '@/components/SurfaceCard.vue';
 import { useI18n } from '@/composables/useI18n';
 import { statLabels } from '@/lib/petLabels';
-import type { BreedingForecast } from '@/types/breeding';
+import type { BreedingForecast, BreedingRules } from '@/types/breeding';
 
-defineProps<{ forecast: BreedingForecast }>();
+defineProps<{ forecast: BreedingForecast; rules: BreedingRules }>();
 const { t, number } = useI18n();
 </script>
 
@@ -39,7 +39,8 @@ const { t, number } = useI18n();
                 <p class="field-hint">
                     {{
                         t(
-                            'The forecast includes parental training and individual variation. Each puppy starts at 20% of its own genetic potential.',
+                            'The forecast includes parental training and individual variation. Each puppy starts at {startingPercent}% of its own genetic potential.',
+                            { startingPercent: number(rules.startingPercent) },
                         )
                     }}
                 </p>
@@ -49,7 +50,8 @@ const { t, number } = useI18n();
                 <p class="field-hint">
                     {{
                         t(
-                            'Game inheritance probabilities include the coats of known ancestors across three generations. A darker family line increases the chance of a dark coat.',
+                            'Coat chances reflect the colors of known ancestors across {generations} generations. A darker family line increases the chance of a dark coat.',
+                            { generations: number(rules.coatGenerations) },
                         )
                     }}
                 </p>
@@ -98,7 +100,17 @@ const { t, number } = useI18n();
             <p>
                 {{
                     t(
-                        'At 70% of a parent’s potential, that parent adds one 3–5% step; at 90%, two. Below 50%, potential decreases smoothly by up to 15%. The base is the average of both parents with individual variation of ±2%.',
+                        'Each training threshold ({thresholds}) adds {minBonus}–{maxBonus}% of the parent’s potential to their contribution. Below {neutral}%, the contribution gradually drops by up to {maxPenalty}%. Each puppy inherits the average of both parents’ contributions with a variation of ±{variation}%.',
+                        {
+                            thresholds: rules.trainingThresholds
+                                .map((percent) => `${number(percent)}%`)
+                                .join(', '),
+                            minBonus: number(rules.minBonusPercent),
+                            maxBonus: number(rules.maxBonusPercent),
+                            neutral: number(rules.neutralPercent),
+                            maxPenalty: number(rules.maxPenaltyPercent),
+                            variation: number(rules.variationPercent),
+                        },
                     )
                 }}
             </p>

@@ -16,7 +16,7 @@ import type { PetMemorialList } from '@/types/pet-memorial';
 import type { PlayerProfile } from '@/types/player';
 
 const props = defineProps<{
-    player: PlayerProfile;
+    player: Pick<PlayerProfile, 'username' | 'dogsCount'>;
     isOwner: boolean;
     pets: PetMemorialList;
 }>();

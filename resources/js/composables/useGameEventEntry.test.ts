@@ -1,5 +1,6 @@
 import { App, router } from '@inertiajs/vue3';
-import { createRenderer, defineComponent, h, nextTick, reactive } from 'vue';
+import { defineComponent, h, nextTick, reactive } from 'vue';
+import { createTestRenderer } from '@/lib/testRenderer';
 import type { DefineComponent } from 'vue';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { useGameEventEntry } from './useGameEventEntry';
@@ -248,6 +249,7 @@ function mountEntry(
                       : null,
             requiredGearSlots: [],
             modifierCap: 0.2,
+            maxConsistencyBonus: 0.08,
             fieldSize: 8,
             hasOwnEntry: false,
             participationRules: {
@@ -269,18 +271,7 @@ function mountEntry(
     });
     prepare?.(props);
     let state!: ReturnType<typeof useGameEventEntry>;
-    const renderer = createRenderer<object, object>({
-        createComment: () => ({}),
-        createElement: () => ({}),
-        createText: () => ({}),
-        insert: () => {},
-        remove: () => {},
-        patchProp: () => {},
-        setElementText: () => {},
-        setText: () => {},
-        parentNode: () => null,
-        nextSibling: () => null,
-    });
+    const renderer = createTestRenderer();
     const panel = defineComponent({
         setup() {
             state = useGameEventEntry(props);

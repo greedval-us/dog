@@ -61,7 +61,7 @@ return [
     'Discover a dog thought' => 'Узнай мысль собаки',
     'Open History on My dog. Refresh the history when a new thought is available, then read it under Dog’s thoughts.' => 'На странице «Моя собака» открой «История». Когда появится новая мысль, обнови историю и посмотри её во вкладке мыслей.',
     'Find the memorial hall' => 'Найди зал памяти',
-    'Visit the memorial from your player card, even when it is empty. It keeps the stories of retired and departed dogs. Retirement ends a dog’s career.' => 'Открой мемориал из карточки игрока, даже если зал пока пуст. Здесь хранятся истории собак на пенсии и ушедших питомцев. Выход на пенсию завершает карьеру собаки.',
+    'Visit the memorial from your player card, even when it is empty. It keeps the stories of dogs who have passed away. Retired dogs stay with you.' => 'Открой мемориал из карточки игрока, даже если зал пока пуст. Здесь хранятся истории ушедших питомцев. Собаки на пенсии остаются с тобой.',
 
     'Shows and competitions' => 'Выставки и соревнования',
     'Ring debut' => 'Дебют в ринге',

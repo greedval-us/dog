@@ -197,6 +197,20 @@ test('another player cannot register a dog or change its entry', function () {
     expect($other->fresh()->coins)->toBe(200);
 });
 
+test('a zero registration fee fails validation before admission', function () {
+    $user = User::factory()->create(['coins' => 200]);
+    $pet = Pet::factory()->for($user)->create();
+    $event = GameEvent::factory()->create();
+
+    $this->actingAs($user)->post(route('game-events.register', $event), [
+        'pet_id' => $pet->id, 'fee' => 0, 'token' => (string) Str::uuid(),
+        'plan' => ['stages' => ['balanced', 'balanced', 'balanced']], 'gear_ids' => [],
+    ])->assertSessionHasErrors('fee');
+
+    $this->assertDatabaseMissing('game_event_entries', ['user_id' => $user->id]);
+    expect($user->fresh()->coins)->toBe(200);
+});
+
 test('invalid stage decisions are rejected without charging an entry fee', function () {
     $user = User::factory()->create(['coins' => 200]);
     $pet = Pet::factory()->for($user)->create();

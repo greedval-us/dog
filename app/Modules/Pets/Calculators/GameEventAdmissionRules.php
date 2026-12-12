@@ -8,6 +8,10 @@ use DateTimeInterface;
 
 final class GameEventAdmissionRules
 {
+    public const int MINIMUM_FEE = 1;
+
+    public const int MAXIMUM_FEE = 1_000_000;
+
     public const int MINIMUM_HEALTH_PERCENT = 60;
 
     public const int MINIMUM_ENERGY_PERCENT = 35;

@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useServerClock } from '@/composables/useServerClock';
 import { backgroundRequestHeaders } from '@/lib/backgroundRequests';
+import { petActivityProps } from '@/lib/petActivityProps';
 import { complete } from '@/routes/pets/care';
 import type { PetCare } from '@/types/pet-care';
 
@@ -69,7 +70,7 @@ export function usePetCareActivity(
         finish.post(complete.url(petId()), {
             ...(background ? { headers: backgroundRequestHeaders } : {}),
             preserveScroll: true,
-            only: ['pet', 'care', 'ownership', 'auth'],
+            only: [...petActivityProps, 'auth'],
             onFinish: () => {
                 completionFailed.value = care().active?.token === token;
             },

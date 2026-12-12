@@ -25,6 +25,7 @@ import {
 import { useI18n } from '@/composables/useI18n';
 import { useBreedingMessages } from '@/composables/useBreedingMessages';
 import { useDeadlineRefresh } from '@/composables/useDeadlineRefresh';
+import { operationToken } from '@/lib/operationToken';
 import { purchaseShortfall } from '@/lib/purchaseAvailability';
 import { dashboard } from '@/routes';
 import { index as myPuppies, market, purchase } from '@/routes/puppies';
@@ -42,10 +43,11 @@ const props = defineProps<{
     freeSlots: number;
     blocked: boolean;
     kennelPrice: number;
+    startingPercent: number;
     pagination: PuppyPagination;
 }>();
 const { t, number } = useI18n();
-const { puppyAge } = useBreedingMessages();
+const { puppyAge, puppyStatsHint } = useBreedingMessages();
 const page = usePage();
 const moving = ref(false);
 const selectedId = shallowRef<number | null>(null);
@@ -68,6 +70,7 @@ useDeadlineRefresh(
     [
         'puppies',
         'parentTitles',
+        'startingPercent',
         'freeSlots',
         'blocked',
         'pagination',
@@ -101,7 +104,7 @@ function choose(puppy: Puppy) {
     form.name = puppy.name;
     form.expected_price = price(puppy);
     form.expected_seller_id = puppy.seller?.id ?? null;
-    form.operation_token = crypto.randomUUID();
+    form.operation_token = operationToken();
     form.clearErrors();
 }
 function buy() {
@@ -159,11 +162,7 @@ function buy() {
                 }}</strong>
                 <HelpHint
                     :label="t('Take your puppy home')"
-                    :text="
-                        t(
-                            'Starting characteristics are 20% of genetic potential. Age is counted from birth; care begins when the puppy comes home.',
-                        )
-                    "
+                    :text="puppyStatsHint(startingPercent)"
                 />
             </span>
             <span v-if="source === 'kennel'" class="breeding-summary-stat">
@@ -193,6 +192,7 @@ function buy() {
                 :key="puppy.id"
                 :puppy="puppy"
                 :parent-titles="parentTitles"
+                :starting-percent="startingPercent"
                 ><p v-if="puppy.seller" class="field-hint">
                     {{
                         t('Seller: {username}', {

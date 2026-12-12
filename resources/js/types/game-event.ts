@@ -331,6 +331,7 @@ export type GameEventDetail = GameEventSummary & {
     memberLimits: { min: number; max: number } | null;
     requiredGearSlots: string[];
     modifierCap: number;
+    maxConsistencyBonus: number;
     entries: GameEventEntry[];
     ownEntry?: GameEventEntry | null;
     divisions: {

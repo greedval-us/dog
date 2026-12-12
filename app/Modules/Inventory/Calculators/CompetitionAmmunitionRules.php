@@ -13,6 +13,12 @@ final class CompetitionAmmunitionRules
 
     public const float MODIFIER_CAP = 0.2;
 
+    private const float MIN_ITEM_MODIFIER = -0.08;
+
+    private const float MAX_ITEM_MODIFIER = 0.10;
+
+    private const float ITEM_BUDGET = 0.18;
+
     public static function capModifier(float $value): float
     {
         return max(-self::MODIFIER_CAP, min(self::MODIFIER_CAP, $value));
@@ -54,12 +60,12 @@ final class CompetitionAmmunitionRules
         $budget = 0.0;
         foreach ($data['modifiers'] as $metric => $modifier) {
             if (! in_array($metric, self::METRICS, true) || (! is_int($modifier) && ! is_float($modifier))
-                || ! is_finite((float) $modifier) || $modifier < -0.08 || $modifier > 0.10) {
+                || ! is_finite((float) $modifier) || $modifier < self::MIN_ITEM_MODIFIER || $modifier > self::MAX_ITEM_MODIFIER) {
                 return null;
             }
             $budget += abs($modifier);
         }
-        if ($budget > 0.18 || ($data['slot'] === 'preparation' && $data['phase'] !== 'preparation')) {
+        if ($budget - self::ITEM_BUDGET > PHP_FLOAT_EPSILON || ($data['slot'] === 'preparation' && $data['phase'] !== 'preparation')) {
             return null;
         }
 

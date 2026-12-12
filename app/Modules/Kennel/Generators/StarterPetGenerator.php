@@ -9,6 +9,8 @@ use Random\Randomizer;
 
 final class StarterPetGenerator
 {
+    public const int POTENTIAL_VARIATION_PERCENT = 10;
+
     public function __construct(private Randomizer $randomizer) {}
 
     /**
@@ -30,8 +32,8 @@ final class StarterPetGenerator
         $potentials = [];
 
         foreach ($breedPotentials as $column => $maximum) {
-            $minimum = max(1, (int) ceil($maximum * 0.9));
-            $maximum = min(2147483647, (int) floor($maximum * 1.1));
+            $minimum = max(1, (int) ceil($maximum * ((100 - self::POTENTIAL_VARIATION_PERCENT) / 100)));
+            $maximum = min(2147483647, (int) floor($maximum * ((100 + self::POTENTIAL_VARIATION_PERCENT) / 100)));
             $potentials[$column] = $this->randomizer->getInt($minimum, $maximum);
         }
 

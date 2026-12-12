@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Pets\Calculators\GameEventPerformance;
+
 return [
     'version' => 2,
     'sources' => [
@@ -18,6 +20,7 @@ return [
     'regulations' => [
         'agility' => ['national_months' => 18, 'international_months' => 24, 'height_boundaries' => ['S' => 35, 'M' => 43, 'I' => 48], 'fault_points' => 5, 'excellent_max_faults' => 5.99, 'very_good_max_faults' => 15.99, 'good_max_faults' => 25.99],
         'nosework' => [
+            'veteran_qualifications' => 2,
             'minimum_months' => ['nw_0' => 6, 'nw_1' => 8, 'nw_2' => 12, 'nw_3' => 12, 'nw_v' => 96, 'nw_test' => 6],
             'time_limits' => ['nw_test' => 120, 'nw_0' => 120, 'nw_1' => 240, 'nw_2' => 360, 'nw_3' => 480, 'nw_v' => 240],
             'odors' => ['pr1' => ['birch', 'lavender', 'anise'], 'pr2' => ['cinnamon', 'orange', 'clove']],
@@ -40,7 +43,9 @@ return [
         'show_presentation' => ['careful' => 0.9, 'balanced' => 1.0, 'bold' => 1.15],
         'base_error_probability' => 0.42, 'quality_error_reduction' => 0.003, 'focus_error_reduction' => 0.001,
         'fatigue_error_increase' => 0.002, 'minimum_error_probability' => 0.02, 'maximum_error_probability' => 0.8,
-        'base_stage_seconds' => 100, 'quality_time_reduction' => 0.55, 'fault_time_seconds' => 5,
+        'base_stage_seconds' => 100, 'quality_time_reduction' => 0.55,
+        'canicross_fault_seconds' => GameEventPerformance::DEFAULT_CANICROSS_FAULT_SECONDS,
+        'stage_weights' => GameEventPerformance::DEFAULT_STAGE_WEIGHTS,
         'stage_difficulty' => [0.04, 0.12, 0.08, 0.1, 0.12],
         'tactics' => [
             'careful' => ['risk' => -0.14, 'pace' => 0.9, 'fatigue' => 8, 'focus' => 7],

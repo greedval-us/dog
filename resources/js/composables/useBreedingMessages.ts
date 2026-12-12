@@ -2,7 +2,7 @@ import { useI18n } from '@/composables/useI18n';
 import { formatAgeMonths } from '@/lib/petAge';
 
 export function useBreedingMessages() {
-    const { t, locale } = useI18n();
+    const { t, locale, number } = useI18n();
     const reason = (value: string | null): string | null => {
         if (!value) return null;
         const key = value.startsWith('breeding.errors.')
@@ -23,6 +23,11 @@ export function useBreedingMessages() {
         }).format(new Date(value));
     const puppyAge = (months: number) =>
         t('Age: {age}', { age: formatAgeMonths(months, locale.value) });
+    const puppyStatsHint = (startingPercent: number) =>
+        t(
+            'Starting characteristics are {startingPercent}% of genetic potential. Age is counted from birth; care begins when the puppy comes home.',
+            { startingPercent: number(startingPercent) },
+        );
     const puppyDecision = (days: number) => {
         const duration = new Intl.NumberFormat(locale.value, {
             style: 'unit',
@@ -37,5 +42,5 @@ export function useBreedingMessages() {
             ),
         };
     };
-    return { reason, date, puppyAge, puppyDecision };
+    return { reason, date, puppyAge, puppyStatsHint, puppyDecision };
 }

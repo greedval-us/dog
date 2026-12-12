@@ -17,6 +17,19 @@ export type BreedingParent = {
     titles?: EventTitle[];
 };
 
+export type BreedingRules = {
+    minLitterSize: number;
+    maxLitterSize: number;
+    startingPercent: number;
+    coatGenerations: number;
+    trainingThresholds: number[];
+    neutralPercent: number;
+    minBonusPercent: number;
+    maxBonusPercent: number;
+    maxPenaltyPercent: number;
+    variationPercent: number;
+};
+
 export type BreedingForecast = {
     ownPair?: boolean;
     father: BreedingParent;

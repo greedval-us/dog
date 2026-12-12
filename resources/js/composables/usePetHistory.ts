@@ -15,7 +15,9 @@ import type {
 export function usePetHistory(pet: () => PlayerPet) {
     const { locale } = useI18n();
     const kind = ref<PetHistoryKind>('action');
-    const period = ref<PetHistoryPeriod>(7);
+    const period = ref<PetHistoryPeriod>();
+    const periods = ref<PetHistoryPeriod[]>([]);
+    const retentionDays = ref<number>();
     const event = ref('');
     const entries = ref<PetHistoryEntry[]>([]);
     const events = ref<PetHistoryPage['events']>([]);
@@ -62,6 +64,9 @@ export function usePetHistory(pet: () => PlayerPet) {
             );
             if (!alive || generation !== loadGeneration) return;
             entries.value = response.data;
+            period.value ??= response.period;
+            periods.value = response.periods;
+            retentionDays.value = response.retentionDays;
             events.value = response.events;
             nextCursor.value = response.nextCursor;
             previousCursor.value = response.previousCursor;
@@ -105,7 +110,8 @@ export function usePetHistory(pet: () => PlayerPet) {
         if (alive && generation === refreshGeneration) await loadHistory();
     }
 
-    watch([kind, period, event, locale], () => {
+    watch([kind, period, event, locale], ([, days], [, previousDays]) => {
+        if (previousDays === undefined && days !== undefined) return;
         if (!alive || initializing.value) return;
         ++refreshGeneration;
         thoughts.cancel();
@@ -131,6 +137,8 @@ export function usePetHistory(pet: () => PlayerPet) {
     return {
         kind,
         period,
+        periods,
+        retentionDays,
         event,
         events,
         entries,

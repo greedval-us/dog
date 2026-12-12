@@ -5,6 +5,10 @@ namespace App\Modules\Pets\Queries;
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
 use App\Modules\Pets\DTO\EventRegulationData;
 
+/**
+ * @phpstan-type CandidateIndex array<array-key,array<array-key,array<int,array<string,mixed>>>>
+ * @phpstan-type Dependencies array<string,list<list<array<string,mixed>>>>
+ */
 final class GetTitleRecommendations
 {
     private const int RECOMMENDATIONS_PER_PATH = 3;
@@ -23,6 +27,19 @@ final class GetTitleRecommendations
         usort($candidates, static fn (array $first, array $second): int => [! $first['registered'], ! $first['eligible'], $first['event']->starts_at, $first['event']->id]
             <=> [! $second['registered'], ! $second['eligible'], $second['event']->starts_at, $second['event']->id]);
 
+        $byCode = [];
+        foreach ($candidates as $position => $candidate) {
+            foreach (array_keys($candidate['codes']) as $code) {
+                $byCode[$candidate['event']->discipline][$code][$position] = $candidate;
+            }
+        }
+        $dependencies = [];
+        foreach ($goals as $goal) {
+            foreach ($goal['paths'] as $path) {
+                $dependencies[$goal['discipline']][$goal['code']][] = $path['targets'];
+            }
+        }
+
         foreach ($goals as &$goal) {
             foreach ($goal['paths'] as &$path) {
                 $path['events'] = [];
@@ -30,8 +47,8 @@ final class GetTitleRecommendations
                 if ($path['ready'] || (($goal['achieved'] ?? false) && ! $goal['repeatable'])) {
                     continue;
                 }
-                $targets = $this->expandTargets($path['targets'], $goal['discipline'], $goals);
-                $path['events'] = $this->matching($targets, $candidates, $goal['code'], $goal['discipline'], $locale,
+                $targets = $this->expandTargets($path['targets'], $dependencies[$goal['discipline']]);
+                $path['events'] = $this->matching($targets, $byCode, $goal['code'], $goal['discipline'], $locale,
                     $this->needsCompatibleSet($path) && $goal['discipline'] !== 'conformation'
                         ? fn (array $candidate, string $code): bool => $this->completesCompatibleSet($candidate, $code, $goal, $path, $profile, $credentials)
                         : null);
@@ -39,7 +56,7 @@ final class GetTitleRecommendations
                     && array_intersect(array_merge(...array_column($targets ?: [['codes' => []]], 'codes')),
                         ['CACAg', 'CACAg_BREED', 'REG_CACAg', 'CACIAG', 'CACNW', 'CACNW_BREED', 'REG_CACNW', 'SPORT_CH_RUS', 'SPORT_CUP_RUS', 'SPORT_CH_RKF', 'SPORT_BREED_RKF']) !== []) {
                     $qualifying = $this->qualificationTargets($goal['discipline'], $profile);
-                    $path['events'] = $this->matching($qualifying, $candidates, $goal['code'], $goal['discipline'], $locale);
+                    $path['events'] = $this->matching($qualifying, $byCode, $goal['code'], $goal['discipline'], $locale);
                     if ($path['events'] !== []) {
                         $path['notes'][] = __('title_progress.notes.prerequisite', [], $locale);
                     }
@@ -60,11 +77,11 @@ final class GetTitleRecommendations
 
     /**
      * @param  list<array<string,mixed>>  $targets
-     * @param  list<array<string,mixed>>  $goals
+     * @param  Dependencies  $dependencies
      * @param  list<string>  $visited
      * @return list<array<string,mixed>>
      */
-    private function expandTargets(array $targets, string $discipline, array $goals, array $visited = []): array
+    private function expandTargets(array $targets, array $dependencies, array $visited = []): array
     {
         $expanded = $targets;
         foreach ($targets as $target) {
@@ -72,17 +89,12 @@ final class GetTitleRecommendations
                 if (in_array($code, $visited, true)) {
                     continue;
                 }
-                foreach ($goals as $dependency) {
-                    if ($dependency['code'] !== $code || $dependency['discipline'] !== $discipline) {
-                        continue;
-                    }
-                    foreach ($dependency['paths'] as $path) {
-                        foreach ($this->expandTargets($path['targets'], $discipline, $goals, [...$visited, $code]) as $leaf) {
-                            $expanded[] = [...$leaf, ...array_diff_key($target, array_flip(['codes', 'via'])),
-                                'excludeRegions' => array_values(array_unique([...($target['excludeRegions'] ?? []), ...($leaf['excludeRegions'] ?? [])])),
-                                'excludeJudges' => array_values(array_unique([...($target['excludeJudges'] ?? []), ...($leaf['excludeJudges'] ?? [])])),
-                                'via' => $code];
-                        }
+                foreach ($dependencies[$code] ?? [] as $dependency) {
+                    foreach ($this->expandTargets($dependency, $dependencies, [...$visited, $code]) as $leaf) {
+                        $expanded[] = [...$leaf, ...array_diff_key($target, array_flip(['codes', 'via'])),
+                            'excludeRegions' => array_values(array_unique([...($target['excludeRegions'] ?? []), ...($leaf['excludeRegions'] ?? [])])),
+                            'excludeJudges' => array_values(array_unique([...($target['excludeJudges'] ?? []), ...($leaf['excludeJudges'] ?? [])])),
+                            'via' => $code];
                     }
                 }
             }
@@ -93,17 +105,27 @@ final class GetTitleRecommendations
 
     /**
      * @param  list<array<string,mixed>>  $targets
-     * @param  list<array<string,mixed>>  $candidates
+     * @param  CandidateIndex  $byCode
      * @param  (callable(array<string,mixed>,string):bool)|null  $accept
      * @return list<array<string,mixed>>
      */
-    private function matching(array $targets, array $candidates, string $goalCode, string $discipline, string $locale, ?callable $accept = null): array
+    private function matching(array $targets, array $byCode, string $goalCode, string $discipline, string $locale, ?callable $accept = null): array
     {
+        $candidates = [];
+        foreach ($targets as $target) {
+            foreach ($target['codes'] as $code) {
+                $candidates += $byCode[$discipline][$code] ?? [];
+                if ($goalCode === 'CIAG' && $code === 'SHOW_GRADE') {
+                    $candidates += $byCode['conformation'][$code] ?? [];
+                }
+            }
+        }
+        ksort($candidates, SORT_NUMERIC);
         $matches = [];
         foreach ($candidates as $candidate) {
             $event = $candidate['event'];
             $key = $event->id.':'.$candidate['classLabel'];
-            if (isset($matches[$key]) || ($event->discipline !== $discipline && ! ($goalCode === 'CIAG' && $event->discipline === 'conformation'))) {
+            if (isset($matches[$key])) {
                 continue;
             }
             foreach ($targets as $target) {

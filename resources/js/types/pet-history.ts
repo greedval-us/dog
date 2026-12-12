@@ -1,5 +1,5 @@
 export type PetHistoryKind = 'action' | 'thought';
-export type PetHistoryPeriod = 7 | 30;
+export type PetHistoryPeriod = number;
 export type PetHistoryUnit = 'percent' | 'points' | 'coins' | 'gems';
 
 export type PetHistoryChange = {
@@ -37,4 +37,6 @@ export type PetHistoryPage = {
     events: { code: string; name: string }[];
     kind: PetHistoryKind;
     period: PetHistoryPeriod;
+    periods: PetHistoryPeriod[];
+    retentionDays: number;
 };

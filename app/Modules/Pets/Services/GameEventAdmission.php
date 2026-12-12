@@ -20,6 +20,7 @@ use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Queries\GetPetEventProfile;
 use App\Modules\Pets\Queries\GetShowGroup;
+use App\Modules\Pets\Services\Events\GroupRingField;
 use Carbon\CarbonImmutable;
 
 /**
@@ -56,10 +57,10 @@ final class GameEventAdmission
      *
      * @throws GameEventUnavailable
      */
-    public function prepare(User $user, GameEvent $event, Pet $pet, array $plan, array $gearIds, bool $lockGear = false): GameEventAdmissionData
+    public function prepare(User $user, GameEvent $event, Pet $pet, array $plan, array $gearIds, bool $lockGear = false, ?GroupRingField $field = null): GameEventAdmissionData
     {
         return new GameEventAdmissionData(
-            $this->plan($event, $pet, $plan),
+            $this->plan($event, $pet, $plan, $field),
             $this->gear($user, $event, $pet, $gearIds, $lockGear),
         );
     }
@@ -68,7 +69,7 @@ final class GameEventAdmission
      * @param  array<string, mixed>  $plan
      * @return Plan
      */
-    public function plan(GameEvent $event, Pet $pet, array $plan): array
+    public function plan(GameEvent $event, Pet $pet, array $plan, ?GroupRingField $field = null): array
     {
         $stages = $plan['stages'] ?? [];
         $regulated = EventRegulationData::isRegulated($event);
@@ -111,7 +112,7 @@ final class GameEventAdmission
             }
             sort($ids);
             $result['member_ids'] = $ids;
-            $this->participants->ringMembers($event, $pet, $ids);
+            $this->participants->ringMembers($event, $pet, $ids, field: $field);
         }
         if (GameEventDiscipline::from($event->discipline)->isDocumentary()) {
             $ids = $plan['offspring_ids'] ?? [];
@@ -119,7 +120,7 @@ final class GameEventAdmission
                 || count(array_unique($ids)) !== count($ids) || count(array_filter($ids, fn ($id): bool => is_int($id) && $id > 0)) !== count($ids)) {
                 throw new GameEventUnavailable('events.errors.offspring');
             }
-            $children = Pet::query()->whereIn('id', $ids)->where('dog_id', $pet->dog_id)
+            $children = $field?->offspringCount($pet, $ids) ?? Pet::query()->whereIn('id', $ids)->where('dog_id', $pet->dog_id)
                 ->where(fn ($query) => $query->where('father_id', $pet->id)->orWhere('mother_id', $pet->id))->count();
             if ($children !== count($ids)) {
                 throw new GameEventUnavailable('events.errors.offspring');
@@ -130,16 +131,16 @@ final class GameEventAdmission
                 if ($decisions !== array_fill(0, $stageCount, 'balanced')) {
                     throw new GameEventUnavailable('events.errors.plan');
                 }
-                $this->participants->ringMembers($event, $pet, $ids);
+                $this->participants->ringMembers($event, $pet, $ids, field: $field);
             }
         }
 
         return $result;
     }
 
-    public function reason(GameEvent $event, Pet $pet, CarbonImmutable $at): ?string
+    public function reason(GameEvent $event, Pet $pet, CarbonImmutable $at, ?bool $reservedHere = null): ?string
     {
-        return $this->participants->reason($event, $pet, $at);
+        return $this->participants->reason($event, $pet, $at, $reservedHere);
     }
 
     /**
@@ -178,7 +179,7 @@ final class GameEventAdmission
      * @param  array<string,mixed>|null  $profile
      * @return Snapshot
      */
-    public function snapshot(GameEvent $event, Pet $pet, array $plan, array $gear, ?array $profile = null): array
+    public function snapshot(GameEvent $event, Pet $pet, array $plan, array $gear, ?array $profile = null, ?GroupRingField $field = null): array
     {
         $pet->loadMissing(['dog', 'skills', 'sportRecords']);
         $offspring = [];
@@ -194,10 +195,10 @@ final class GameEventAdmission
             }
         }
         if (EventRegulationData::isGroupRing($event)) {
-            $source = $this->groups->source($event) ?? throw new GameEventUnavailable('events.errors.progeny_entry');
-            $frozenMembers = $this->groups->frozenMembers($event);
+            $source = $field->source ?? $this->groups->source($event) ?? throw new GameEventUnavailable('events.errors.progeny_entry');
+            $frozenMembers = $field?->frozenMembers() ?? $this->groups->frozenMembers($event);
             $ids = $plan[EventRegulationData::isProgenyRing($event) ? 'offspring_ids' : 'member_ids'] ?? [];
-            $entries = $this->participants->ringMembers($event, $pet, $ids, $source);
+            $entries = $field?->entries([$pet->id, ...$ids]) ?? $this->participants->ringMembers($event, $pet, $ids, $source);
             $entries->loadMissing(['pet.dog', 'pet.skills', 'pet.sportRecords']);
             $freezeAt = $this->groups->freezeAt($event, $source);
             foreach ($entries as $individual) {

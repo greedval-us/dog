@@ -51,7 +51,11 @@ final class PuppyPlacementService
             'user_id' => $owner->id, 'seller_id' => $sellerId, 'puppy_id' => $puppy->id, 'pet_id' => $pet->id,
             'operation_token' => $token, 'kind' => $kind, 'price' => $price, 'name' => $name,
         ]);
-        $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+        $metrics = [AchievementMetric::FirstDog, AchievementMetric::ActiveDogs];
+        if ($kind === 'keep') {
+            $metrics[] = AchievementMetric::PuppiesKept;
+        }
+        $this->progress->refreshAchievements($owner, $metrics, notifyOnUnlock: true);
         $this->journal->record($owner, 'dog.acquired');
         $this->journal->record($owner, 'puppy.placed');
         if ($sellerId !== null && $sellerId !== $owner->id) {

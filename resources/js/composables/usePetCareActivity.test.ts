@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
-import { createRenderer, defineComponent, nextTick } from 'vue';
+import { nextTick } from 'vue';
+import { mountComposable } from '@/lib/testRenderer';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { usePetCareActivity } from './usePetCareActivity';
 import type { PetCare } from '@/types/pet-care';
@@ -7,7 +8,6 @@ import type { PetCare } from '@/types/pet-care';
 let cleanup: (() => void) | undefined;
 
 function mountActivity() {
-    let activity!: ReturnType<typeof usePetCareActivity>;
     const care: PetCare = {
         token: 'next-action',
         modifierKeys: [],
@@ -35,33 +35,15 @@ function mountActivity() {
             statGains: null,
         },
     };
-    const renderer = createRenderer<object, object>({
-        createComment: () => ({}),
-        createElement: () => ({}),
-        createText: () => ({}),
-        insert: () => {},
-        remove: () => {},
-        patchProp: () => {},
-        setElementText: () => {},
-        setText: () => {},
-        parentNode: () => null,
-        nextSibling: () => null,
-    });
-    const app = renderer.createApp(
-        defineComponent({
-            setup() {
-                activity = usePetCareActivity(
-                    () => 7,
-                    () => care,
-                    () => true,
-                );
-                return () => null;
-            },
-        }),
+    const { state, unmount } = mountComposable(() =>
+        usePetCareActivity(
+            () => 7,
+            () => care,
+            () => true,
+        ),
     );
-    app.mount({});
-    cleanup = () => app.unmount();
-    return activity;
+    cleanup = unmount;
+    return state;
 }
 
 afterEach(() => {
@@ -90,7 +72,7 @@ it('marks automatic completion as background while preserving an unmarked manual
         { token: 'completed-action' },
         expect.objectContaining({
             headers: { 'X-DogLive-Background': '1' },
-            only: ['pet', 'care', 'ownership', 'auth'],
+            only: ['pet', 'care', 'skills', 'ownership', 'auth'],
         }),
     );
     expect(activity.completionFailed.value).toBe(true);
@@ -102,6 +84,7 @@ it('marks automatic completion as background while preserving an unmarked manual
     expect(post.mock.calls[1][2]?.only).toEqual([
         'pet',
         'care',
+        'skills',
         'ownership',
         'auth',
     ]);

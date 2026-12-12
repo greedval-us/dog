@@ -199,7 +199,9 @@ it('refreshes home options when a player starts care without marking the action 
     expect(post).toHaveBeenCalledExactlyOnceWith(
         '/pets/7/care',
         { variant: 'short_sleep', token: 'care-operation', items: {} },
-        expect.objectContaining({ only: ['pet', 'care', 'ownership'] }),
+        expect.objectContaining({
+            only: ['pet', 'care', 'skills', 'ownership'],
+        }),
     );
     expect(post.mock.calls[0][2]?.headers).toBeUndefined();
 });

@@ -10,6 +10,16 @@ export function entryWasWithdrawn(entry?: GameEventEntry | null): boolean {
     return entry?.status === 'cancelled' || entry?.status === 'withdrawn';
 }
 
+export function registrationPhase(
+    event: GameEventSummary,
+    now?: number,
+): 'upcoming' | 'open' | 'closed' | undefined {
+    if (event.status !== 'scheduled') return 'closed';
+    if (now === undefined) return event.canRegister ? 'open' : undefined;
+    if (now < Date.parse(event.opensAt)) return 'upcoming';
+    return now < Date.parse(event.closesAt) ? 'open' : 'closed';
+}
+
 export function isExhibition(discipline: EventDiscipline): boolean {
     return ['conformation', 'progeny', 'couple', 'breeders'].includes(
         discipline,

@@ -2,22 +2,22 @@
 
 namespace App\Modules\Pets\Services;
 
-use App\Models\DogWorkShift;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
-use App\Models\PetCareAction;
 use App\Models\User;
 use App\Modules\Inventory\Services\InventoryConsumption;
 use App\Modules\Pets\Calculators\GameEventRandomness;
-use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventAdmissionData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Enums\PetActivity;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
+use App\Modules\Pets\Queries\GetGameEventParticipation;
 use App\Modules\Pets\Queries\GetPetEventProfile;
 use App\Modules\Pets\Queries\GetShowGroup;
+use App\Modules\Pets\Services\Events\GroupRingField;
+use App\Modules\Pets\Services\Events\PriorPetActivity;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerWallet;
 use Carbon\CarbonImmutable;
@@ -27,12 +27,10 @@ final class GameEventFreezing
 {
     public function __construct(
         private GameEventAdmission $admission,
-        private PetLifecycleSynchronization $lifecycle,
-        private PetDecayCalculator $decay,
+        private PriorPetActivity $priorActivity,
+        private GetGameEventParticipation $participation,
         private InventoryConsumption $inventory,
         private PlayerWallet $wallet,
-        private PetCareCompletion $careCompletion,
-        private DogWorkCompletion $workCompletion,
         private GameEventRandomness $randomness,
         private GetShowGroup $groups,
         private GetPetEventProfile $profiles,
@@ -52,6 +50,7 @@ final class GameEventFreezing
         $physical = ! EventRegulationData::isDocumentary($event);
         $source = EventRegulationData::isGroupRing($event) ? $this->groups->source($event) : null;
         $closedAt = $source === null ? $event->closes_at : $this->groups->freezeAt($event, $source);
+        $field = $source === null ? null : new GroupRingField($event, $source, $entries, $pets, $this->participation, $this->groups);
         $registered = $entries->where('status', 'registered');
         $profiles = [];
         if (EventRegulationData::isRegulated($event)) {
@@ -67,40 +66,42 @@ final class GameEventFreezing
             $owner = $owners->get($entry->user_id);
             $pet = $pets->get($entry->pet_id);
             if ($owner !== null && $owner->status === PlayerStatus::Active && $pet !== null && $physical) {
-                $this->completePriorActivity($owner, $pet, $closedAt, $thresholds);
+                $this->priorActivity->complete($owner, $pet, $closedAt, $thresholds);
                 if (EventRegulationData::isGroupRing($event)) {
                     foreach (array_diff(EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id), [$entry->pet_id]) as $id) {
                         $child = $pets->get($id);
                         $childOwner = $child === null ? null : $owners->get($child->user_id);
                         if ($child !== null && $childOwner !== null) {
-                            $this->completePriorActivity($childOwner, $child, $closedAt, $thresholds);
+                            $this->priorActivity->complete($childOwner, $child, $closedAt, $thresholds);
                         }
                     }
                 }
             }
             $reason = $owner === null || $owner->status !== PlayerStatus::Active || $pet === null || $pet->user_id !== $owner->id
-                ? 'events.errors.unavailable' : $this->admission->reason($event, $pet, $closedAt);
-            if ($reason === null && $physical && $pet->isBusy() && ! (EventRegulationData::isGroupRing($event) && $this->groups->reservedHere($event, $pet))) {
+                ? 'events.errors.unavailable' : $this->admission->reason($event, $pet, $closedAt, $field?->reserved($pet));
+            if ($reason === null && $physical && $pet->isBusy() && ! $field?->reserved($pet)) {
                 $reason = 'events.errors.busy';
             }
             $preparation = null;
             if ($reason === null) {
                 try {
-                    $preparation = $this->admission->prepare($owner, $event, $pet, $entry->plan, $entry->gear_ids, lockGear: true);
+                    $preparation = $this->admission->prepare($owner, $event, $pet, $entry->plan, $entry->gear_ids, lockGear: true, field: $field);
                 } catch (GameEventUnavailable $exception) {
                     $reason = $exception->getMessage();
                 }
             }
             if ($reason !== null || $owner === null || $pet === null) {
                 $this->withdraw($entry, $owner, $reason ?? 'events.errors.unavailable', $at, $pet);
+                $field?->withdraw($entry);
 
                 continue;
             }
-            $this->freezeEntry($event, $entry, $owner, $pet, $preparation, $profiles[$pet->id] ?? null);
-            if (EventRegulationData::isGroupRing($event)) {
-                foreach (array_diff(EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id), [$entry->pet_id]) as $id) {
-                    if (($child = $pets->get($id)) !== null) {
-                        $this->reserveRingMember($event, $entry, $child, $closedAt);
+            $this->freezeEntry($event, $entry, $owner, $pet, $preparation, $profiles[$pet->id] ?? null, $field);
+            if ($field !== null) {
+                $field->record($entry);
+                foreach (EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id) as $id) {
+                    if (($member = $pets->get($id)) !== null && ! $field->reserved($member)) {
+                        $this->reserveRingMember($event, $entry, $member, $closedAt);
                     }
                 }
             }
@@ -125,46 +126,21 @@ final class GameEventFreezing
         $event->save();
     }
 
-    /** @param array<string, int> $thresholds */
-    private function completePriorActivity(User $owner, Pet $pet, CarbonImmutable $closedAt, array &$thresholds): void
-    {
-        $care = PetCareAction::query()->where('pet_id', $pet->id)->where('activity_token', $pet->activity_token)
-            ->whereNull('completed_at')->whereNull('cancelled_at')->where('ends_at', '<=', $closedAt)->lockForUpdate()->first();
-        if ($care !== null) {
-            $this->careCompletion->complete($owner, $pet, $care, $closedAt, $thresholds);
-        }
-        $shift = DogWorkShift::query()->where('pet_id', $pet->id)->where('activity_token', $pet->activity_token)
-            ->whereNull('completed_at')->whereNull('cancelled_at')->where('ends_at', '<=', $closedAt)->lockForUpdate()->first();
-        if ($shift !== null) {
-            $this->workCompletion->complete($owner, $pet, $shift, $closedAt);
-            $pet->refresh();
-        }
-        $pet->advanceTo($closedAt, $this->decay);
-        if ($pet->archivedAt() !== null) {
-            $this->lifecycle->persist($pet);
-        }
-    }
-
     /** @param array<string,mixed>|null $profile */
-    private function freezeEntry(GameEvent $event, GameEventEntry $entry, User $owner, Pet $pet, GameEventAdmissionData $preparation, ?array $profile): void
+    private function freezeEntry(GameEvent $event, GameEventEntry $entry, User $owner, Pet $pet, GameEventAdmissionData $preparation, ?array $profile, ?GroupRingField $field): void
     {
         if ($event->discipline === GameEventDiscipline::Conformation->value || EventRegulationData::isRegulated($event)) {
             $entry->division = $this->admission->division($event, $pet, $preparation->plan);
             $entry->plan = $preparation->plan;
         }
-        $entry->snapshot = $this->admission->snapshot($event, $pet, $preparation->plan, $preparation->gear, $profile);
+        $entry->snapshot = $this->admission->snapshot($event, $pet, $preparation->plan, $preparation->gear, $profile, $field);
         $entry->status = 'frozen';
         $entry->save();
         foreach ($preparation->gear as $item) {
             $this->inventory->handle($owner, $item['id'], $this->randomness->token($event->seed.':usage:'.$entry->id.':'.$item['id']));
         }
         $discipline = GameEventDiscipline::from($event->discipline);
-        if (! EventRegulationData::isDocumentary($event)) {
-            if (EventRegulationData::isGroupRing($event)) {
-                $this->reserveRingMember($event, $entry, $pet, $this->groups->freezeAt($event));
-
-                return;
-            }
+        if (! EventRegulationData::isDocumentary($event) && $field === null) {
             $pet->energy = max(0, $pet->energy - $event->rules['energy_cost']);
             $pet->activity = $discipline->isExhibition() ? PetActivity::Exhibition : PetActivity::Competition;
             $pet->activity_token = $entry->operation_token;
@@ -176,9 +152,6 @@ final class GameEventFreezing
 
     private function reserveRingMember(GameEvent $event, GameEventEntry $entry, Pet $pet, CarbonImmutable $at): void
     {
-        if ($this->groups->reservedHere($event, $pet)) {
-            return;
-        }
         $pet->energy = max(0, $pet->energy - $event->rules['energy_cost']);
         $pet->activity = PetActivity::Exhibition;
         $pet->activity_token = $entry->operation_token;

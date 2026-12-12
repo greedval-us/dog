@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Services;
 use App\Models\Pet;
 use App\Models\PetHistoryEntry;
 use App\Models\PetHistoryEvent;
+use App\Modules\Pets\Calculators\PetHistoryRules;
 use App\Modules\Pets\DTO\PetHistoryChange;
 use Carbon\CarbonImmutable;
 
@@ -19,7 +20,7 @@ final class PetHistoryRecorder
     /** @param Details $details */
     public function record(Pet $pet, string $code, string $sourceKey, CarbonImmutable $occurredAt, array $details = []): ?PetHistoryEntry
     {
-        if ($occurredAt->lessThan(now()->subDays(30))) {
+        if ($occurredAt->lessThan(now()->subDays(PetHistoryRules::RETENTION_DAYS))) {
             return null;
         }
         $event = PetHistoryEvent::query()->where('code', $code)->where('kind', 'action')->where('is_active', true)->first();

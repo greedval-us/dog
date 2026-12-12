@@ -55,6 +55,7 @@ const {
     submit,
     withdraw,
 } = useGameEventEntry(props);
+defineExpose({ pending });
 const refreshingPreparation = ref(false);
 const preparationUpdatedAt = ref(props.serverNow);
 const showPresentationEffects = computed(
@@ -194,6 +195,7 @@ function refreshPreparation() {
                 <GameEventPreparation
                     v-if="selectedDog && editable && !groupRing"
                     :dog="selectedDog"
+                    :max-consistency-bonus="event.maxConsistencyBonus"
                     :exhibition-class-label="selectedExhibitionClass?.label"
                     :classification-label="selectedEntryOption?.label"
                     :discipline="event.discipline"

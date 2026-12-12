@@ -12,6 +12,7 @@ use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
 use App\Modules\Pets\Services\GameEventProcessor;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 function progenyRingFamily(string $system = 'rkf'): array
@@ -69,6 +70,26 @@ test('a ring group cannot substitute past titles for individual registration on 
 
     expect($owner->fresh()->coins)->toBe(1000);
     expect($ring->entries()->count())->toBe(0);
+});
+
+test('a legacy ring without a freeze timestamp defers owner and scheduler work until the show ends', function () {
+    $this->freezeSecond();
+    [$owner, $parent, $children, $show, $ring] = progenyRingFamily();
+    prepareExcellentRingFamily($parent, $children);
+    $entry = app(RegisterGameEvent::class)->handle($owner, $ring->id, $parent->id,
+        ['offspring_ids' => $children->modelKeys(), 'stages' => array_fill(0, 3, 'balanced')], [], 25, (string) Str::uuid());
+    $processor = app(GameEventProcessor::class);
+    $this->travelTo($show->closes_at);
+
+    expect($processor->processDue())->toBe(1)
+        ->and($processor->hasDueEvents())->toBeFalse()
+        ->and($processor->hasDueRegistrations($owner))->toBeFalse()
+        ->and($processor->drainDue(now()))->toBe(0);
+
+    $this->travelTo($show->ends_at);
+    expect($processor->hasDueRegistrations($owner))->toBeTrue()
+        ->and($processor->drainDue(now()))->toBe(2)
+        ->and($entry->fresh()->status)->toBe('frozen');
 });
 
 test('a producer group waits for individual judging then refunds a failed member admission exactly once', function () {
@@ -187,8 +208,24 @@ test('shared offspring have the same preparation in both parent groups and spend
     $first = app(RegisterGameEvent::class)->handle($owner, $ring->id, $father->id, $plan, [], 25, (string) Str::uuid());
     $second = app(RegisterGameEvent::class)->handle($mother->user, $ring->id, $mother->id, $plan, [], 25, (string) Str::uuid());
     $this->travelTo($show->ends_at);
-    app(GameEventProcessor::class)->processDue();
+    $processor = app(GameEventProcessor::class);
+    $processor->processDue(limit: 1);
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    try {
+        $processor->processDue();
+        $queries = DB::getQueryLog();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
 
+    $individualReads = array_filter($queries, static fn (array $query): bool => str_contains($query['query'], 'from "game_event_entries"')
+        && str_contains($query['query'], '"pet_id" in (') && ($query['bindings'][0] ?? null) === $show->id);
+    $activityReads = array_filter($queries, static fn (array $query): bool => str_contains($query['query'], 'from "pet_care_actions"')
+        || str_contains($query['query'], 'from "dog_work_shifts"'));
+    expect($individualReads)->toHaveCount(1)
+        ->and($activityReads)->toBeEmpty();
     expect($first->fresh()->status)->toBe('frozen');
     expect($second->fresh()->status)->toBe('frozen');
     foreach ($children as $child) {

@@ -6,6 +6,7 @@ use App\Models\GameEvent;
 use App\Models\User;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Inventory\CanicrossKit;
+use App\Modules\Pets\Calculators\GameEventPerformance;
 use App\Modules\Pets\Calculators\ShowGroupRules;
 
 final readonly class GameEventSummaryData
@@ -42,13 +43,14 @@ final readonly class GameEventSummaryData
         ];
     }
 
-    /** @return array{memberLimits:array{min:int,max:int}|null,requiredGearSlots:list<string>,modifierCap:float} */
+    /** @return array{memberLimits:array{min:int,max:int}|null,requiredGearSlots:list<string>,modifierCap:float,maxConsistencyBonus:float} */
     public static function registrationRules(GameEvent $event): array
     {
         return [
             'memberLimits' => ShowGroupRules::MEMBER_LIMITS[$event->discipline] ?? null,
             'requiredGearSlots' => CanicrossKit::requiredSlots($event->discipline),
             'modifierCap' => CompetitionAmmunitionRules::MODIFIER_CAP,
+            'maxConsistencyBonus' => GameEventPerformance::MAX_CAREER_CONSISTENCY,
         ];
     }
 

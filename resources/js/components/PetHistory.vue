@@ -21,6 +21,8 @@ const id = useId();
 const {
     kind,
     period,
+    periods,
+    retentionDays,
     event,
     events,
     entries,
@@ -67,8 +69,13 @@ defineExpose({ refresh });
                         class="pet-history-select"
                         :disabled="busy"
                     >
-                        <option :value="7">{{ t('Last 7 days') }}</option>
-                        <option :value="30">{{ t('Last 30 days') }}</option>
+                        <option
+                            v-for="days in periods"
+                            :key="days"
+                            :value="days"
+                        >
+                            {{ t('Last {days} days', { days }) }}
+                        </option>
                     </select>
                 </div>
                 <div v-if="kind === 'action'" class="pet-history-field">
@@ -100,8 +107,12 @@ defineExpose({ refresh });
                     }}
                 </Button>
             </div>
-            <p class="pet-history-retention">
-                {{ t('History is available for the last 30 days.') }}
+            <p v-if="retentionDays" class="pet-history-retention">
+                {{
+                    t('History is available for the last {days} days.', {
+                        days: retentionDays,
+                    })
+                }}
             </p>
             <TabsContent
                 :key="kind"

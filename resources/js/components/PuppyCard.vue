@@ -8,11 +8,15 @@ import { useI18n } from '@/composables/useI18n';
 import { useBreedingMessages } from '@/composables/useBreedingMessages';
 import type { Puppy, PuppyParentTitles } from '@/types/breeding';
 
-const props = defineProps<{ puppy: Puppy; parentTitles: PuppyParentTitles }>();
+const props = defineProps<{
+    puppy: Puppy;
+    parentTitles: PuppyParentTitles;
+    startingPercent: number;
+}>();
 const fatherTitles = computed(() => props.parentTitles[props.puppy.fatherId]);
 const motherTitles = computed(() => props.parentTitles[props.puppy.motherId]);
 const { t, number } = useI18n();
-const { date, puppyAge } = useBreedingMessages();
+const { date, puppyAge, puppyStatsHint } = useBreedingMessages();
 </script>
 
 <template>
@@ -68,11 +72,7 @@ const { date, puppyAge } = useBreedingMessages();
             <summary>{{ t('Genetic potential') }}</summary>
             <DogStats :values="puppy.potentials" />
             <p class="field-hint">
-                {{
-                    t(
-                        'Starting characteristics are 20% of genetic potential. Age is counted from birth; care begins when the puppy comes home.',
-                    )
-                }}
+                {{ puppyStatsHint(startingPercent) }}
             </p>
         </details>
         <slot />

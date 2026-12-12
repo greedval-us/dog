@@ -4,6 +4,16 @@ return [
     'version' => 2,
     'source_keys' => ['rkf_sport_titles'],
     'certificate_codes' => ['agility' => 'CACAg', 'nosework' => 'CACNW', 'canicross' => 'CACT'],
+    'national_paths' => [
+        1 => ['counts' => ['SPORT_CUP_RUS' => 1, 'SPORT_CH_RKF' => 1], 'judges' => 2, 'regions' => 0],
+        2 => ['counts' => ['SPORT_CUP_RUS' => 2], 'judges' => 2, 'regions' => 0],
+        3 => ['counts' => ['SPORT_CUP_RUS' => 1, 'certificate' => 2], 'judges' => 3, 'regions' => 0],
+        4 => ['counts' => ['SPORT_CH_RKF' => 2], 'judges' => 2, 'regions' => 0],
+        5 => ['counts' => ['SPORT_CH_RKF' => 1, 'certificate' => 2], 'judges' => 3, 'regions' => 0],
+        6 => ['counts' => ['certificate' => 5], 'judges' => 4, 'regions' => 3],
+        7 => ['counts' => ['SPORT_REGIONAL_CH' => 2], 'judges' => 0, 'regions' => 2, 'distinct_events' => false],
+        8 => ['counts' => ['SPORT_REGIONAL_CH' => 1, 'SPORT_NATIONAL_DIRECT_PROOF' => 1], 'judges' => 0, 'regions' => 0, 'distinct_events' => false],
+    ],
     'minimum_participants' => [
         'general' => [
             'agility' => ['championship' => 15, 'cup' => 15, 'cac_rkf' => 10, 'cac_rkf_special' => 10, 'certificate' => 6, 'international' => 15],

@@ -14,6 +14,7 @@ use App\Modules\Kennel\Generators\StarterPetGenerator;
 use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
+use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Exceptions\InsufficientFunds;
 use App\Modules\Players\Services\PlayerProgress;
@@ -108,7 +109,9 @@ final class PurchaseKennelPet
                 'age_months' => $data->ageMonths,
                 'currency_transaction_id' => $entry->id,
             ]);
-            $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+            $this->progress->refreshAchievements($owner, [
+                AchievementMetric::FirstDog, AchievementMetric::ActiveDogs, AchievementMetric::KennelPurchases,
+            ], notifyOnUnlock: true);
             $this->journal->record($owner, 'dog.acquired');
 
             return $purchase;

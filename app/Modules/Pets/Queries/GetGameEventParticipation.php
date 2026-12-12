@@ -89,11 +89,16 @@ final class GetGameEventParticipation
      */
     public function petBlockingReasons(array $petIds, GameEvent $event): array
     {
-        $entries = $this->entries(0, $petIds, [$event]);
+        $byPet = [];
+        foreach ($this->entries(0, $petIds, [$event]) as $entry) {
+            if ($entry['petId'] !== null) {
+                $byPet[$entry['petId']][] = $entry;
+            }
+        }
         $target = $this->event($event);
         $reasons = [];
         foreach ($petIds as $id) {
-            $reason = $this->rules->petReason($id, $target, $entries);
+            $reason = $this->rules->petReason($id, $target, $byPet[$id] ?? []);
             if ($reason !== null) {
                 $reasons[$id] = $reason;
             }

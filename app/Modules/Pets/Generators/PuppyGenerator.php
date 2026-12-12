@@ -3,6 +3,7 @@
 namespace App\Modules\Pets\Generators;
 
 use App\Modules\Pets\Calculators\BreedingGeneticsCalculator;
+use App\Modules\Pets\Calculators\BreedingRules;
 use App\Modules\Pets\Calculators\ExteriorGeneticsCalculator;
 use App\Modules\Pets\Enums\PetSex;
 use App\Modules\Pets\Enums\PetStat;
@@ -12,6 +13,8 @@ use Random\Randomizer;
 /** @phpstan-type Offspring array{sex: string, coat_color: string, potentials: array<string, int>, exterior: array{type: int, structure: int, movement: int}} */
 final class PuppyGenerator
 {
+    private const int POTENTIAL_SCALE = 10_000;
+
     public function __construct(private Randomizer $randomizer, private BreedingGeneticsCalculator $genetics, private ExteriorGeneticsCalculator $exterior = new ExteriorGeneticsCalculator) {}
 
     /**
@@ -45,7 +48,7 @@ final class PuppyGenerator
 
         $puppies = [];
         $sexes = PetSex::cases();
-        $count = $this->randomizer->getInt(2, 5);
+        $count = $this->randomizer->getInt(BreedingRules::MIN_LITTER_SIZE, BreedingRules::MAX_LITTER_SIZE);
 
         for ($index = 0; $index < $count; $index++) {
             $potentials = [];
@@ -63,9 +66,9 @@ final class PuppyGenerator
                 'coat_color' => $this->drawCoat($colorWeights),
                 'potentials' => $potentials,
                 'exterior' => $this->exterior->inherit($fatherExterior, $motherExterior, [
-                    'type' => $this->randomizer->getInt(-5, 5),
-                    'structure' => $this->randomizer->getInt(-5, 5),
-                    'movement' => $this->randomizer->getInt(-5, 5),
+                    'type' => $this->drawExteriorVariation(),
+                    'structure' => $this->drawExteriorVariation(),
+                    'movement' => $this->drawExteriorVariation(),
                 ]),
             ];
         }
@@ -80,7 +83,12 @@ final class PuppyGenerator
             return $range['min'];
         }
 
-        return $this->randomizer->getInt((int) ceil($range['min'] * 10000), (int) floor($range['max'] * 10000)) / 10000;
+        return $this->randomizer->getInt((int) ceil($range['min'] * self::POTENTIAL_SCALE), (int) floor($range['max'] * self::POTENTIAL_SCALE)) / self::POTENTIAL_SCALE;
+    }
+
+    private function drawExteriorVariation(): int
+    {
+        return $this->randomizer->getInt(-BreedingRules::EXTERIOR_VARIATION, BreedingRules::EXTERIOR_VARIATION);
     }
 
     /** @param array<string, int> $colorWeights */

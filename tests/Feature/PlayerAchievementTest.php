@@ -94,6 +94,8 @@ test('players can view another players achievements in their own language with i
         ->assertInertia(fn (Assert $page) => $page
             ->component('players/Achievements')
             ->where('player.username', $player->username)
+            ->where('player.avatarVersion', $player->avatarVersion())
+            ->missing('player.statistics')
             ->where('auth.user.id', $viewer->id)
             ->has('achievements', 35)
             ->where('totalCount', 35)
@@ -269,7 +271,7 @@ test('dog adoption and kennel purchases unlock achievements inside the acquisiti
     $this->seed(AchievementSeeder::class);
     config(['doglive.kennel_price' => 500]);
     $dog = Dog::factory()->create(['is_starter' => true]);
-    $player = User::factory()->create(['coins' => 2000, 'pet_slots' => 4]);
+    $player = User::factory()->create(['coins' => 2000, 'pet_slots' => 4, 'pet_statistics' => ['care.meal' => 1]]);
 
     app(AdoptStarterPet::class)->handle($player, new AdoptStarterPetData($dog->id, 'Рэй'));
 
@@ -283,6 +285,9 @@ test('dog adoption and kennel purchases unlock achievements inside the acquisiti
     app(PurchaseKennelPet::class)->handle($player, $data);
 
     expect(achievementProgress($player, 'kennel-regular')->unlocked_at)->not->toBeNull();
+    $this->assertDatabaseMissing('player_achievements', [
+        'user_id' => $player->id, 'achievement_id' => achievementForCode('first-meal')->id,
+    ]);
     expect(achievementProgress($player, 'pack-leader')->unlocked_at)->not->toBeNull();
     $this->assertDatabaseHas('users', ['id' => $player->id, 'coins' => 500, 'experience' => '0']);
     $this->assertDatabaseCount('kennel_purchases', 3);

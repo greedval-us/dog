@@ -90,7 +90,7 @@ async function renderPage(
 ): Promise<string> {
     const pageProps = {
         ...(component === MyPuppies || component === PuppyMarket
-            ? { parentTitles: {} }
+            ? { parentTitles: {}, startingPercent: 20 }
             : {}),
         ...(component === MyPuppies
             ? { listingPrice: { min: 1, max: 1000000, default: 500 } }
@@ -140,6 +140,18 @@ function breedingFixture() {
         cooldownSeconds: 15,
         breedingMinimumMonths: 18,
         breedingMaximumMonths: 120,
+        breedingRules: {
+            minLitterSize: 2,
+            maxLitterSize: 5,
+            startingPercent: 20,
+            coatGenerations: 3,
+            trainingThresholds: [70, 90],
+            neutralPercent: 50,
+            minBonusPercent: 3,
+            maxBonusPercent: 5,
+            maxPenaltyPercent: 15,
+            variationPercent: 2,
+        },
         access: { level: 5, requiredLevel: 5, allowed: true },
         dogs: [mother],
         ownListings: [],
@@ -240,9 +252,46 @@ it('shows genetic ranges and ancestry-aware coat chances before spending coins',
     expect(html).toContain('103–110');
     expect(html).toContain('2%');
     expect(html).toContain('Rare');
-    expect(html).toContain('known ancestors across three generations');
+    expect(html).toContain('known ancestors across 3 generations');
     expect(html).toContain('You need 100 more coins.');
 });
+
+it.each([
+    ['en', '4–7 puppies', 'across 4 generations'],
+    ['ru', '4–7 щенков', 'Число поколений в расчёте — 4'],
+])(
+    'uses the server’s litter and inheritance rules in %s',
+    async (locale, litter, ancestry) => {
+        const props = breedingFixture();
+        props.breedingRules = {
+            minLitterSize: 4,
+            maxLitterSize: 7,
+            startingPercent: 25,
+            coatGenerations: 4,
+            trainingThresholds: [55, 70, 85, 100],
+            neutralPercent: 40,
+            minBonusPercent: 6,
+            maxBonusPercent: 8,
+            maxPenaltyPercent: 12,
+            variationPercent: 3,
+        };
+
+        const html = await renderPage(Breeding, props, locale);
+
+        expect(html).toContain(litter);
+        expect(html).toContain(ancestry);
+        for (const value of [
+            '25%',
+            '55%, 70%, 85%, 100%',
+            '40%',
+            '6–8%',
+            '12%',
+            '±3%',
+        ]) {
+            expect(html).toContain(value);
+        }
+    },
+);
 
 it.each([
     ['en', 'arrives in 15 sec', 'breeding for 10 sec'],
@@ -476,6 +525,7 @@ it('displays the shared titles of both parents for each sibling', async () => {
         serverNow: '2026-10-20T12:00:00Z',
         puppyDecisionDays: 3,
         puppies: [puppy, { ...puppy, id: 10 }],
+        startingPercent: 24,
         parentTitles: {
             [puppy.fatherId]: [{ ...award, name: 'Father trophy' }],
             [puppy.motherId]: [{ ...award, name: 'Mother trophy' }],
@@ -489,6 +539,7 @@ it('displays the shared titles of both parents for each sibling', async () => {
 
     expect(html.match(/Father trophy/g)).toHaveLength(2);
     expect(html.match(/Mother trophy/g)).toHaveLength(2);
+    expect(html.match(/24% of genetic potential/g)).toHaveLength(2);
 });
 
 it('preserves a parent filter in pagination and blocks keeping puppies with no free slot', async () => {
@@ -556,7 +607,8 @@ it('refreshes waiting puppies at their decision deadlines as well as pending bir
 
 it('refreshes player puppy offers at the decision deadline', async () => {
     const puppy = puppyFixture();
-    await renderPage(PuppyMarket, {
+    const html = await renderPage(PuppyMarket, {
+        startingPercent: 22,
         serverNow: '2026-10-20T12:00:00Z',
         puppies: [puppy],
         source: 'players',
@@ -566,10 +618,12 @@ it('refreshes player puppy offers at the decision deadline', async () => {
         pagination: { previousCursor: null, nextCursor: null },
     });
 
+    expect(html).toContain('22% of genetic potential');
     expect(deadlineEvents.dates).toContain(puppy.expiresAt);
     expect(deadlineEvents.props).toEqual([
         'puppies',
         'parentTitles',
+        'startingPercent',
         'freeSlots',
         'blocked',
         'pagination',

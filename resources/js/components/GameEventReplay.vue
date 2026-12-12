@@ -11,7 +11,10 @@ import { entryWasWithdrawn } from '@/lib/gameEventEntries';
 import type { GameEventDetail, GameEventEntry } from '@/types/game-event';
 
 const props = defineProps<{
-    event: Pick<GameEventDetail, 'discipline' | 'regulation' | 'stages'>;
+    event: Pick<
+        GameEventDetail,
+        'discipline' | 'regulation' | 'stages' | 'maxConsistencyBonus'
+    >;
     replay: GameEventEntry;
     ownResult: boolean;
     groupRing: boolean;
@@ -205,7 +208,10 @@ defineExpose({ focusHeading });
             >
                 {{
                     t(
-                        'Experience in this discipline lowers the base error risk by up to 8 percentage points.',
+                        'Experience in this discipline lowers the base error risk by up to {limit} percentage points.',
+                        {
+                            limit: number(event.maxConsistencyBonus * 100),
+                        },
                     )
                 }}
             </p>

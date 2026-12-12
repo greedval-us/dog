@@ -32,7 +32,7 @@ class ProfileController extends Controller
         return Inertia::render('settings/Profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
-            'player' => $profile->handle($user)->toArray(),
+            'player' => fn () => $profile->handle($user)->toArray(),
             'avatarLimits' => config('doglive.avatar'),
             'boarding' => $boarding->handle($user),
             'telegram' => $telegram->handle($user, $request->session()->get('telegram.link_token')),

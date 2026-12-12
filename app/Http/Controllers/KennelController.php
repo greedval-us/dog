@@ -12,7 +12,9 @@ use App\Modules\Kennel\Enums\KennelPetAge;
 use App\Modules\Kennel\Exceptions\AdoptionUnavailable;
 use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Exceptions\StarterPetAlreadyClaimed;
+use App\Modules\Kennel\Generators\StarterPetGenerator;
 use App\Modules\Kennel\Queries\GetStarterBreeds;
+use App\Modules\Pets\Enums\PetStat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -32,6 +34,8 @@ class KennelController extends Controller
             'canClaimStarterPet' => $user->canClaimStarterPet(),
             'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
             'price' => config('doglive.kennel_price'),
+            'startingPercent' => PetStat::INITIAL_PERCENT,
+            'potentialVariationPercent' => StarterPetGenerator::POTENTIAL_VARIATION_PERCENT,
             'adoptionToken' => (string) Str::uuid(),
             'ageOptions' => [
                 ['months' => (int) KennelPetAge::Puppy->value, 'label' => __('ownership.ages.puppy'), 'description' => __('ownership.ages.puppy_description')],

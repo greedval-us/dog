@@ -6,7 +6,7 @@ import type { GameEventEntry, GameEventSummary } from '@/types/game-event';
 export function useGameEventPolling(
     status: () => GameEventSummary['status'],
     pending: () => boolean,
-    entryStatus: () => GameEventEntry['status'] | undefined,
+    entries: () => Pick<GameEventEntry, 'id' | 'status'>[],
 ): void {
     const active = computed(
         () => status() === 'scheduled' || status() === 'locked',
@@ -23,15 +23,22 @@ export function useGameEventPolling(
         if (isActive && !isPending) poll.start();
         else poll.stop();
     });
-    watch(entryStatus, (current, previous) => {
-        if (
-            (previous === 'registered' || previous === 'frozen') &&
-            (current === 'completed' || current === 'withdrawn')
-        ) {
-            router.reload({
-                only: ['auth'],
-                headers: backgroundRequestHeaders,
-            });
+    const entryStatuses = computed(
+        () => new Map(entries().map(({ id, status }) => [id, status])),
+    );
+    watch(entryStatuses, (current, previous) => {
+        for (const [id, status] of current) {
+            const prior = previous.get(id);
+            if (
+                (prior === 'registered' || prior === 'frozen') &&
+                (status === 'completed' || status === 'withdrawn')
+            ) {
+                router.reload({
+                    only: ['auth'],
+                    headers: backgroundRequestHeaders,
+                });
+                break;
+            }
         }
     });
 }

@@ -14,6 +14,7 @@ use App\Modules\Kennel\Generators\StarterPetGenerator;
 use App\Modules\Onboarding\QuestJournal;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
+use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerProgress;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,7 @@ final class AdoptStarterPet
             $pet->user()->associate($user);
             $pet->born_at = now()->subDays($data->ageMonths);
             $pet->save();
-            $this->progress->refreshAchievements($owner, notifyOnUnlock: true);
+            $this->progress->refreshAchievements($owner, [AchievementMetric::FirstDog, AchievementMetric::ActiveDogs], notifyOnUnlock: true);
             $this->journal->record($owner, 'dog.acquired');
 
             return $pet;

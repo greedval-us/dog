@@ -6,24 +6,21 @@ import EventRegulationSummary from '@/components/EventRegulationSummary.vue';
 import { Button } from '@/components/ui/button';
 import { useGameEventPresentation } from '@/composables/useGameEventPresentation';
 import { useI18n } from '@/composables/useI18n';
+import { registrationPhase } from '@/lib/gameEventEntries';
 import { show } from '@/routes/game-events';
 import type { GameEventSummary } from '@/types/game-event';
 
-const props = defineProps<{ event: GameEventSummary; serverNow?: string }>();
+const props = defineProps<{ event: GameEventSummary; now?: number }>();
 const { t, number } = useI18n();
 const { date } = useGameEventPresentation();
-const opensLater = computed(
-    () =>
-        props.event.status === 'scheduled' &&
-        !!props.serverNow &&
-        Date.parse(props.serverNow) < Date.parse(props.event.opensAt),
+const registration = computed(() => registrationPhase(props.event, props.now));
+const canRegister = computed(
+    () => props.event.canRegister && registration.value === 'open',
 );
 const action = computed(() => {
     if (props.event.status === 'completed') return t('View results');
     if (props.event.hasOwnEntry) return t('Your entry');
-    return props.event.canRegister
-        ? t('Prepare for this event')
-        : t('View event');
+    return canRegister.value ? t('Prepare for this event') : t('View event');
 });
 </script>
 
@@ -35,13 +32,13 @@ const action = computed(() => {
         </div>
         <div class="calendar-entry-info">
             <EventRegulationSummary :regulation="event.regulation" compact />
-            <p v-if="event.canRegister">
+            <p v-if="canRegister">
                 {{ t('Registration closes') }}
                 <time :datetime="event.closesAt">{{
                     date(event.closesAt)
                 }}</time>
             </p>
-            <p v-else-if="opensLater">
+            <p v-else-if="registration === 'upcoming'">
                 {{ t('Registration opens') }}
                 <time :datetime="event.opensAt">{{ date(event.opensAt) }}</time>
             </p>
@@ -52,12 +49,7 @@ const action = computed(() => {
                         : t(`events.status.${event.status}`)
                 }}
             </p>
-            <p
-                v-else-if="
-                    serverNow &&
-                    Date.parse(serverNow) >= Date.parse(event.closesAt)
-                "
-            >
+            <p v-else-if="registration === 'closed'">
                 {{ t('Registration closed') }}
             </p>
             <ul class="calendar-entry-facts">
@@ -82,7 +74,7 @@ const action = computed(() => {
         <Button
             as-child
             :variant="
-                event.canRegister || event.hasOwnEntry ? 'default' : 'secondary'
+                canRegister || event.hasOwnEntry ? 'default' : 'secondary'
             "
         >
             <Link :href="show(event.id)"
