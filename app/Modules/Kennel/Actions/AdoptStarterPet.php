@@ -12,6 +12,7 @@ use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Exceptions\StarterPetAlreadyClaimed;
 use App\Modules\Kennel\Generators\StarterPetGenerator;
 use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\AchievementMetric;
@@ -63,7 +64,7 @@ final class AdoptStarterPet
                 excludedCoatColors: $dog->rareCoatColors(),
             ));
             $pet->user()->associate($user);
-            $pet->born_at = now()->subDays($data->ageMonths);
+            $pet->born_at = now()->subSeconds(PetAgeRules::secondsForMonths($data->ageMonths));
             $pet->save();
             $this->progress->refreshAchievements($owner, [AchievementMetric::FirstDog, AchievementMetric::ActiveDogs], notifyOnUnlock: true);
             $this->journal->record($owner, 'dog.acquired');

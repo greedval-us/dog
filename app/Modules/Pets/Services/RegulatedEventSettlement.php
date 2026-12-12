@@ -67,6 +67,7 @@ final class RegulatedEventSettlement
         $memberCareer = in_array($event->discipline, ['couple', 'breeders'], true) && $groupRing;
         $show = GameEventDiscipline::from($event->discipline)->isExhibition();
         $prepared = $this->career->prepare($event, $this->competitors($entries, $pets, $memberCareer));
+        $receipts = [];
         $winners = [];
         foreach ($entries as $entry) {
             $owner = $entry->user_id === null ? null : $owners->get($entry->user_id);
@@ -113,16 +114,22 @@ final class RegulatedEventSettlement
                     $winners[] = $pet->id;
                 }
             }
-            $this->progress->award($owner, $entry, fn (GameEventEntry $completed): PlayerProgressFact => new PlayerProgressFact(
-                $show ? 'exhibition' : 'competition', $completed->completed_at,
-                competitionWin: $won && ! $show, exhibitionWin: $won && $show,
-            ), onlyAffectedAchievements: true);
+            $receipts[] = $entry;
             if ($pet->activity_token === $entry->operation_token) {
                 $pet->clearActivity();
                 $pet->last_activity_at = $event->ends_at;
                 $pet->save();
             }
         }
+
+        $this->progress->awardEventEntries($receipts, static function (GameEventEntry $completed) use ($show): PlayerProgressFact {
+            $won = $completed->rank === 1 && ($completed->result['qualified'] ?? false);
+
+            return new PlayerProgressFact(
+                $show ? 'exhibition' : 'competition', $completed->completed_at,
+                competitionWin: $won && ! $show, exhibitionWin: $won && $show,
+            );
+        });
 
         return $winners;
     }

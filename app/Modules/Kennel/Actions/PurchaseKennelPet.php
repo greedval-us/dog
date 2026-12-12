@@ -12,6 +12,7 @@ use App\Modules\Kennel\Exceptions\AdoptionUnavailable;
 use App\Modules\Kennel\Exceptions\StarterBreedUnavailable;
 use App\Modules\Kennel\Generators\StarterPetGenerator;
 use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Enums\PetStat;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Enums\AchievementMetric;
@@ -93,7 +94,7 @@ final class PurchaseKennelPet
                 excludedCoatColors: $dog->rareCoatColors(),
             ));
             $pet->user()->associate($owner);
-            $pet->born_at = now()->subDays($data->ageMonths);
+            $pet->born_at = now()->subSeconds(PetAgeRules::secondsForMonths($data->ageMonths));
             $pet->save();
 
             User::query()->whereKey($owner->id)->whereNull('starter_pet_claimed_at')

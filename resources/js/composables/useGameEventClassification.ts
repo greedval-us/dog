@@ -3,7 +3,7 @@ import type { ComputedRef } from 'vue';
 import {
     classificationKeys,
     defaultEntryOption,
-    eventClassificationKeys,
+    setEntryClassification,
 } from '@/lib/gameEventPlan';
 import type {
     EventDog,
@@ -22,19 +22,14 @@ export function useGameEventClassification(
     const regulated = computed(() => Boolean(props.event.regulation));
     const entryOptions = computed(() => selectedDog.value?.entryOptions ?? []);
     const optionMatchesPlan = (option: EventEntryOption) =>
-        eventClassificationKeys(props.event).every(
-            (key) => option.plan[key] === form.plan[key],
-        );
+        classificationKeys.every((key) => option.plan[key] === form.plan[key]);
     const selectedEntryOption = computed(() =>
         entryOptions.value.find(optionMatchesPlan),
     );
     function selectEntryOption(key: string): void {
         const option = entryOptions.value.find((item) => item.key === key);
         if (!option || option.eligible === false) return;
-        for (const key of classificationKeys) delete form.plan[key];
-        for (const key of eventClassificationKeys(props.event)) {
-            if (option.plan[key]) form.plan[key] = option.plan[key];
-        }
+        setEntryClassification(form.plan, option.plan);
     }
     const selectedEntryOptionKey = computed({
         get: () => selectedEntryOption.value?.key ?? '',
@@ -94,9 +89,10 @@ export function useGameEventClassification(
                 classificationKeys.some((key) => form.plan[key])
             )
                 return;
-            const preferred = defaultEntryOption(selectedDog.value);
-            if (preferred) selectEntryOption(preferred.key);
-            else for (const key of classificationKeys) delete form.plan[key];
+            setEntryClassification(
+                form.plan,
+                defaultEntryOption(selectedDog.value)?.plan,
+            );
         },
         { immediate: true },
     );

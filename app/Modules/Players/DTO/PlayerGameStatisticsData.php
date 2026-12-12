@@ -35,6 +35,7 @@ final readonly class PlayerGameStatisticsData
         public int $puppySalesCoins = 0,
         public int $titledOffspring = 0,
         public int $ammunitionPurchases = 0,
+        private int $winningTitledOffspring = 0,
     ) {}
 
     /** @return GameStatistics */
@@ -93,7 +94,7 @@ final readonly class PlayerGameStatisticsData
             'puppies_born' => $this->puppiesBorn,
             'puppies_kept' => $this->puppiesKept,
             'puppies_sold' => $this->puppiesSold,
-            'titled_offspring' => $this->titledOffspring,
+            'titled_offspring' => $this->winningTitledOffspring,
             'ammunition_purchases' => $this->ammunitionPurchases,
         ];
     }

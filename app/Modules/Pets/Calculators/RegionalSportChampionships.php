@@ -27,7 +27,7 @@ final class RegionalSportChampionships
         $awards = [];
         $regions = [];
         foreach ($this->withCodes($available, ['REG_'.$certificate], 'certificate') as $credential) {
-            if ((int) ($credential['regulation_version'] ?? 1) === 2 && $credential['region'] !== '') {
+            if (RegulatedEventRules::usesExpandedRegulation($credential['regulation_version'] ?? 1) && $credential['region'] !== '') {
                 $regions[$credential['region']][] = $credential;
             }
         }

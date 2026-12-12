@@ -2,6 +2,7 @@
 
 use App\Models\AdminAuditLog;
 use App\Models\CurrencyTransaction;
+use App\Models\Dog;
 use App\Models\DogWorkShift;
 use App\Models\InventoryItem;
 use App\Models\Item;
@@ -297,6 +298,18 @@ test('invalid shop prices cannot change the offer', function () {
     ])->assertSessionHasErrors(['price', 'stock'], null, app(ShopOfferResource::class)->getUriKey());
 
     expect($offer->fresh()->price)->toBe($offer->price);
+    $this->assertDatabaseCount('admin_audit_logs', 0);
+});
+
+test('breed potentials, state limits and daily amounts must be positive database integers', function () {
+    $breed = Dog::factory()->create();
+
+    $this->actingAs(moonshineStaff(), 'moonshine')->put(moonshineUpdateUrl(DogResource::class, $breed->id), [
+        ...$breed->toArray(),
+        'speed_potential' => 0, 'energy_max' => 2_147_483_648, 'food_per_day' => 0, 'water_per_day' => 2_147_483_648,
+    ])->assertSessionHasErrors(['speed_potential', 'energy_max', 'food_per_day', 'water_per_day'], null, app(DogResource::class)->getUriKey());
+
+    expect($breed->fresh()->energy_max)->toBe($breed->energy_max);
     $this->assertDatabaseCount('admin_audit_logs', 0);
 });
 

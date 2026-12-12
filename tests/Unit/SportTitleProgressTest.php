@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Pets\Calculators\RegionalSportChampionships;
+use App\Modules\Pets\Calculators\TitleRecommendationTargets;
 
 function sportProgressRules(): RegionalSportChampionships
 {
@@ -118,6 +119,26 @@ test('a second diploma from one subject still needs another subject for national
     expect(sportProgressRequirement($path, 'count:SPORT_REGIONAL_CH')['met'])->toBeTrue();
     expect(sportProgressRequirement($path, 'regions'))->toMatchArray(['current' => 1, 'required' => 2, 'met' => false]);
     expect($path['targets'])->toBe([['codes' => ['SPORT_REGIONAL_CH'], 'excludeRegions' => ['moscow']]]);
+});
+
+test('national recommendations carry regional judge and subject exclusions through the correct sport', function () {
+    $targets = new TitleRecommendationTargets([
+        ['discipline' => 'agility', 'code' => 'SPORT_REGIONAL_CH', 'paths' => [['targets' => [
+            ['codes' => ['REG_CACAg'], 'excludeJudges' => ['first'], 'excludeRegions' => ['tula']],
+        ]]]],
+        ['discipline' => 'nosework', 'code' => 'SPORT_REGIONAL_CH', 'paths' => [['targets' => [
+            ['codes' => ['REG_CACNW']],
+        ]]]],
+    ]);
+    $national = ['codes' => ['SPORT_REGIONAL_CH'], 'excludeRegions' => ['moscow']];
+
+    $expanded = $targets->expand('agility', [$national]);
+
+    expect($expanded)->toHaveCount(2);
+    expect($expanded[1])->toMatchArray([
+        'codes' => ['REG_CACAg'], 'via' => 'SPORT_REGIONAL_CH',
+        'excludeRegions' => ['moscow', 'tula'], 'excludeJudges' => ['first'],
+    ]);
 });
 
 test('marginal counts cannot claim ready progress when no compatible national proof exists', function () {

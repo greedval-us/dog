@@ -7,6 +7,7 @@ import { useGameEventEntry } from './useGameEventEntry';
 import type {
     EventDiscipline,
     EventDog,
+    EventEntryOption,
     GameEventEntryProps,
     GameEventPlan,
 } from '@/types/game-event';
@@ -528,6 +529,93 @@ it.each([
     },
 );
 
+it('uses the server’s classification fields without replacing the player’s stage decisions', () => {
+    const { state } = mountEntry('nosework', {}, (props) => {
+        props.event.status = 'scheduled';
+        props.event.canRegister = true;
+        props.event.calculationVersion = 3;
+        props.event.regulation = {
+            version: 2,
+            system: 'rkf',
+            rank: 'qualification',
+            rankLabel: 'Qualification',
+            country: 'RU',
+            region: 'Moscow',
+            judgeId: 'judge-1',
+            judgeName: 'Judge One',
+            format: 'regional_odor_test',
+        };
+        props.event.stages = [
+            { key: 'odor_test', label: 'Odor', options: ['balanced', 'bold'] },
+        ];
+        props.dogs[0].entryOptions = ['birch', 'clove'].map((odor) => ({
+            key: odor,
+            label: odor,
+            plan: {
+                sport_class: 'nw_test',
+                program: 'pr1',
+                test_type: odor,
+                stages: ['balanced'],
+            },
+        }));
+    });
+
+    expect(state.form.plan.test_type).toBe('birch');
+    state.applyStagePreset(['bold']);
+    state.selectedEntryOptionKey.value = 'clove';
+
+    expect(state.selectedEntryOptionKey.value).toBe('clove');
+    expect(state.form.data().plan).toEqual({
+        sport_class: 'nw_test',
+        program: 'pr1',
+        test_type: 'clove',
+        stages: ['bold'],
+    });
+});
+
+it('drops obsolete classification fields from a saved entry when the server supplies the available options', () => {
+    const { state } = mountEntry('agility', {}, (props) => {
+        props.event.regulation = {
+            version: 2,
+            system: 'rkf',
+            rank: 'national',
+            rankLabel: 'National agility trial',
+            country: 'RU',
+            region: 'Moscow',
+            judgeId: 'judge-1',
+            judgeName: 'Judge One',
+            format: 'agility',
+        };
+        props.dogs[0].entryOptions = [
+            { key: 'a1', label: 'Agility 1', plan: { sport_class: 'a1' } },
+            { key: 'a2', label: 'Agility 2', plan: { sport_class: 'a2' } },
+        ];
+        props.entry = {
+            id: 9,
+            petId: 1,
+            name: 'Dog 1',
+            ownerName: 'owner',
+            division: 'stored',
+            status: 'registered',
+            gearIds: [],
+            rank: null,
+            prize: 0,
+            result: null,
+            plan: {
+                stages: ['bold'],
+                sport_class: 'a2',
+                handler_category: 'open',
+            },
+        };
+    });
+
+    expect(state.selectedEntryOptionKey.value).toBe('a2');
+    expect(state.form.data().plan).toEqual({
+        stages: ['bold'],
+        sport_class: 'a2',
+    });
+});
+
 it('keeps all six combined agility decisions when choosing a class and refreshing preparation', async () => {
     const { props, state } = mountEntry('agility', {}, (props) => {
         props.event.status = 'scheduled';
@@ -748,7 +836,7 @@ it('uses eligible regulated entry options and preserves the selected programme t
         judgeName: 'Judge One',
         format: 'nosework',
     };
-    const options = [
+    const options: EventEntryOption[] = [
         {
             key: 'pr1:nw0',
             label: 'Programme 1 · NW-0',

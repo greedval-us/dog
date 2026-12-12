@@ -14,7 +14,7 @@ final class RegionalSportAwards
      */
     public function calculate(string $discipline, array $regulation, array $entries): array
     {
-        if ((int) ($regulation['version'] ?? 1) !== 2) {
+        if (! RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1)) {
             return $this->base->calculate($discipline, $regulation, $entries);
         }
         $entries = array_values(array_filter($entries, $this->started(...)));
@@ -40,11 +40,19 @@ final class RegionalSportAwards
             return $awards;
         }
         $breedScope = ($regulation['sportScope'] ?? 'general') === 'breed' && isset($regulation['breedId']);
+        $fieldRank = ($regulation['system'] ?? 'rkf') === 'fci' ? 'international' : ($regulation['rank'] ?? 'qualifying');
+        $minimum = $this->balance['minimum_participants'][$breedScope ? 'breed' : 'general'][$discipline][$fieldRank] ?? null;
+        if (! is_int($minimum)) {
+            return $awards;
+        }
         $divisions = [];
+        $fieldSizes = [];
         foreach ($entries as $entry) {
             if ($breedScope && (int) ($this->profile($entry)['breed_id'] ?? 0) !== (int) $regulation['breedId']) {
                 continue;
             }
+            $field = $this->fieldKey($discipline, $entry, $breedScope);
+            $fieldSizes[$field] = ($fieldSizes[$field] ?? 0) + 1;
             $divisions[$entry['division']][] = $entry;
         }
         foreach ($divisions as $participants) {
@@ -59,7 +67,7 @@ final class RegionalSportAwards
                 if ($rank > 0) {
                     $breedWinners[$breed] = true;
                 }
-                if ($rank < 1 || ! $this->meetsFieldMinimum($discipline, $regulation, $entries, $entry, $breedScope)
+                if ($rank < 1 || $fieldSizes[$this->fieldKey($discipline, $entry, $breedScope)] < $minimum
                     || ! $this->meetsNorm($discipline, $regulation, $entry, $norm)) {
                     continue;
                 }
@@ -115,39 +123,21 @@ final class RegionalSportAwards
     }
 
     /**
-     * @param  array<string,mixed>  $regulation
-     * @param  list<array<string,mixed>>  $entries
+     * Breed fields combine heights or race categories but still separate nosework programs.
+     *
      * @param  array<string,mixed>  $entry
      */
-    private function meetsFieldMinimum(string $discipline, array $regulation, array $entries, array $entry, bool $breedScope): bool
+    private function fieldKey(string $discipline, array $entry, bool $breedScope): string
     {
-        $rank = ($regulation['system'] ?? 'rkf') === 'fci' ? 'international' : ($regulation['rank'] ?? 'qualifying');
-        $minimum = $this->balance['minimum_participants'][$breedScope ? 'breed' : 'general'][$discipline][$rank] ?? null;
-        if (! is_int($minimum)) {
-            return false;
-        }
-        $profile = $this->profile($entry);
-        $count = 0;
-        foreach ($entries as $candidate) {
-            if (($candidate['plan']['sport_class'] ?? '') !== ($entry['plan']['sport_class'] ?? '')) {
-                continue;
-            }
-            $other = $this->profile($candidate);
-            if ($breedScope) {
-                if ((int) ($other['breed_id'] ?? 0) !== (int) $regulation['breedId']) {
-                    continue;
-                }
-            } elseif (($discipline === 'agility' && ($other['height_category'] ?? '') !== ($profile['height_category'] ?? ''))
-                || ($discipline === 'canicross' && ($other['race_category'] ?? '4') !== ($profile['race_category'] ?? '4'))) {
-                continue;
-            }
-            if ($discipline === 'nosework' && ($candidate['plan']['program'] ?? '') !== ($entry['plan']['program'] ?? '')) {
-                continue;
-            }
-            $count++;
-        }
+        $category = match (true) {
+            $discipline === 'nosework' => $entry['plan']['program'] ?? '',
+            $breedScope => '',
+            $discipline === 'agility' => $this->profile($entry)['height_category'] ?? '',
+            $discipline === 'canicross' => $this->profile($entry)['race_category'] ?? '4',
+            default => '',
+        };
 
-        return $count >= $minimum;
+        return serialize([$entry['plan']['sport_class'] ?? '', $category]);
     }
 
     /**

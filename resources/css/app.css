@@ -119,7 +119,6 @@
 .event-note,
 .event-rules p,
 .event-exterior p,
-.event-status,
 .event-overview .event-card-heading > span:last-child {
     color: var(--muted-foreground);
     font-size: 13px;
@@ -1308,31 +1307,9 @@
     background: var(--surface-soft);
     animation: dashboard-loading-pulse 1.4s ease-in-out infinite alternate;
 }
-.dashboard-scene-skeleton {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 24px;
-    min-height: 440px;
-    padding: 22px;
-    border: 1px solid var(--border);
-    border-radius: 28px;
-}
 .dashboard-skeleton-portrait {
     border-radius: 20px;
     background: linear-gradient(140deg, var(--secondary), var(--sage-surface));
-}
-.dashboard-skeleton-metrics {
-    display: grid;
-    align-content: center;
-    gap: 22px;
-    padding: 22px;
-    border-radius: 18px;
-    background: var(--card);
-}
-.dashboard-skeleton-metrics span {
-    height: 22px;
-    border-radius: 8px;
-    background: var(--muted);
 }
 
 @keyframes dashboard-loading-pulse {
@@ -1669,15 +1646,9 @@
 .shop-buy-button {
     width: 100%;
 }
-.shop-funds-message,
 .shop-success {
     font-size: 13px;
     line-height: 1.5;
-}
-.shop-funds-message {
-    color: var(--muted-foreground);
-}
-.shop-success {
     color: var(--sage-ink);
 }
 .shop-purchase-note {
@@ -1904,13 +1875,6 @@
 }
 .inventory-empty.empty-state h2 {
     font-size: 25px;
-}
-.inventory-empty-icon {
-    width: 94px;
-    height: 94px;
-    margin-bottom: 6px;
-    border-radius: 30px;
-    background: var(--sage-surface);
 }
 .inventory-empty p {
     max-width: 420px;
@@ -2197,14 +2161,6 @@
 .kennel-availability svg {
     flex-shrink: 0;
     margin-top: 2px;
-}
-.kennel-notice {
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: var(--sage-surface);
-    color: var(--sage-ink);
-    font-size: 14px;
-    line-height: 1.5;
 }
 .kennel-price-note {
     text-align: center;
@@ -2509,18 +2465,6 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-}
-.coming-soon-badge {
-    display: inline-flex;
-    width: fit-content;
-    padding: 3px 7px;
-    border-radius: 6px;
-    background: var(--muted);
-    color: var(--muted-foreground);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: nowrap;
 }
 .pet-feature-note {
     margin-top: 12px;
@@ -2847,12 +2791,6 @@
 }
 .pet-training-readiness .pet-training-need-low {
     color: var(--destructive);
-}
-.pet-training-footnote {
-    margin-top: 12px;
-    color: var(--muted-foreground);
-    font-size: 11px;
-    line-height: 1.5;
 }
 .pet-dossier .pet-care-action {
     display: grid;
@@ -3500,19 +3438,6 @@
     margin-top: -8px;
     font-size: 12px;
     line-height: 1.5;
-}
-.pet-care-warning {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 12px;
-    border-radius: 10px;
-    background: var(--surface-soft);
-    font-size: 13px;
-}
-.pet-care-warning svg {
-    flex-shrink: 0;
-    margin-top: 2px;
 }
 .pet-care-footer {
     display: grid;
@@ -4219,7 +4144,6 @@
 }
 .pet-skills-intro p,
 .pet-skill-description,
-.pet-skill-reason,
 .pet-skill-inactive {
     font-size: 12px;
     line-height: 1.65;
@@ -4422,31 +4346,6 @@
     padding: 5px 7px;
     font-size: 10px;
 }
-.pet-friendship-quote {
-    display: flex;
-    gap: 9px;
-    align-items: start;
-    margin-top: 17px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
-}
-.pet-friendship-quote svg {
-    flex-shrink: 0;
-    color: var(--success);
-}
-.pet-friendship-quote p {
-    font-style: italic;
-    line-height: 1.6;
-    font-size: 11px;
-}
-.pet-dossier .pet-edit-description {
-    padding: 8px 0 0;
-    min-height: 30px;
-    font-size: 10px;
-    font-weight: 400;
-    flex-wrap: wrap;
-    justify-content: start;
-}
 .pet-stat-metrics {
     gap: 20px;
 }
@@ -4511,37 +4410,6 @@
         gap: 12px;
     }
 }
-.pet-activity-placeholder {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-}
-.pet-activity-placeholder > span {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    width: 55px;
-    height: 55px;
-    border-radius: 12px;
-    background: var(--sage-surface);
-    color: var(--sage-ink);
-}
-.pet-activity-placeholder strong {
-    display: block;
-    font-size: 12px;
-}
-.pet-activity-placeholder p {
-    margin-top: 5px;
-    color: var(--muted-foreground);
-    line-height: 1.5;
-    font-size: 11px;
-}
-.pet-events-heading {
-    margin-top: 18px;
-    padding-top: 15px;
-    border-top: 1px solid var(--border);
-}
 .pet-events {
     list-style: none;
     display: grid;
@@ -4605,13 +4473,6 @@
     .pet-condition .pet-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px 24px;
-    }
-    .dashboard-scene-skeleton {
-        grid-template-columns: minmax(0, 1fr);
-        min-height: 620px;
-    }
-    .dashboard-skeleton-metrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 @media (max-width: 650px) {
@@ -6572,7 +6433,6 @@
     background: var(--primary);
 }
 .player-progress-remaining,
-.player-progress-hint,
 .player-statistics-heading > span,
 .player-last-action {
     color: var(--muted-foreground);
@@ -6590,9 +6450,6 @@
 }
 .player-progress-total dt {
     color: var(--muted-foreground);
-}
-.player-progress-hint {
-    margin-top: 10px;
 }
 .player-statistics-heading {
     display: flex;
@@ -9425,12 +9282,6 @@ a.pedigree-dog:focus-visible {
     border-left: 2px solid
         color-mix(in oklab, var(--primary) 40%, var(--border));
     content: '';
-}
-.pedigree-depth-note {
-    margin-top: 15px;
-    color: var(--muted-foreground);
-    font-size: 12px;
-    line-height: 1.6;
 }
 .pedigree-empty > [data-slot='card-content'] {
     display: grid;

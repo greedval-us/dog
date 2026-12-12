@@ -3,6 +3,7 @@ import type {
     EventDog,
     GameEventDetail,
     GameEventEntry,
+    GameEventEntryProps,
     GameEventSummary,
 } from '@/types/game-event';
 
@@ -32,6 +33,58 @@ export function isMemberGroupRing(format?: string): boolean {
 
 export function isGroupRing(format?: string): boolean {
     return format === 'progeny_ring' || isMemberGroupRing(format);
+}
+
+export function allowsMultipleEntries({
+    event,
+    ownEntries,
+}: GameEventEntryProps): boolean {
+    return (
+        Boolean(event.regulation) &&
+        ownEntries !== undefined &&
+        (event.discipline === 'conformation' ||
+            isGroupRing(event.regulation?.format))
+    );
+}
+
+export function entryForDog(
+    props: GameEventEntryProps,
+    petId: number | null,
+): GameEventEntry | null {
+    if (!allowsMultipleEntries(props)) return props.entry;
+    return props.ownEntries?.find((entry) => entry.petId === petId) ?? null;
+}
+
+export function initialEntrySelection(props: GameEventEntryProps) {
+    const { dogs, event, selectedPetId, ownEntries } = props;
+    const requestedDog = dogs.find(
+        (dog) => dog.id === selectedPetId && dog.isActive,
+    );
+    const needsClass =
+        event.regulation &&
+        event.discipline !== 'progeny' &&
+        !isGroupRing(event.regulation.format);
+    const firstDogId =
+        requestedDog?.id ??
+        dogs.find(
+            (dog) =>
+                dog.isActive &&
+                !dog.preparation?.blockingReasons.length &&
+                (!needsClass ||
+                    dog.entryOptions?.some(
+                        (option) => option.eligible !== false,
+                    )),
+        )?.id ??
+        dogs.find((dog) => dog.isActive)?.id ??
+        null;
+    const initialEntry =
+        requestedDog &&
+        ((ownEntries?.length ?? 0) > 1 ||
+            isMemberGroupRing(event.regulation?.format))
+            ? entryForDog(props, requestedDog.id)
+            : props.entry;
+
+    return { initialEntry, firstDogId, requestedDogId: requestedDog?.id };
 }
 
 export function invalidGroupSelection(

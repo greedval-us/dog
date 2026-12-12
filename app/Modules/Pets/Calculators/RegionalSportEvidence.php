@@ -61,7 +61,7 @@ final readonly class RegionalSportEvidence
             if (in_array('sport_exchange', $credential['details']['used_for'] ?? [], true)) {
                 $consumed[(int) ($credential['title_id'] ?? 0)] = true;
             }
-            if (($credential['kind'] ?? '') === 'championship' && (int) ($credential['regulation_version'] ?? 1) === 2
+            if (($credential['kind'] ?? '') === 'championship' && RegulatedEventRules::usesExpandedRegulation($credential['regulation_version'] ?? 1)
                 && (($credential['details']['proof_purpose'] ?? '') === 'sport_exchange' || (int) ($credential['details']['policy_version'] ?? 1) === 2)) {
                 foreach ($credential['details']['credential_title_ids'] ?? [] as $id) {
                     $consumed[(int) $id] = true;

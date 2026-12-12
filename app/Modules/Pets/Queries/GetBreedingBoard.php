@@ -32,6 +32,7 @@ final class GetBreedingBoard
     {
         $at = CarbonImmutable::now()->startOfSecond();
         $level = PlayerLevelRules::progress($user->experience)['level'];
+        $minimumLevel = config('doglive.breeding_minimum_level');
         $candidates = $this->preparation->handle($user, $at, $petId, $kind, $partnerId);
         $selected = $candidates->selected;
         $chosen = $candidates->chosen;
@@ -61,7 +62,7 @@ final class GetBreedingBoard
                 'maxPenaltyPercent' => BreedingRules::MAX_TRAINING_PENALTY_PERCENT,
                 'variationPercent' => BreedingRules::OFFSPRING_VARIATION_PERCENT,
             ],
-            'access' => ['level' => $level, 'requiredLevel' => config('doglive.breeding_minimum_level', 5), 'allowed' => $level >= config('doglive.breeding_minimum_level', 5) && $user->status === PlayerStatus::Active],
+            'access' => ['level' => $level, 'requiredLevel' => $minimumLevel, 'allowed' => $level >= $minimumLevel && $user->status === PlayerStatus::Active],
             'dogs' => $candidates->dogs->map($card)->all(),
             'ownListings' => $candidates->ownListings->map(fn (BreedingListing $listing): array => ['id' => $listing->id, 'petId' => $listing->pet_id, 'price' => $listing->price, 'isActive' => $listing->is_active])->all(),
             'listingPagination' => $candidates->listingPagination,

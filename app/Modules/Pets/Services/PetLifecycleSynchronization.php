@@ -2,10 +2,13 @@
 
 namespace App\Modules\Pets\Services;
 
+use App\Models\BreedingListing;
 use App\Models\DogWorkShift;
 use App\Models\Pet;
 use App\Models\PetCareAction;
+use App\Models\PetSaleListing;
 use App\Models\User;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PendingGameEventRegistration;
 use App\Modules\Pets\Queries\GetPendingEventRegistrations;
@@ -37,7 +40,11 @@ final class PetLifecycleSynchronization
             $this->assertCanAdvance($owner, $at);
             $pets = $owner->pets()->whereNull('surrendered_at')->whereNull('died_at')->orderBy('id')->lockForUpdate()->get();
             $completedCareIds = $this->boarding->cover($owner, $pets, $at, $thresholds);
+            $expiredListingPetIds = [];
             foreach ($pets as $pet) {
+                if ($pet->retired_at !== null || $pet->ageMonthsAt($at) >= PetAgeRules::BREEDING_MAXIMUM_MONTHS) {
+                    $expiredListingPetIds[] = $pet->id;
+                }
                 if (($pet->boarding_periods ?? []) !== []) {
                     $completedCareId = $this->completeDueCare($owner, $pet, $at, $thresholds);
                     if ($completedCareId !== null) {
@@ -61,6 +68,10 @@ final class PetLifecycleSynchronization
                 if ($pet->isDirty() || $pet->isBusy()) {
                     $this->persist($pet);
                 }
+            }
+
+            if ($expiredListingPetIds !== []) {
+                BreedingListing::query()->whereIn('pet_id', $expiredListingPetIds)->where('is_active', true)->update(['is_active' => false]);
             }
 
             return $completedCareIds;
@@ -97,11 +108,15 @@ final class PetLifecycleSynchronization
         $retired = $pet->isDirty('retired_at') && $pet->retired_at !== null;
         $archivedAt = $pet->archivedAt();
         if ($archivedAt !== null) {
+            PetSaleListing::query()->where('pet_id', $pet->id)->where('is_active', true)->update(['is_active' => false]);
             $pet->clearActivity();
             PetCareAction::query()->where('pet_id', $pet->id)->whereNull('completed_at')->whereNull('cancelled_at')
                 ->update(['cancelled_at' => $archivedAt]);
             DogWorkShift::query()->where('pet_id', $pet->id)->whereNull('completed_at')->whereNull('cancelled_at')
                 ->update(['cancelled_at' => $archivedAt]);
+        }
+        if ($archivedAt !== null || $retired) {
+            BreedingListing::query()->where('pet_id', $pet->id)->where('is_active', true)->update(['is_active' => false]);
         }
         $pet->save();
 

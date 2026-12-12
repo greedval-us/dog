@@ -62,9 +62,7 @@ final class GetPlayerGameStatistics
             $statistics['exhibitionWins'] = max($statistics['exhibitionWins'], $exhibitionWins);
         }
         if ($metrics === null) {
-            $titles = $this->completedEntries()->where('entries.user_id', $user->id)
-                ->where('entries.rank', 1)->whereRaw("entries.result->>'eliminated' = 'false'")
-                ->join('pet_titles AS titles', 'titles.game_event_entry_id', '=', 'entries.id')
+            $titles = $this->earnedTitles()->where('entries.user_id', $user->id)
                 ->selectRaw('count(*) AS titles_count, count(DISTINCT titles.pet_id) AS dogs_count')->first();
             $statistics['titlesCount'] = (int) $titles->titles_count;
             $statistics['titledDogsCount'] = (int) $titles->dogs_count;
@@ -93,19 +91,15 @@ final class GetPlayerGameStatistics
             $statistics['puppySalesCoins'] = (int) $totals->sale_coins;
         }
         if ($this->requested($metrics, [AchievementMetric::TitledOffspring])) {
-            $statistics['titledOffspring'] = DB::table('puppies')
+            $titles = $this->earnedTitles()->select(['titles.pet_id', 'entries.rank']);
+            $offspring = DB::table('puppies')
                 ->join('breeding_litters AS litters', 'litters.id', '=', 'puppies.litter_id')
+                ->joinSub($titles, 'earned', 'earned.pet_id', '=', 'puppies.pet_id')
                 ->where('litters.initiator_id', $user->id)->whereNotNull('litters.delivered_at')
-                ->whereExists(function (Builder $query): void {
-                    $query->selectRaw('1')->from('pet_titles AS titles')
-                        ->join('game_event_entries AS entries', 'entries.id', '=', 'titles.game_event_entry_id')
-                        ->join('game_events AS events', 'events.id', '=', 'entries.game_event_id')
-                        ->whereColumn('titles.pet_id', 'puppies.pet_id')
-                        ->where('entries.is_npc', false)->whereNotNull('entries.user_id')
-                        ->where('entries.status', 'completed')->whereNotNull('entries.completed_at')
-                        ->where('events.status', '<>', 'cancelled')->where('entries.rank', 1)
-                        ->whereRaw("entries.result->>'eliminated' = 'false'");
-                })->count();
+                ->selectRaw('count(DISTINCT puppies.id) AS titled, count(DISTINCT puppies.id) FILTER (WHERE earned.rank = 1) AS winning')
+                ->first();
+            $statistics['titledOffspring'] = (int) $offspring->titled;
+            $statistics['winningTitledOffspring'] = (int) $offspring->winning;
         }
         if ($this->requested($metrics, [AchievementMetric::AmmunitionPurchases])) {
             $statistics['ammunitionPurchases'] = DB::table('item_purchases')->where('user_id', $user->id)
@@ -113,6 +107,16 @@ final class GetPlayerGameStatistics
         }
 
         return new PlayerGameStatisticsData(...$statistics);
+    }
+
+    /** A cumulative championship can be completed by a result outside the podium. */
+    private function earnedTitles(): Builder
+    {
+        return $this->completedEntries()
+            ->join('pet_titles AS titles', 'titles.game_event_entry_id', '=', 'entries.id')
+            ->whereRaw("entries.result->>'eliminated' = 'false'")
+            ->where(fn (Builder $titles) => $titles->where('titles.kind', 'championship')
+                ->orWhere(fn (Builder $legacy) => $legacy->where('titles.kind', 'legacy')->where('entries.rank', 1)));
     }
 
     private function completedEntries(): Builder

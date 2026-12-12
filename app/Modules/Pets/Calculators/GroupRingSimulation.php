@@ -57,7 +57,7 @@ final readonly class GroupRingSimulation
             'initialFocus' => $average('initialFocus'), 'careerExperience' => $average('careerExperience'),
             'consistencyBonus' => $average('consistencyBonus'), 'states' => $states, 'normalizedStats' => $stats, 'modifiers' => $modifiers];
         $criteria = (new ShowGroupRules)->criteria($discipline === 'progeny' ? $offspring : $members, $format);
-        $simulation = $this->simulation;
+        $simulation = $rules['simulation'] ?? $this->simulation;
         $tactic = $simulation['tactics']['balanced'];
         $focus = $preparation['initialFocus'];
         $fatigue = $preparation['initialFatigue'];

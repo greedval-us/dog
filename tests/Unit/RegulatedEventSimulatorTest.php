@@ -8,6 +8,21 @@ function regulatedSimulationSnapshot(): array
     return ['version' => 1, 'stats' => array_fill_keys(['speed', 'strength', 'agility', 'endurance', 'obedience', 'intelligence'], 100), 'states' => array_fill_keys(['health', 'energy', 'satiety', 'hydration', 'cleanliness', 'bond', 'mood'], 100), 'skills' => [], 'modifiers' => [], 'exterior' => ['type' => 90, 'structure' => 90, 'movement' => 90]];
 }
 
+test('published show scores keep their original weights, tactics and highest qualifying grade regardless of key order', function () {
+    $balance = require dirname(__DIR__, 2).'/config/event_regulations.php';
+    $balance['simulation']['exterior_weight'] = 0.6;
+    $balance['simulation']['presentation_weight'] = 0.4;
+    $balance['simulation']['show_presentation']['balanced'] = 0.5;
+    $balance['simulation']['show_grades'] = ['good' => 60, 'excellent' => 70];
+    $rules = ['version' => 3, 'stages' => ['type'], ...(new RegulatedEventRules($balance))->simulationSettings('conformation')];
+    $simulator = new RegulatedEventSimulator(require dirname(__DIR__, 2).'/config/event_regulations.php');
+
+    $result = $simulator->simulate('conformation', regulatedSimulationSnapshot(), ['stages' => ['balanced']], $rules, [0.99, 0.99]);
+
+    expect($result['stages'][0]['factors'])->toMatchArray(['exteriorContribution' => 54.0, 'presentationMultiplier' => 0.5]);
+    expect($result['grade'])->toBe('excellent');
+});
+
 test('canicross replays use the published weights and penalties with original defaults for legacy races', function () {
     $balance = require dirname(__DIR__, 2).'/config/event_regulations.php';
     $balance['simulation']['canicross_fault_seconds'] = 30;

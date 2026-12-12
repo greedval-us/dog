@@ -2,8 +2,11 @@
 
 namespace App\Modules\Onboarding;
 
+use Illuminate\Support\Facades\Config;
+
 /**
  * @phpstan-type QuestStep array{title: string, hint: string, route: string, anchor: string|null, pages: list<string>, event: string, requiresDog: bool}
+ * @phpstan-type ChapterDefinition array{title: string, badge: string, steps: array<string, QuestStep>}
  * @phpstan-type QuestChapter array{title: string, badge: string, coins: int, steps: array<string, QuestStep>}
  */
 final class QuestCatalog
@@ -11,9 +14,21 @@ final class QuestCatalog
     /** @return array<string, QuestChapter> */
     public static function chapters(): array
     {
-        static $chapters = null;
+        $coins = Config::integer('player-progress.onboarding_chapter_coins');
+        $chapters = [];
+        foreach (self::definitions() as $id => $chapter) {
+            $chapters[$id] = [...$chapter, 'coins' => $coins];
+        }
 
-        return $chapters ??= [
+        return $chapters;
+    }
+
+    /** @return array<string, ChapterDefinition> */
+    private static function definitions(): array
+    {
+        static $definitions = null;
+
+        return $definitions ??= [
             'first-friend' => self::chapter('Your first dog', 'First friendship', [
                 'visit-kennel' => self::step(
                     'Visit the kennel',
@@ -201,11 +216,11 @@ final class QuestCatalog
 
     /**
      * @param  array<string, QuestStep>  $steps
-     * @return QuestChapter
+     * @return ChapterDefinition
      */
     private static function chapter(string $title, string $badge, array $steps): array
     {
-        return ['title' => $title, 'badge' => $badge, 'coins' => 25, 'steps' => $steps];
+        return ['title' => $title, 'badge' => $badge, 'steps' => $steps];
     }
 
     /**

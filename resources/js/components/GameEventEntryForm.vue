@@ -207,6 +207,7 @@ function refreshPreparation() {
                 />
                 <GameEventExterior
                     v-if="selectedDog && event.discipline === 'conformation'"
+                    :event="event"
                     :exterior="selectedDog.exterior"
                     :show-presentation-effects="showPresentationEffects"
                 />
@@ -266,6 +267,7 @@ function refreshPreparation() {
                     :missing-slots="editable ? missingSlots : []"
                     :removed-equipment="editable && removedEquipment"
                     :modifier-cap="event.modifierCap"
+                    :presentation-weight="event.presentationWeight"
                     :has-dog="Boolean(selectedDog)"
                     :disabled="!editable || pending"
                     :warmup-equipment="warmupEquipment"

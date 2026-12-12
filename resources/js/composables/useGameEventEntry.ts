@@ -4,7 +4,10 @@ import { useGameEventClassification } from '@/composables/useGameEventClassifica
 import { useGameEventEquipment } from '@/composables/useGameEventEquipment';
 import { useServerClock } from '@/composables/useServerClock';
 import {
+    allowsMultipleEntries,
+    entryForDog,
     entryWasWithdrawn,
+    initialEntrySelection,
     invalidGroupSelection,
     invalidOffspringSelection,
     isGroupRing,
@@ -29,38 +32,9 @@ export function useGameEventEntry(props: GameEventEntryProps) {
     const selectedMemberGroup = computed(() =>
         isMemberGroupRing(props.event.regulation?.format),
     );
-    const requestedDog = props.dogs.find(
-        (dog) => dog.id === props.selectedPetId && dog.isActive,
-    );
-    const firstDogId =
-        requestedDog?.id ??
-        props.dogs.find(
-            (dog) =>
-                dog.isActive &&
-                !dog.preparation?.blockingReasons.length &&
-                (!props.event.regulation ||
-                    props.event.discipline === 'progeny' ||
-                    groupRing.value ||
-                    dog.entryOptions?.some(
-                        (option) => option.eligible !== false,
-                    )),
-        )?.id ??
-        props.dogs.find((dog) => dog.isActive)?.id ??
-        null;
-    const multipleOwnedShow = computed(
-        () =>
-            (props.event.discipline === 'conformation' || groupRing.value) &&
-            Boolean(props.event.regulation) &&
-            props.ownEntries !== undefined,
-    );
-    const initialEntry =
-        multipleOwnedShow.value &&
-        requestedDog &&
-        ((props.ownEntries?.length ?? 0) > 1 || selectedMemberGroup.value)
-            ? (props.ownEntries?.find(
-                  (entry) => entry.petId === requestedDog.id,
-              ) ?? null)
-            : props.entry;
+    const multipleOwnedShow = computed(() => allowsMultipleEntries(props));
+    const { initialEntry, firstDogId, requestedDogId } =
+        initialEntrySelection(props);
     const entryPlan = (
         entry: GameEventEntry | null,
         petId = entry?.petId ?? firstDogId,
@@ -69,27 +43,20 @@ export function useGameEventEntry(props: GameEventEntryProps) {
             props.event,
             entry,
             props.dogs.find((dog) => dog.id === petId),
-            petId === requestedDog?.id
-                ? props.selectedEntryOptionKey
-                : undefined,
+            petId === requestedDogId ? props.selectedEntryOptionKey : undefined,
         );
     const entryGearIds = (entry: GameEventEntry | null) =>
         props.event.discipline === 'progeny' || groupRing.value
             ? []
             : [...(entry?.gearIds ?? [])];
     const form = useForm({
-        pet_id: initialEntry?.petId ?? firstDogId ?? null,
+        pet_id: initialEntry?.petId ?? firstDogId,
         fee: props.event.fee,
         plan: entryPlan(initialEntry),
         gear_ids: entryGearIds(initialEntry),
         token: '',
     });
-    const ownEntry = computed(() =>
-        multipleOwnedShow.value
-            ? (props.ownEntries?.find((entry) => entry.petId === form.pet_id) ??
-              null)
-            : props.entry,
-    );
+    const ownEntry = computed(() => entryForDog(props, form.pet_id));
     const cancelForm = useForm({ token: '', pet_id: null as number | null });
     const errorPanel = ref<HTMLElement | null>(null);
     const { now } = useServerClock(() => props.serverNow, 10_000);

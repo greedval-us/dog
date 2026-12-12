@@ -14,6 +14,9 @@ final readonly class GameEventSummaryData
     /** @return array<string, mixed> */
     public static function fromEvent(GameEvent $event, User $user): array
     {
+        $show = EventRegulationData::isRegulated($event) && ($event->discipline === 'conformation' || EventRegulationData::isGroupRing($event));
+        $simulation = $event->rules['simulation'] ?? ($event->status === 'settled' ? null : config('event_regulations.simulation'));
+
         return [
             'id' => $event->id,
             'discipline' => $event->discipline,
@@ -28,6 +31,10 @@ final readonly class GameEventSummaryData
             'hasOwnEntry' => $event->entries->whereIn('status', ['registered', 'frozen', 'completed'])->isNotEmpty(),
             'fieldSize' => (int) ($event->rules['field_size'] ?? 8),
             'calculationVersion' => (int) $event->rules['version'],
+            ...($show && $simulation !== null ? [
+                'exteriorWeight' => $simulation['exterior_weight'],
+                'presentationWeight' => $simulation['presentation_weight'],
+            ] : []),
             'offspringLimits' => [
                 'min' => (int) config('event_regulations.regulations.shows.progeny_minimum'),
                 'max' => (int) config('event_regulations.regulations.shows.progeny_maximum'),

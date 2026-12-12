@@ -29,7 +29,7 @@ final class GameEventTitleOpportunities
     {
         $scope = ($regulation['sportScope'] ?? 'general') === 'breed' && isset($regulation['breedId']) ? 'breed' : 'general';
         $rank = ($regulation['system'] ?? 'rkf') === 'fci' ? 'international' : ($regulation['rank'] ?? 'qualifying');
-        $expanded = (int) ($regulation['version'] ?? 1) >= 2;
+        $expanded = RegulatedEventRules::usesExpandedRegulation($regulation['version'] ?? 1);
         $minimum = $expanded ? ($this->minimumParticipants[$scope][$discipline][$rank] ?? 0) : 0;
         $fieldSize = max(self::PODIUM_SIZE, $minimum);
         $codes = [];

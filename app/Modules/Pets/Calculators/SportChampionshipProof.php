@@ -31,7 +31,7 @@ final class SportChampionshipProof
         return array_values(array_filter($pool, fn (array $credential): bool => isset($rule['counts'][$this->requiredCode($credential['code'], $rule['counts'])])
             && ($credential['kind'] ?? '') === (str_starts_with($credential['code'], 'SPORT_') ? 'championship' : 'certificate')
             && ($rule['judges'] === 0 || trim((string) ($credential['judgeId'] ?? '')) !== '')
-            && (! str_starts_with($credential['code'], 'REG_') || ((int) ($credential['regulation_version'] ?? 1) === 2 && $credential['region'] !== ''))));
+            && (! str_starts_with($credential['code'], 'REG_') || (RegulatedEventRules::usesExpandedRegulation($credential['regulation_version'] ?? 1) && $credential['region'] !== ''))));
     }
 
     /** @param list<string> $codes

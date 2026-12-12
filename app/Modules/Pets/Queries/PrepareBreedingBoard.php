@@ -7,6 +7,7 @@ use App\Models\BreedingPartner;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\DTO\BreedingBoardCandidates;
 use App\Modules\Pets\DTO\EventRegulationData;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 
 final class PrepareBreedingBoard
 {
-    public function __construct(private BreedingEligibility $eligibility, private PetDecayCalculator $states) {}
+    public function __construct(private BreedingEligibility $eligibility, private PetDecayCalculator $states, private VisibleListingPage $pages) {}
 
     public function handle(User $user, CarbonImmutable $at, ?int $petId, ?string $kind, ?int $partnerId): BreedingBoardCandidates
     {
@@ -26,6 +27,8 @@ final class PrepareBreedingBoard
         foreach ($dogs as $dog) {
             $dog->advanceTo($at, $this->states);
         }
+        $dogs = $dogs->filter(fn (Pet $dog): bool => $dog->isActive())->values();
+        $ownListingPetIds = $dogs->filter(fn (Pet $dog): bool => $this->canKeepListing($dog, $at))->modelKeys();
 
         $selected = $dogs->firstWhere('id', $petId);
         $listingQuery = $this->activeListingsQuery();
@@ -37,16 +40,13 @@ final class PrepareBreedingBoard
             $partnerQuery->whereHas('pet', $compatiblePartner);
         }
 
-        $listingPage = $listingQuery->cursorPaginate(12);
-        $listings = $listingPage->getCollection()->filter(fn (BreedingListing $listing): bool => $this->listingIsEligible($listing))->values();
+        $listingPage = $this->pages->handle($listingQuery, fn (BreedingListing $listing): bool => $this->listingIsVisible($listing, $at));
+        $listings = $listingPage->getCollection()->values();
         if ($kind === 'listing' && $partnerId !== null && ! $listings->contains('id', $partnerId)) {
-            $chosenListing = $this->activeListingsQuery()->find($partnerId);
-            if ($chosenListing !== null && $this->listingIsEligible($chosenListing)) {
+            $chosenListing = $listingQuery->find($partnerId);
+            if ($chosenListing !== null && $this->listingIsVisible($chosenListing, $at)) {
                 $listings->push($chosenListing);
             }
-        }
-        foreach ($listings as $listing) {
-            $listing->pet->advanceTo($at, $this->states);
         }
 
         $partners = $partnerQuery->get();
@@ -69,7 +69,7 @@ final class PrepareBreedingBoard
         return new BreedingBoardCandidates(
             dogs: $dogs,
             listings: $listings,
-            ownListings: BreedingListing::query()->where('user_id', $user->id)->orderBy('id')->get(),
+            ownListings: BreedingListing::query()->where('user_id', $user->id)->whereIn('pet_id', $ownListingPetIds)->orderBy('id')->get(),
             partners: $partners,
             listingPagination: ['nextCursor' => $listingPage->nextCursor()?->encode(), 'previousCursor' => $listingPage->previousCursor()?->encode()],
             selected: $selected,
@@ -83,13 +83,25 @@ final class PrepareBreedingBoard
     {
         return BreedingListing::query()->where('is_active', true)
             ->whereHas('user', fn (Builder $query) => $query->where('status', PlayerStatus::Active))
-            ->with(['user', 'pet' => fn (Relation $pets) => $pets->withExists('activeDiseaseEpisodes'), 'pet.dog', 'pet.titles'])->orderBy('id');
+            ->whereHas('pet', fn (Builder $pets) => $pets->active()->whereNull('retired_at')
+                ->whereColumn('pets.user_id', 'breeding_listings.user_id'))
+            ->with(['user:id,username,experience', 'pet' => fn (Relation $pets) => $pets->withExists('activeDiseaseEpisodes'), 'pet.dog', 'pet.titles']);
     }
 
-    private function listingIsEligible(BreedingListing $listing): bool
+    private function listingIsVisible(BreedingListing $listing, CarbonImmutable $at): bool
     {
-        return $listing->pet->user_id === $listing->user_id
-            && PlayerLevelRules::progress($listing->user->experience)['level'] >= config('doglive.breeding_minimum_level', 5);
+        if ($listing->user === null || $listing->pet->user_id !== $listing->user_id
+            || PlayerLevelRules::progress($listing->user->experience)['level'] < config('doglive.breeding_minimum_level')) {
+            return false;
+        }
+        $listing->pet->advanceTo($at, $this->states);
+
+        return $this->canKeepListing($listing->pet, $at);
+    }
+
+    private function canKeepListing(Pet $pet, CarbonImmutable $at): bool
+    {
+        return $pet->isActive() && $pet->retired_at === null && $pet->ageMonthsAt($at) < PetAgeRules::BREEDING_MAXIMUM_MONTHS;
     }
 
     /**

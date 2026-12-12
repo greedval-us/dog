@@ -223,7 +223,7 @@ final class GameEventAdmission
             ...(EventRegulationData::isRegulated($event) ? [
                 'profile' => $profile ?? $this->profiles->forPet($pet), 'regulation' => EventRegulationData::rules($event),
                 ...($event->discipline === 'nosework' ? ['nosework_time_limit' => $this->regulatedRules->noseworkTimeLimit(EventRegulationData::rules($event), $plan)] : []),
-                ...($event->discipline === 'conformation' ? ['show_presentation_multipliers' => $this->regulatedRules->showPresentationMultipliers()] : []),
+                ...($event->discipline === 'conformation' ? ['show_presentation_multipliers' => $this->regulatedRules->showPresentationMultipliers($event->rules)] : []),
             ] : []),
         ];
     }

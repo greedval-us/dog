@@ -7,12 +7,27 @@ use InvalidArgumentException;
 
 final class RegulatedEventRules
 {
+    private AgilityEntryRules $agility;
+
     private NoseworkEntryRules $nosework;
 
     /** @param array<string, mixed> $balance */
     public function __construct(private array $balance)
     {
+        $this->agility = new AgilityEntryRules($balance['regulations']['agility'] ?? []);
         $this->nosework = new NoseworkEntryRules($balance['regulations']['nosework'] ?? []);
+    }
+
+    /** Regulation revisions are independent of the event simulator version. */
+    public static function usesExpandedRegulation(int|string $version): bool
+    {
+        return (int) $version >= 2;
+    }
+
+    /** @return list<string> */
+    public static function credentialVersions(int $throughVersion): array
+    {
+        return array_map(strval(...), range(1, $throughVersion));
     }
 
     /**
@@ -25,7 +40,7 @@ final class RegulatedEventRules
         $plans = match ($discipline) {
             'conformation' => array_map(fn (ExhibitionClass $class): array => ['exhibition_class' => $class->value], ExhibitionClass::cases()),
             'progeny', 'couple', 'breeders' => [[]],
-            'agility' => array_map(fn (int $level): array => ['sport_class' => 'agility_'.$level], [1, 2, 3]),
+            'agility' => $this->agility->plans(),
             'canicross' => [['sport_class' => 'canicross_open', 'handler_category' => 'open']],
             'nosework' => $this->nosework->plans($regulation),
             default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
@@ -55,11 +70,20 @@ final class RegulatedEventRules
         return $this->nosework->timeLimit($regulation, $plan);
     }
 
-    /** @return array{stage_weights:list<array<string, float>>, canicross_fault_seconds?:int} */
+    /** @return array<string, mixed> */
+    public function simulationBalance(): array
+    {
+        $simulation = $this->balance['simulation'];
+        unset($simulation['stage_weights'], $simulation['canicross_fault_seconds']);
+
+        return $simulation;
+    }
+
+    /** @return array{simulation:array<string, mixed>,stage_weights:list<array<string, float>>, canicross_fault_seconds?:int} */
     public function simulationSettings(string $discipline): array
     {
         $simulation = $this->balance['simulation'];
-        $settings = ['stage_weights' => $simulation['stage_weights'][$discipline]];
+        $settings = ['simulation' => $this->simulationBalance(), 'stage_weights' => $simulation['stage_weights'][$discipline]];
         if ($discipline === 'canicross') {
             $settings['canicross_fault_seconds'] = $simulation['canicross_fault_seconds'];
         }
@@ -67,10 +91,13 @@ final class RegulatedEventRules
         return $settings;
     }
 
-    /** @return array{careful:float,balanced:float,bold:float} */
-    public function showPresentationMultipliers(): array
+    /**
+     * @param  array<string,mixed>  $rules
+     * @return array{careful:float,balanced:float,bold:float}
+     */
+    public function showPresentationMultipliers(array $rules): array
     {
-        return $this->balance['simulation']['show_presentation'];
+        return $rules['simulation']['show_presentation'] ?? $this->balance['simulation']['show_presentation'];
     }
 
     /**
@@ -84,9 +111,7 @@ final class RegulatedEventRules
             'conformation' => ['type', 'structure', 'movement'],
             'progeny' => ($regulation['format'] ?? '') === 'progeny_ring' ? ['type', 'uniformity', 'movement'] : ['type', 'uniformity', 'achievements'],
             'couple', 'breeders' => ['type', 'uniformity', 'movement'],
-            'agility' => ($regulation['version'] ?? 1) >= 2 && ($regulation['format'] ?? '') === 'agility_combined' && ($regulation['system'] ?? 'rkf') === 'rkf'
-                ? ['agility_opening', 'agility_technical', 'agility_finish', 'jumping_opening', 'jumping_technical', 'jumping_finish']
-                : ['opening', 'technical', 'finish'],
+            'agility' => $this->agility->stages($regulation),
             'canicross' => ['start', 'course', 'finish'],
             'nosework' => ($regulation['format'] ?? '') === 'odor_test'
                 ? ['odor_test']
@@ -102,7 +127,7 @@ final class RegulatedEventRules
     public function minimumMonths(string $discipline, array $regulation, array $plan): int
     {
         return match ($discipline) {
-            'agility' => $this->balance['regulations']['agility'][($regulation['system'] ?? 'rkf') === 'fci' ? 'international_months' : 'national_months'],
+            'agility' => $this->agility->minimumMonths($regulation),
             'canicross' => $this->balance['regulations']['canicross']['minimum_months'],
             'nosework' => $this->balance['regulations']['nosework']['minimum_months'][$plan['sport_class'] ?? 'nw_0'] ?? PHP_INT_MAX,
             'conformation' => ($plan['exhibition_class'] ?? '') === '' ? ExhibitionClass::MINIMUM_MONTHS
@@ -188,7 +213,7 @@ final class RegulatedEventRules
             'couple', 'breeders' => $discipline.':breed-'.($profile['breed_id'] ?? 0),
             'agility' => ($plan['sport_class'] ?? 'agility_1').':'.$this->heightCategory($profile),
             'nosework' => ($plan['sport_class'] ?? 'nw_0').':'.($plan['program'] ?? 'pr1').(isset($plan['test_type']) ? ':'.$plan['test_type'] : ''),
-            'canicross' => 'canicross_open:'.(($regulation['version'] ?? 1) >= 2 && ($regulation['sportScope'] ?? '') === 'breed'
+            'canicross' => 'canicross_open:'.(self::usesExpandedRegulation($regulation['version'] ?? 1) && ($regulation['sportScope'] ?? '') === 'breed'
                 ? 'breed-'.($profile['breed_id'] ?? 0) : ($profile['race_category'] ?? '4')).':'.($plan['handler_category'] ?? 'open'),
             default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
         };
@@ -212,17 +237,7 @@ final class RegulatedEventRules
     /** @param array<string,mixed> $profile */
     public function heightCategory(array $profile): string
     {
-        if (is_numeric($profile['height_cm'] ?? null) && $profile['height_cm'] > 0) {
-            foreach ($this->balance['regulations']['agility']['height_boundaries'] as $category => $height) {
-                if ($profile['height_cm'] < $height) {
-                    return $category;
-                }
-            }
-
-            return 'L';
-        }
-
-        return in_array($profile['height_category'] ?? '', ['S', 'M', 'I', 'L'], true) ? $profile['height_category'] : 'L';
+        return $this->agility->heightCategory($profile);
     }
 
     /**
@@ -233,7 +248,7 @@ final class RegulatedEventRules
     private function ineligibility(string $discipline, array $regulation, array $profile, int $ageMonths, array $plan): ?string
     {
         $reason = 'events.regulations.unavailable.';
-        if (($regulation['version'] ?? 1) >= 2 && isset($regulation['breedId']) && $regulation['breedId'] !== ($profile['breed_id'] ?? null)) {
+        if (self::usesExpandedRegulation($regulation['version'] ?? 1) && isset($regulation['breedId']) && $regulation['breedId'] !== ($profile['breed_id'] ?? null)) {
             return $reason.'breed';
         }
         if ($ageMonths < $this->minimumMonths($discipline, $regulation, $plan)) {
@@ -242,32 +257,11 @@ final class RegulatedEventRules
 
         return match ($discipline) {
             'conformation', 'progeny', 'couple', 'breeders' => ExhibitionEntryRules::ineligibility($discipline, $regulation, $profile, $ageMonths, $plan),
-            'agility' => $this->agilityIneligibility($regulation, $profile, $plan),
+            'agility' => $this->agility->ineligibility($regulation, $profile, $plan),
             'nosework' => $this->nosework->ineligibility($regulation, $profile, $plan),
             'canicross' => $this->canicrossIneligibility($regulation, $plan),
             default => throw new InvalidArgumentException('Unknown regulated event discipline.'),
         };
-    }
-
-    /**
-     * @param  array<string,mixed>  $regulation
-     * @param  array<string,mixed>  $profile
-     * @param  array<string,mixed>  $plan
-     */
-    private function agilityIneligibility(array $regulation, array $profile, array $plan): ?string
-    {
-        $reason = 'events.regulations.unavailable.';
-        $level = (int) ($profile['agility_level'] ?? 1);
-        $available = $profile['agility_available_levels'] ?? [$level];
-        $class = $plan['sport_class'] ?? '';
-        if (! in_array($class, array_map(fn (int $value): string => 'agility_'.$value, $available), true)) {
-            return $reason.'qualification';
-        }
-        if (($regulation['system'] ?? '') === 'fci' && (! ($profile['recognized_fci'] ?? false) || ! ($profile['registered'] ?? false))) {
-            return $reason.'registry';
-        }
-
-        return null;
     }
 
     /**

@@ -250,7 +250,7 @@ const formatDate = (value: string) =>
                         :disabled="busy"
                         @click="load(loaded)"
                     >
-                        {{ t('Try again') }}
+                        {{ t('Retry') }}
                     </Button>
                 </div>
                 <div

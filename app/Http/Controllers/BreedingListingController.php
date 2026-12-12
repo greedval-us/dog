@@ -20,7 +20,7 @@ class BreedingListingController extends Controller
         try {
             $publish->handle($user, (int) $request->validated('pet_id'), (int) $request->validated('price'));
         } catch (BreedingUnavailable $exception) {
-            throw ValidationException::withMessages(['listing' => __(str_replace('breeding.errors.', 'breeding.', $exception->getMessage()))]);
+            throw ValidationException::withMessages(['listing' => __($exception->translationKey(), $exception->translationParameters())]);
         }
 
         return to_route('breeding.index', ['pet' => (int) $request->validated('pet_id')]);
@@ -33,7 +33,7 @@ class BreedingListingController extends Controller
         try {
             $publish->withdraw($user, $listing);
         } catch (BreedingUnavailable $exception) {
-            throw ValidationException::withMessages(['listing' => __(str_replace('breeding.errors.', 'breeding.', $exception->getMessage()))]);
+            throw ValidationException::withMessages(['listing' => __($exception->translationKey(), $exception->translationParameters())]);
         }
 
         return to_route('breeding.index', ['pet' => $listing->pet_id]);

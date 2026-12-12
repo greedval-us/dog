@@ -92,7 +92,7 @@ final class SpecialExhibitionChampionships
         $goals = [];
         foreach ($this->legacy->progress('conformation', $evidence->standardProfile, $evidence->standardHistory, $at) as $goal) {
             if (isset($evidence->grandTitles[$goal['code']])
-                || (! ($profile['has_nkp'] ?? true) && in_array($goal['code'], ['CH_CLUB', 'JCH_CLUB', 'VCH_CLUB'], true))) {
+                || (! ($profile['has_nkp'] ?? true) && isset(NationalShowEvidence::CLUB_RULES[$goal['code']]))) {
                 continue;
             }
             $goals[$goal['code']] = $this->criteria->goal($goal['code'], $goal['paths'], $profile, $awards);
@@ -208,7 +208,7 @@ final class SpecialExhibitionChampionships
      */
     private function workingRequirement(array $profile, bool $adult): array
     {
-        return $this->criteria->requirement('working_certificate', 'document', (int) (! $adult || ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false)), 1);
+        return $this->criteria->requirement('working_certificate', 'document', (int) NationalShowEvidence::meetsWorkingRequirement($profile, $adult), 1);
     }
 
     /**
@@ -248,7 +248,7 @@ final class SpecialExhibitionChampionships
             $proof = $evidence->distinctProof($receipts, $evidence->doubledCertificateCount());
             $this->grant($awards, $history, $profile, $code, $proof, 'two_doubled_certificates', '');
         }
-        $working = ! ($profile['working_breed'] ?? false) || ($profile['working_certificate'] ?? false);
+        $working = NationalShowEvidence::meetsWorkingRequirement($profile, true);
         foreach ([$evidence->nationalWinner, $evidence->clubWinner] as $exchange) {
             if ($exchange['winner'] !== null && $exchange['others'] !== [] && ($exchange['title'] === 'CH_RUS' || $working)) {
                 $this->grant($awards, $history, $profile, $exchange['title'], [$exchange['winner'], $exchange['others'][0]], $exchange['path'], '');

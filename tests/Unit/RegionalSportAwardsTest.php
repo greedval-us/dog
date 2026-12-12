@@ -129,6 +129,31 @@ test('nosework strict certificate policy requires first place and four qualifyin
     expect($certificate['details']['nw_strict_first_place'])->toBeTrue();
 });
 
+test('only starters in the same nosework class program and requested breed count toward the field', function (array $changes) {
+    $entries = [regionalSportEntry(1, 'nosework'), regionalSportEntry(2, 'nosework'), regionalSportEntry(3, 'nosework', $changes)];
+    $regulation = ['version' => 2, 'system' => 'rkf', 'rank' => 'certificate', 'format' => 'nosework', 'sportScope' => 'breed', 'breedId' => 7];
+
+    $awards = regionalSportAwards()->calculate('nosework', $regulation, $entries);
+
+    expect(regionalSportCertificates($awards, 'CACNW_BREED'))->toBe([]);
+})->with([
+    'another class' => [['plan' => ['sport_class' => 'nw_2']]],
+    'another program' => [['plan' => ['program' => 'pr2']]],
+    'another breed' => [['snapshot' => ['profile' => ['breed_id' => 8]]]],
+]);
+
+test('a later regulation keeps the canicross minimum and the regional certificate', function () {
+    $entries = array_map(fn (int $id): array => regionalSportEntry($id, 'canicross'), range(1, 3));
+    $regulation = ['version' => 3, 'system' => 'rkf', 'rank' => 'certificate', 'format' => 'canicross'];
+
+    $short = regionalSportAwards()->calculate('canicross', $regulation, array_slice($entries, 0, 2));
+    $enough = regionalSportAwards()->calculate('canicross', $regulation, $entries);
+
+    expect(regionalSportCertificates($short, 'CACT'))->toBe([]);
+    expect(regionalSportCertificates($short, 'RACE_QUALIFICATION'))->toBe([]);
+    expect(regionalSportCertificates($enough, 'REG_CACT'))->toBe([1, 2, 3]);
+});
+
 test('canicross certificate fields and qualifying times stay within their speed category', function () {
     $entries = [regionalSportEntry(1, 'canicross'), regionalSportEntry(2, 'canicross'), regionalSportEntry(3, 'canicross', ['result' => ['time' => 1000.0]])];
     $regulation = ['version' => 2, 'system' => 'rkf', 'rank' => 'certificate', 'format' => 'canicross'];

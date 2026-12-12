@@ -2,6 +2,8 @@
 
 namespace App\Modules\Pets\Calculators;
 
+use App\Modules\Inventory\Calculators\ItemQuality;
+
 /**
  * @phpstan-import-type Effect from PetStatusRules
  *
@@ -17,7 +19,7 @@ final class ItemEffectRules
     public function forItem(array $rules, int $quality, array $name): array
     {
         $risks = [];
-        $quality = max(1, min(10, $quality));
+        $quality = ItemQuality::clamp($quality);
         foreach ($rules as $rule) {
             $effect = $rule['effect'];
             $effect['duration_seconds'] = $rule['duration_by_quality'][$quality] ?? $rule['duration_seconds'] ?? $effect['duration_seconds'];

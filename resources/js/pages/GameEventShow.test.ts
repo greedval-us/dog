@@ -358,15 +358,43 @@ it('keeps legacy show equipment effects described as pace', async () => {
     );
 
     expect(html).toContain('Pace +7%');
+    expect(html).toContain('80% exterior, 20% presentation');
     expect(html).toContain('Pace equipment does not increase the final score.');
     expect(html).not.toContain('Movement presentation:');
 });
+
+it.each([
+    ['ru', 'не более 25 баллов', 'до 25 баллов'],
+    ['en', 'at most 25 points', '25-point presentation limit'],
+])(
+    'uses the show’s own judging weights in the entry and equipment help in %s',
+    async (locale, limit, equipmentLimit) => {
+        const { event, dog, entry, equipment } = showEffectsFixture();
+        event.exteriorWeight = 0.75;
+        event.presentationWeight = 0.25;
+
+        const html = await renderEvent(
+            event,
+            entry,
+            locale,
+            dog,
+            undefined,
+            equipment,
+        );
+
+        expect(html).toContain('75%');
+        expect(html).toContain(limit);
+        expect(html).toContain(equipmentLimit);
+    },
+);
 
 it.each([true, false])(
     'uses recorded show factors to explain a replay with new presentation effects: %s',
     async (hasPresentationMultiplier) => {
         const { event, dog, entry } = showEffectsFixture();
         event.status = 'completed';
+        event.exteriorWeight = 0.7;
+        event.presentationWeight = 0.3;
         event.canRegister = false;
         entry.result = {
             time: 50,
@@ -414,6 +442,7 @@ it.each([true, false])(
 
         if (hasPresentationMultiplier) {
             expect(html).toContain('Movement presentation: +7%');
+            expect(html).toContain('30-point presentation limit');
             expect(html).toMatch(
                 /Presentation multiplier<\/dt>\s*<dd>\s*×\s*1\.15\s*<\/dd>/,
             );
@@ -422,6 +451,7 @@ it.each([true, false])(
             );
         } else {
             expect(html).toContain('Pace +7%');
+            expect(html).toContain('70% exterior, 30% presentation');
             expect(html).toContain(
                 'Pace equipment does not increase the final score.',
             );

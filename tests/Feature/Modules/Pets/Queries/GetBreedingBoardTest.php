@@ -64,6 +64,25 @@ test('breeding cards and forecast show untreated parent disease', function (stri
     expect($card['reason'])->toBe('breeding.errors.unhealthy');
 })->with(['own dog' => ['mother'], 'listed dog' => ['father']]);
 
+test('permanently unavailable dogs disappear from breeding offers and direct forecasts', function (array $attributes) {
+    [$owner, $mother, $father, $listing] = breedingBoardPair();
+    $father->forceFill($attributes)->save();
+
+    $board = app(GetBreedingBoard::class)->handle($owner, 'en', $mother->id, 'listing', $listing->id);
+    $sellerBoard = app(GetBreedingBoard::class)->handle($father->user, 'en', $father->id);
+
+    expect($board['listings'])->toBeEmpty();
+    expect($board['selection']['partnerId'])->toBeNull();
+    expect($board['preview'])->toBeNull();
+    expect($sellerBoard['ownListings'])->toBeEmpty();
+    $this->assertDatabaseHas('breeding_listings', ['id' => $listing->id, 'is_active' => true]);
+})->with([
+    'archived' => fn (): array => ['died_at' => now(), 'health' => 0],
+    'projected death' => fn (): array => ['state_updated_at' => now()->subDays(3)],
+    'retired' => fn (): array => ['retired_at' => now()],
+    'upper age limit' => fn (): array => ['born_at' => now()->subDays(120)],
+]);
+
 test('a non purebred owned dog explains its breeding restriction without a selected mate', function () {
     [$owner, $mother] = breedingBoardPair();
     $mother->update(['is_purebred' => false]);

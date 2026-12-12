@@ -52,12 +52,14 @@ test('breeding catalogues keep real rare colors and complete canonical weight di
 });
 
 test('reseeded breeding partners keep their identities and original moderate training snapshots', function () {
+    $this->freezeSecond();
     $this->seed([DogSeeder::class, BreedingCatalogueSeeder::class]);
     $partners = BreedingPartner::query()->with('pet.dog')->get();
     $snapshots = [];
     foreach ($partners as $partner) {
         $snapshots[$partner->id] = $partner->pet->getAttributes();
         expect($partner->pet->user_id)->toBeNull();
+        expect($partner->pet->ageMonthsAt(now()))->toBe(18);
         expect($partner->price)->toBe(100);
         foreach (PetStat::cases() as $stat) {
             expect($partner->pet->getAttribute($stat->potentialColumn()))->toBe($partner->pet->dog->getAttribute($stat->potentialColumn()));

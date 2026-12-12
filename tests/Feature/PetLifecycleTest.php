@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\BreedingListing;
 use App\Models\Pet;
 use App\Models\PetCareAction;
 use App\Models\PetHistoryEntry;
+use App\Models\PetSaleListing;
 use App\Models\User;
 use App\Modules\Pets\Actions\RetirePet;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
@@ -62,6 +64,29 @@ test('manual retirement preserves the slot and pending care and records retireme
     expect(PetHistoryEntry::query()->where('pet_id', $pet->id)->where('event_code', 'life.retirement')->count())->toBe(1);
 });
 
+test('retirement closes breeding offers and preserves the sale listing', function () {
+    $pet = Pet::factory()->createOne(['born_at' => now()->subDays(30)]);
+    $breeding = BreedingListing::factory()->for($pet)->createOne();
+    $sale = PetSaleListing::factory()->for($pet)->createOne();
+
+    app(RetirePet::class)->handle($pet->user, $pet->id);
+
+    $this->assertDatabaseHas('breeding_listings', ['id' => $breeding->id, 'is_active' => false]);
+    $this->assertDatabaseHas('pet_sale_listings', ['id' => $sale->id, 'is_active' => true]);
+});
+
+test('death closes breeding and sale listings', function () {
+    $pet = Pet::factory()->createOne(['born_at' => now()->subDays(30)]);
+    $breeding = BreedingListing::factory()->for($pet)->createOne();
+    $sale = PetSaleListing::factory()->for($pet)->createOne();
+    $this->travel(3)->days();
+
+    app(PetLifecycle::class)->synchronizeOwner($pet->user);
+
+    $this->assertDatabaseHas('breeding_listings', ['id' => $breeding->id, 'is_active' => false]);
+    $this->assertDatabaseHas('pet_sale_listings', ['id' => $sale->id, 'is_active' => false]);
+});
+
 test('crossing ten game years does not retire the dog or persist an ordinary care projection', function () {
     $deadline = now()->subHours(2);
     $pet = Pet::factory()->create([
@@ -69,12 +94,14 @@ test('crossing ten game years does not retire the dog or persist an ordinary car
         'state_updated_at' => $deadline->subHour(), 'stats_updated_at' => $deadline->subHour(),
         'health' => 100, 'satiety' => 80, 'hydration' => 80, 'speed' => 50,
     ]);
+    $breeding = BreedingListing::factory()->for($pet)->createOne();
     $projected = clone $pet;
     $projected->advanceTo(now(), app(PetDecayCalculator::class));
 
     app(PetLifecycle::class)->synchronizeOwner($pet->user);
 
     $active = $pet->fresh();
+    $this->assertDatabaseHas('breeding_listings', ['id' => $breeding->id, 'is_active' => false]);
     expect($active->retired_at)->toBeNull();
     expect($active->died_at)->toBeNull();
     expect($active->state_updated_at)->toEqual($deadline->subHour());

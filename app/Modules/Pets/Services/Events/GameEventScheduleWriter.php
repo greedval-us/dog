@@ -78,6 +78,7 @@ final class GameEventScheduleWriter
             $rules = ['version' => RegulatedEventSimulator::VERSION, 'fee' => $show->rules['fee'], 'prizes' => $show->rules['prizes'],
                 'energy_cost' => config('game-events.progeny_ring.energy_cost', 5), 'field_size' => $show->rules['field_size'], 'starting_npc_count' => 0, 'linked_show_id' => $show->id,
                 'group_freezes_at' => $ring?->rules['group_freezes_at'] ?? $freezeAt->utc()->toIso8601String(),
+                'simulation' => $show->rules['simulation'] ?? $this->rules->simulationBalance(),
                 'stages' => $this->rules->stages($discipline, $regulation, []), 'regulation' => $regulation];
             if ($ring === null) {
                 $startsAt = $freezeAt->addMinutes(config('game-events.progeny_ring.delay_minutes', 10));
