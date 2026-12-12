@@ -22,6 +22,8 @@ final class PetAgeRules
 
     public const int MINIMUM_LIFESPAN_MONTHS = 144;
 
+    public const int MINIMUM_LIFESPAN_SECONDS = self::MINIMUM_LIFESPAN_MONTHS * self::SECONDS_PER_MONTH;
+
     public const int MAXIMUM_LIFESPAN_MONTHS = 192;
 
     public const int MAXIMUM_AGING_PERCENT = 50;

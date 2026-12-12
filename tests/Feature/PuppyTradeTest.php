@@ -228,6 +228,24 @@ test('a changed price or expired player listing cannot charge the buyer', functi
     $this->assertDatabaseCount('currency_transactions', 0);
 })->with(['changed price' => [false], 'deadline reached' => [true]]);
 
+test('the kennel hides puppies at the minimum lifespan and refuses stale purchases without charging', function (int $days) {
+    $buyer = User::factory()->create(['coins' => 500]);
+    $bornAt = now()->subDays($days);
+    $litter = BreedingLitter::factory()->create(['born_at' => $bornAt, 'delivered_at' => $bornAt]);
+    $puppy = Puppy::factory()->for($litter, 'litter')->create(['status' => 'kennel', 'user_id' => null]);
+    $recent = tradePuppy($buyer, 'kennel', ['user_id' => null]);
+
+    $this->actingAs($buyer)->get(route('puppies.market', ['source' => 'kennel']))->assertInertia(fn (Assert $page) => $page
+        ->has('puppies', 1)->where('puppies.0.id', $recent->id));
+    $this->post(route('puppies.purchase', $puppy), ['name' => 'Рэй', 'expected_price' => 500, 'operation_token' => (string) Str::uuid()])
+        ->assertSessionHasErrors('puppy');
+
+    $this->assertDatabaseHas('users', ['id' => $buyer->id, 'coins' => 500]);
+    $this->assertDatabaseHas('puppies', ['id' => $puppy->id, 'status' => 'kennel', 'pet_id' => null]);
+    $this->assertDatabaseCount('currency_transactions', 0);
+    $this->assertDatabaseCount('puppy_placements', 0);
+})->with([144, 200]);
+
 test('level one players can buy a kennel puppy for the configured price without paying a seller', function () {
     $buyer = User::factory()->create(['coins' => 500, 'experience' => '0', 'level' => 1]);
     $puppy = tradePuppy($buyer, 'kennel', ['user_id' => null, 'expires_at' => now()->subDay()]);

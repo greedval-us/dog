@@ -18,6 +18,17 @@ beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-09-27 12:00:00', 'Europe/Moscow'));
 });
 
+/** @return array{work_type_id: int, worked_on: string, expected_coins: int, expected_gems: int} */
+function dailyWorkPayload(int $workTypeId, int $coins = 50, int $gems = 0): array
+{
+    return [
+        'work_type_id' => $workTypeId,
+        'worked_on' => now(config('doglive.work_timezone'))->toDateString(),
+        'expected_coins' => $coins,
+        'expected_gems' => $gems,
+    ];
+}
+
 test('guests cannot collect work rewards', function () {
     $this->post(route('daily-work.store'), ['work_type_id' => 1])->assertRedirect(route('login'));
     $this->assertDatabaseCount('work_shifts', 0);
@@ -42,11 +53,35 @@ test('work validates the selected type', function (mixed $value) {
     $this->assertDatabaseCount('currency_transactions', 0);
 })->with(['missing' => null, 'text' => 'invalid', 'negative' => -1, 'fraction' => 1.5]);
 
+test('work requires the displayed day and reward before paying', function () {
+    $user = User::factory()->create();
+    $work = WorkType::factory()->create();
+
+    $this->actingAs($user)->post(route('daily-work.store'), ['work_type_id' => $work->id])
+        ->assertSessionHasErrors(['worked_on', 'expected_coins', 'expected_gems']);
+    $this->assertDatabaseCount('work_shifts', 0);
+    $this->assertDatabaseCount('currency_transactions', 0);
+});
+
+test('a stale shift form cannot spend the daily attempt', function (array $changes) {
+    $user = User::factory()->create(['coins' => 12, 'gems' => 2]);
+    $work = WorkType::factory()->create();
+    WorkShift::factory()->for($user)->for($work)->create(['worked_on' => '2026-09-26', 'streak_day' => 4]);
+    $payload = dailyWorkPayload($work->id, gems: 5);
+    $work->update($changes);
+
+    $this->actingAs($user)->post(route('daily-work.store'), $payload)->assertSessionHasErrors('work_type_id');
+
+    $this->assertDatabaseCount('work_shifts', 1);
+    $this->assertDatabaseCount('currency_transactions', 0);
+    $this->assertDatabaseHas('users', ['id' => $user->id, 'coins' => 12, 'gems' => 2]);
+})->with(['coins' => [['coins_reward' => 15]], 'bonus' => [['gems_bonus' => 3]]]);
+
 test('unavailable work cannot grant a reward', function (array $attributes, bool $missing) {
     $user = User::factory()->create();
     $work = WorkType::factory()->create($attributes);
 
-    $this->actingAs($user)->post(route('daily-work.store'), ['work_type_id' => $missing ? $work->id + 1 : $work->id])
+    $this->actingAs($user)->post(route('daily-work.store'), dailyWorkPayload($missing ? $work->id + 1 : $work->id))
         ->assertSessionHasErrors('work_type_id');
     $this->assertDatabaseCount('work_shifts', 0);
     $this->assertDatabaseCount('currency_transactions', 0);
@@ -61,12 +96,12 @@ test('work pays only the authenticated player once per day across all work types
     $other = User::factory()->create(['coins' => 7]);
     $work = WorkType::factory()->create(['coins_reward' => 35]);
     $anotherWork = WorkType::factory()->create();
-    $payload = ['work_type_id' => $work->id, 'user_id' => $other->id, 'coins_reward' => 9999, 'streak_day' => 5];
+    $payload = [...dailyWorkPayload($work->id, 35), 'user_id' => $other->id, 'coins_reward' => 9999, 'streak_day' => 5];
 
     $this->actingAs($user)->post(route('daily-work.store'), $payload)->assertRedirect(route('players.show', $user->username));
     $work->update(['coins_reward' => 100]);
     $this->post(route('daily-work.store'), $payload)->assertSessionHasNoErrors();
-    $this->post(route('daily-work.store'), ['work_type_id' => $anotherWork->id])->assertSessionHasErrors('work_type_id');
+    $this->post(route('daily-work.store'), dailyWorkPayload($anotherWork->id))->assertSessionHasErrors('work_type_id');
 
     $this->assertDatabaseHas('users', ['id' => $user->id, 'coins' => 45, 'gems' => 2]);
     $this->assertDatabaseHas('users', ['id' => $other->id, 'coins' => 7]);
@@ -81,13 +116,13 @@ test('every fifth consecutive day awards gems once and the cycle restarts', func
     $this->actingAs($user);
 
     for ($day = 1; $day <= 10; $day++) {
-        $this->post(route('daily-work.store'), ['work_type_id' => $work->id])->assertSessionHasNoErrors();
+        $this->post(route('daily-work.store'), dailyWorkPayload($work->id, gems: $day % 5 === 0 ? 5 : 0))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('users', ['id' => $user->id, 'coins' => $day * 50, 'gems' => $day < 5 ? 0 : ($day < 10 ? 5 : 10)]);
         if ($day < 10) {
             $this->travel(1)->days();
         }
     }
-    $this->post(route('daily-work.store'), ['work_type_id' => $work->id])->assertSessionHasNoErrors();
+    $this->post(route('daily-work.store'), dailyWorkPayload($work->id, gems: 5))->assertSessionHasNoErrors();
 
     $this->assertDatabaseCount('work_shifts', 10);
     $this->assertDatabaseCount('currency_transactions', 12);
@@ -104,7 +139,7 @@ test('missing a calendar day resets the series without a bonus', function () {
     WorkShift::factory()->for($user)->for($work)->create(['worked_on' => '2026-09-25', 'streak_day' => 4]);
 
     $this->actingAs($user)->get(route('players.show', $user->username))->assertInertia(fn (Assert $page) => $page->where('dailyWork.progress', 0));
-    $this->post(route('daily-work.store'), ['work_type_id' => $work->id])->assertSessionHasNoErrors();
+    $this->post(route('daily-work.store'), dailyWorkPayload($work->id))->assertSessionHasNoErrors();
 
     $this->assertDatabaseHas('work_shifts', ['user_id' => $user->id, 'worked_on' => '2026-09-27 00:00:00', 'streak_day' => 1, 'gems_reward' => 0]);
 });
@@ -113,10 +148,12 @@ test('midnight in the game timezone opens a new shift independently of user time
     $user = User::factory()->create(['timezone' => 'Pacific/Honolulu']);
     $work = WorkType::factory()->create();
     $this->travelTo(CarbonImmutable::parse('2026-09-27 20:59:59', 'UTC'));
-    $this->actingAs($user)->post(route('daily-work.store'), ['work_type_id' => $work->id])->assertSessionHasNoErrors();
+    $payload = dailyWorkPayload($work->id);
+    $this->actingAs($user)->post(route('daily-work.store'), $payload)->assertSessionHasNoErrors();
     $this->travel(1)->seconds();
 
-    $this->post(route('daily-work.store'), ['work_type_id' => $work->id])->assertSessionHasNoErrors();
+    $this->post(route('daily-work.store'), $payload)->assertSessionHasErrors('work_type_id');
+    $this->post(route('daily-work.store'), dailyWorkPayload($work->id))->assertSessionHasNoErrors();
 
     $this->assertDatabaseHas('work_shifts', ['user_id' => $user->id, 'worked_on' => '2026-09-28 00:00:00', 'streak_day' => 2]);
     $this->assertDatabaseHas('users', ['id' => $user->id, 'coins' => 100]);

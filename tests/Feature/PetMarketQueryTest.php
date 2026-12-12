@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\BreedingLitter;
 use App\Models\Dog;
+use App\Models\GameEvent;
+use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\PetSaleListing;
 use App\Models\User;
@@ -33,10 +36,34 @@ test('the market separates public and own listings and includes localized breed 
     expect($market['listings'][0]['seller'])->toBe(['id' => $foreignPet->user_id, 'username' => $foreignPet->user->username]);
 });
 
+test('reserved listings stay manageable by the seller but are hidden from buyers', function (string $reason) {
+    $viewer = User::factory()->create();
+    $seller = User::factory()->create();
+    $pet = Pet::factory()->for($seller)->create();
+    $listing = PetSaleListing::factory()->for($pet, 'pet')->create();
+    match ($reason) {
+        'activity' => $pet->forceFill(['activity' => 'walk', 'activity_started_at' => now(), 'activity_ends_at' => now()->addHour()])->save(),
+        'litter' => BreedingLitter::factory()->create(['own_pet_id' => $pet->id]),
+        'registered' => GameEventEntry::factory()->for($pet)->for($seller)->create(),
+        'member_ids', 'offspring_ids' => GameEventEntry::factory()->for($seller)->for(GameEvent::factory()->state([
+            'discipline' => 'progeny', 'rules' => ['version' => 3, 'regulation' => ['format' => 'progeny_ring']],
+        ]), 'event')->create(['status' => 'frozen', 'plan' => [$reason => [$pet->id]]]),
+    };
+    $query = app(GetPetMarket::class);
+
+    expect($query->handle($viewer, 'en')['listings'])->toBe([]);
+    expect(fn () => $query->find($viewer, $listing->id, 'en'))->toThrow(ModelNotFoundException::class);
+    expect(array_column($query->handle($seller, 'en')['ownListings'], 'id'))->toBe([$listing->id]);
+    expect($query->find($seller, $listing->id, 'en')['id'])->toBe($listing->id);
+})->with(['activity', 'litter', 'registered', 'member_ids', 'offspring_ids']);
+
 test('explicit market cursors traverse public listings in both directions', function () {
     $viewer = User::factory()->create();
     $seller = User::factory()->create();
     $breed = Dog::factory()->create();
+    $reserved = Pet::factory()->for($seller)->for($breed)->create();
+    $hidden = PetSaleListing::factory()->for($reserved, 'pet')->create();
+    $entry = GameEventEntry::factory()->for($reserved)->for($seller)->create();
     $listings = Pet::factory()->count(14)->for($seller)->for($breed)->create()
         ->map(fn (Pet $pet): PetSaleListing => PetSaleListing::factory()->for($pet, 'pet')->create());
     $query = app(GetPetMarket::class);
@@ -50,6 +77,9 @@ test('explicit market cursors traverse public listings in both directions', func
     expect($second['pagination']['nextCursor'])->toBeNull();
     expect(array_column($previous['listings'], 'id'))->toBe($listings->take(12)->pluck('id')->all());
     expect($previous['pagination']['previousCursor'])->toBeNull();
+
+    $entry->update(['status' => 'withdrawn']);
+    expect($query->handle($viewer, 'en')['listings'][0]['id'])->toBe($hidden->id);
 });
 
 test('the website market still resolves the request cursor when no explicit cursor is given', function () {

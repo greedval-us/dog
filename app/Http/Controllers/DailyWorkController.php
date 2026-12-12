@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CompleteDailyWorkRequest;
 use App\Models\User;
 use App\Modules\Players\Actions\CompleteDailyWork;
+use App\Modules\Players\DTO\DailyWorkQuote;
 use App\Modules\Players\Exceptions\WorkUnavailable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
@@ -18,7 +19,11 @@ class DailyWorkController extends Controller
         abort_unless($user instanceof User, 403);
 
         try {
-            $shift = $work->handle($user, $request->integer('work_type_id'));
+            $shift = $work->handle($user, $request->integer('work_type_id'), new DailyWorkQuote(
+                workedOn: $request->validated('worked_on'),
+                expectedCoins: $request->integer('expected_coins'),
+                expectedGems: $request->integer('expected_gems'),
+            ));
         } catch (WorkUnavailable $exception) {
             throw ValidationException::withMessages(['work_type_id' => __($exception->getMessage())]);
         }

@@ -12,7 +12,12 @@ import type { DailyWork } from '@/types/player';
 
 const props = defineProps<{ work: DailyWork }>();
 const { t, locale, number } = useI18n();
-const form = useForm({ work_type_id: 0 });
+const form = useForm({
+    work_type_id: 0,
+    worked_on: '',
+    expected_coins: 0,
+    expected_gems: 0,
+});
 const resetTime = computed(() =>
     new Intl.DateTimeFormat(locale.value, {
         hour: '2-digit',
@@ -29,8 +34,12 @@ useDeadlineRefresh(
     () => form.processing,
 );
 
-function workShift(id: number) {
-    form.work_type_id = id;
+function workShift(job: DailyWork['jobs'][number]) {
+    form.work_type_id = job.id;
+    form.worked_on = props.work.serverNow.slice(0, 10);
+    form.expected_coins = job.coins;
+    form.expected_gems =
+        props.work.progress + 1 === props.work.streakLength ? job.gems : 0;
     form.submit(store(), { preserveScroll: true });
 }
 </script>
@@ -89,7 +98,7 @@ function workShift(id: number) {
                         v-for="job in work.jobs"
                         :key="job.id"
                         class="player-work-job"
-                        @submit.prevent="workShift(job.id)"
+                        @submit.prevent="workShift(job)"
                     >
                         <h3>{{ job.name }}</h3>
                         <p>{{ job.description }}</p>
@@ -138,7 +147,7 @@ function workShift(id: number) {
                         {{ t('Work is unavailable for this account.') }}
                     </p>
                     <InputError
-                        :message="form.errors.work_type_id"
+                        :message="Object.values(form.errors)[0]"
                         role="alert"
                     />
                 </template>

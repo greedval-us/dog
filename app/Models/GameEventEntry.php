@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Expression;
 
 /**
  * @property int $id
@@ -76,12 +77,29 @@ class GameEventEntry extends Model
 
             return;
         }
-        $query->where(function (Builder $entries) use ($petIds): void {
-            $entries->whereIn('pet_id', $petIds)->orWhere(function (Builder $groups) use ($petIds): void {
+        $this->constrainParticipants($query, $petIds, $petIds);
+    }
+
+    /** @param Builder<GameEventEntry> $query */
+    #[Scope]
+    protected function involvingOuterPet(Builder $query): void
+    {
+        $this->constrainParticipants($query, [new Expression('pets.id')], [new Expression('to_jsonb(pets.id)')]);
+    }
+
+    /**
+     * @param  Builder<GameEventEntry>  $query
+     * @param  list<int|Expression<covariant literal-string>>  $petIds
+     * @param  list<int|Expression<covariant literal-string>>  $jsonIds
+     */
+    private function constrainParticipants(Builder $query, array $petIds, array $jsonIds): void
+    {
+        $query->where(function (Builder $entries) use ($petIds, $jsonIds): void {
+            $entries->whereIn('pet_id', $petIds)->orWhere(function (Builder $groups) use ($jsonIds): void {
                 $groups->whereHas('event', fn (Builder $events) => $events->whereIn('discipline', ['progeny', 'couple', 'breeders'])
                     ->where('rules->version', 3)->whereIn('rules->regulation->format', ['progeny_ring', 'couple_ring', 'breeders_ring']))
-                    ->where(function (Builder $members) use ($petIds): void {
-                        foreach ($petIds as $petId) {
+                    ->where(function (Builder $members) use ($jsonIds): void {
+                        foreach ($jsonIds as $petId) {
                             $members->orWhereJsonContains('plan->offspring_ids', $petId);
                             $members->orWhereJsonContains('plan->member_ids', $petId);
                         }

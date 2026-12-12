@@ -6,6 +6,7 @@ use App\Models\CurrencyTransaction;
 use App\Models\Puppy;
 use App\Models\PuppyPlacement;
 use App\Models\User;
+use App\Modules\Pets\Calculators\PetAgeRules;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Pets\Services\PuppyLifecycle;
@@ -47,7 +48,8 @@ final class PurchasePuppy
                     return $existing;
                 }
                 $puppy = Puppy::query()->lockForUpdate()->findOrFail($puppyId);
-                if (! in_array($puppy->status, ['listed', 'kennel'], true) || $puppy->user_id === $buyer->id) {
+                if (! in_array($puppy->status, ['listed', 'kennel'], true) || $puppy->user_id === $buyer->id
+                    || $puppy->litter->born_at->lessThanOrEqualTo(now()->subSeconds(PetAgeRules::MINIMUM_LIFESPAN_SECONDS))) {
                     throw new PetUnavailable('This puppy is no longer available to purchase.');
                 }
                 $seller = $puppy->status === 'listed' ? $owners->get($puppy->user_id) : null;
