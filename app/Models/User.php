@@ -72,6 +72,11 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->hasMany(Pet::class);
     }
 
+    public function freePetSlots(): int
+    {
+        return max(0, $this->pet_slots - $this->pets()->active()->count());
+    }
+
     /** @return HasMany<AssetUnlock, $this> */
     public function assetUnlocks(): HasMany
     {

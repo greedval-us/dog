@@ -1,6 +1,8 @@
 <?php
 
 use App\Modules\Inventory\Services\InventoryConsumption;
+use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Services\DogWorkCompletion;
 use App\Modules\Pets\Services\Events\GameEventRoster;
 use App\Modules\Pets\Services\Events\GameEventSchedule;
@@ -33,6 +35,7 @@ $moduleDirectories = glob(dirname(__DIR__, 2).'/app/Modules/*', GLOB_ONLYDIR);
 $modules = array_map(fn (string $directory): string => 'App\\Modules\\'.basename($directory), $moduleDirectories);
 $layers = [];
 $publicOperations = [
+    RecordQuestEvent::class,
     PetLifecycle::class,
     PlayerWallet::class,
     PlayerProgress::class,
@@ -131,7 +134,7 @@ arch('calculators are deterministic and do not draw random values')
     ->not->toUse(['Random', ...$layers['Generators']]);
 
 foreach ($modules as $module) {
-    $otherOperations = [];
+    $otherOperations = $module === 'App\\Modules\\Onboarding' ? [] : [QuestJournal::class];
 
     foreach (array_diff($modules, [$module]) as $otherModule) {
         foreach (['Actions', 'Queries', 'Generators'] as $layer) {

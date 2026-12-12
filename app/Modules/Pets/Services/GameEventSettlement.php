@@ -11,7 +11,6 @@ use App\Models\PetTitle;
 use App\Models\User;
 use App\Modules\Pets\Calculators\GameEventRandomness;
 use App\Modules\Pets\Calculators\GameEventSimulator;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\RegulatedEventCalculation;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Players\DTO\PlayerProgressFact;
@@ -22,6 +21,7 @@ use App\Modules\Players\Services\PlayerWallet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use LogicException;
 
 final class GameEventSettlement
 {
@@ -46,7 +46,7 @@ final class GameEventSettlement
     {
         $entryIds = $calculation !== null ? array_keys($calculation->results) : array_values($event->entries()->where('status', 'frozen')->get(['id'])
             ->map(static fn (GameEventEntry $entry): int => $entry->id)->all());
-        if (EventRegulationData::isRegulated($event)) {
+        if ($event->isRegulated()) {
             $this->finish($event, $owners, $pets, $this->regulated->settle($event, $owners, $pets, $calculation, $frozenEntries), $at, $entryIds);
 
             return;
@@ -56,8 +56,9 @@ final class GameEventSettlement
             $results = [];
             $tieBreakers = [];
             foreach ($participants as $entry) {
+                $snapshot = $entry->snapshot ?? throw new LogicException('A frozen competition entry must have a snapshot.');
                 $results[$entry->id] = $this->simulator->simulate(
-                    $event->discipline, $entry->snapshot, $entry->plan, $event->rules,
+                    $event->discipline, $snapshot, $entry->plan, $event->rules,
                     $this->randomness->draws($event->seed.':entry:'.$entry->operation_token, 6),
                 );
                 $tieBreakers[$entry->id] = hash_hmac('sha256', 'rank:'.$entry->operation_token, $event->seed);
@@ -66,21 +67,22 @@ final class GameEventSettlement
                 ?: strcmp($tieBreakers[$first->id], $tieBreakers[$second->id])
                 ?: ($first->id <=> $second->id))->values();
             foreach ($ordered as $index => $entry) {
-                $entry->result = $results[$entry->id];
+                $result = $results[$entry->id];
+                $entry->result = $result;
                 $entry->rank = $index + 1;
                 $entry->status = 'completed';
                 $entry->completed_at = $event->ends_at;
                 $owner = $owners->get($entry->user_id);
                 $pet = $pets->get($entry->pet_id);
-                $prize = $entry->is_npc || $owner === null || $entry->result['eliminated'] ? 0 : ($event->rules['prizes'][$index] ?? 0);
+                $prize = $entry->is_npc || $owner === null || $result['eliminated'] ? 0 : ($event->rules['prizes'][$index] ?? 0);
                 $entry->prize = $prize;
                 $entry->save();
                 if (! $entry->is_npc && $owner !== null && $pet !== null) {
                     if ($prize > 0) {
                         $this->wallet->change($owner, 'coins', $prize, 'event-entry:'.$entry->id.':prize', 'event_prize');
                     }
-                    $this->recordCareer($event, $entry, $pet);
-                    if ($entry->rank === 1 && ! $entry->result['eliminated']) {
+                    $this->recordCareer($event, $entry, $pet, $result['eliminated']);
+                    if ($entry->rank === 1 && ! $result['eliminated']) {
                         $winningPetIds[] = $pet->id;
                     }
                     $this->progress->award($owner, $entry, function (GameEventEntry $completed) use ($event): PlayerProgressFact {
@@ -139,13 +141,13 @@ final class GameEventSettlement
         }
     }
 
-    private function recordCareer(GameEvent $event, GameEventEntry $entry, Pet $pet): void
+    private function recordCareer(GameEvent $event, GameEventEntry $entry, Pet $pet, bool $eliminated): void
     {
-        $win = $entry->rank === 1 && ! $entry->result['eliminated'];
+        $win = $entry->rank === 1 && ! $eliminated;
         $record = PetSportRecord::query()->firstOrCreate(['pet_id' => $pet->id, 'discipline' => $event->discipline], ['starts' => 0, 'wins' => 0, 'experience' => 0, 'tier' => 0]);
         $record->starts++;
         $record->wins += (int) $win;
-        $record->experience = min(1000000, $record->experience + ($entry->result['eliminated'] ? 2 : ($win ? 10 : 5)));
+        $record->experience = min(1000000, $record->experience + ($eliminated ? 2 : ($win ? 10 : 5)));
         $record->tier = max($record->tier, $record->experience >= 90 ? 2 : ($record->experience >= 30 ? 1 : 0));
         $record->save();
         if ($event->discipline === GameEventDiscipline::Conformation->value && isset($entry->snapshot['exhibition_class'])) {

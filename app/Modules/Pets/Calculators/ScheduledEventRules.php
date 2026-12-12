@@ -16,8 +16,12 @@ final class ScheduledEventRules
      * @param  array<string,mixed>  $regulations
      * @param  list<int>  $breedIds
      */
-    public function __construct(private array $calendar, private array $regulations, private array $breedIds)
-    {
+    public function __construct(
+        private array $calendar,
+        private array $regulations,
+        private array $breedIds,
+        private bool $noseworkStrictFirstPlace = true,
+    ) {
         $this->epoch = (new DateTimeImmutable($calendar['epoch'], new DateTimeZone('UTC')))->setTime(0, 0);
     }
 
@@ -71,7 +75,7 @@ final class ScheduledEventRules
             $regulation['format'] = 'agility_combined';
         }
         if ($discipline === 'nosework' && in_array($regulation['rank'], ['certificate', 'championship', 'cup', 'cac_rkf', 'cac_rkf_special'], true)) {
-            $regulation['certificatePolicy'] = 'nw_first_place';
+            $regulation['certificatePolicy'] = $this->noseworkStrictFirstPlace ? NoseworkEntryRules::FIRST_PLACE : NoseworkEntryRules::STANDARD_PLACEMENTS;
         }
         $titleSource = GameEventDiscipline::from($discipline)->isExhibition() ? 'rkf_championships' : 'rkf_sport_titles';
         $regulation['sources'] = [

@@ -42,7 +42,7 @@ final class PlayerAchievements
         if ($affectedMetrics !== null) {
             $query->whereIn('rules->metric', array_map(fn (AchievementMetric $metric): string => $metric->value, $affectedMetrics));
         }
-        $pending = $query->get(['achievements.id', 'achievements.rules', 'achievements.name', 'state.progress as current_progress'])->keyBy('id');
+        $pending = $query->get(['achievements.id', 'achievements.rules', 'achievements.name', 'state.progress as current_progress']);
 
         if ($pending->isEmpty()) {
             return;
@@ -79,6 +79,7 @@ final class PlayerAchievements
                 || $owner->pets()->exists() || KennelPurchase::query()->where('user_id', $owner->id)->exists());
         }
         $updates = [];
+        $unlockedNames = [];
 
         foreach ($pending as $achievement) {
             $currentProgress = (int) $achievement->getAttribute('current_progress');
@@ -103,22 +104,22 @@ final class PlayerAchievements
                 continue;
             }
 
+            $unlockedAt = $progress >= $target ? now() : null;
+            if ($notifyOnUnlock && $unlockedAt !== null) {
+                $unlockedNames[] = $achievement->name;
+            }
             $updates[] = [
                 'user_id' => $owner->id,
                 'achievement_id' => $achievement->id,
                 'progress' => $progress,
-                'unlocked_at' => $progress >= $target ? now() : null,
+                'unlocked_at' => $unlockedAt,
             ];
         }
 
         if ($updates !== []) {
             PlayerAchievement::query()->upsert($updates, ['user_id', 'achievement_id'], ['progress', 'unlocked_at', 'updated_at']);
-            if ($notifyOnUnlock) {
-                foreach ($updates as $update) {
-                    if ($update['unlocked_at'] !== null) {
-                        $this->notifications->achievementUnlocked($owner, $pending[$update['achievement_id']]->name);
-                    }
-                }
+            foreach ($unlockedNames as $name) {
+                $this->notifications->achievementUnlocked($owner, $name);
             }
         }
     }

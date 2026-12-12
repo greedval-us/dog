@@ -9,7 +9,7 @@ use App\Models\PetHistoryEntry;
 use App\Models\PetSaleListing;
 use App\Models\PetSalePurchase;
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Exceptions\PetUnavailable;
@@ -32,7 +32,7 @@ final class PurchasePetSale
         private PlayerWallet $wallet,
         private PetDecayCalculator $decay,
         private PlayerNotifications $notifications,
-        private QuestJournal $journal,
+        private RecordQuestEvent $journal,
         private PlayerProgress $progress,
     ) {}
 
@@ -80,7 +80,7 @@ final class PurchasePetSale
             if ($listing->price !== $expectedPrice) {
                 throw new PetUnavailable('ownership.errors.price_changed');
             }
-            if ($buyer->pets()->active()->count() >= $buyer->pet_slots) {
+            if ($buyer->freePetSlots() === 0) {
                 throw new PetUnavailable('You need a free dog slot. Unlock a place on the My dog page.');
             }
             $operationKey = 'pet-sale:'.$buyer->id.':'.$token;

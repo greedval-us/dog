@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Modules\Appearance\DTO\PurchaseAssetData;
 use App\Modules\Appearance\Exceptions\AppearanceUnavailable;
 use App\Modules\Appearance\Services\AssetAvailability;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Players\Exceptions\InsufficientFunds;
 use App\Modules\Players\Services\PlayerWallet;
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 final class PurchasePetAsset
 {
-    public function __construct(private AssetAvailability $availability, private PlayerWallet $wallet, private PetLifecycle $lifecycle, private QuestJournal $journal) {}
+    public function __construct(private AssetAvailability $availability, private PlayerWallet $wallet, private PetLifecycle $lifecycle, private RecordQuestEvent $journal) {}
 
     public function handle(User $user, int $petId, PurchaseAssetData $data): void
     {

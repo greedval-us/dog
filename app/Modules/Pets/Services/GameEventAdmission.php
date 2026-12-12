@@ -11,7 +11,6 @@ use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\SkillRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventAdmissionData;
 use App\Modules\Pets\DTO\GameEventProtocol;
 use App\Modules\Pets\DTO\PetCompetitionSnapshot;
@@ -22,6 +21,7 @@ use App\Modules\Pets\Queries\GetPetEventProfile;
 use App\Modules\Pets\Queries\GetShowGroup;
 use App\Modules\Pets\Services\Events\GroupRingField;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * @phpstan-import-type Plan from GameEventProtocol
@@ -72,7 +72,7 @@ final class GameEventAdmission
     public function plan(GameEvent $event, Pet $pet, array $plan, ?GroupRingField $field = null): array
     {
         $stages = $plan['stages'] ?? [];
-        $regulated = EventRegulationData::isRegulated($event);
+        $regulated = $event->isRegulated();
         $stageCount = $regulated ? count($event->rules['stages'] ?? []) : 3;
         if (! is_array($stages) || ! array_is_list($stages) || $stageCount < 1 || $stageCount > 6 || count($stages) !== $stageCount) {
             throw new GameEventUnavailable('events.errors.plan');
@@ -86,7 +86,7 @@ final class GameEventAdmission
         }
         $result = ['stages' => $decisions];
         if ($regulated) {
-            $regulation = EventRegulationData::rules($event);
+            $regulation = $event->regulation();
             if (! $this->regulatedRules->validPlan($event->discipline, $regulation, $this->profiles->forRegistration($pet), $pet->ageMonthsAt($event->starts_at), $plan)) {
                 throw new GameEventUnavailable('events.errors.qualification');
             }
@@ -105,7 +105,7 @@ final class GameEventAdmission
         } elseif (array_key_exists('exhibition_class', $plan)) {
             throw new GameEventUnavailable('events.errors.exhibition_class');
         }
-        if (EventRegulationData::isGroupRing($event) && ! EventRegulationData::isProgenyRing($event)) {
+        if ($event->isGroupRing() && ! $event->isProgenyRing()) {
             $ids = $plan['member_ids'] ?? [];
             if ($decisions !== array_fill(0, $stageCount, 'balanced')) {
                 throw new GameEventUnavailable('events.errors.plan');
@@ -127,7 +127,7 @@ final class GameEventAdmission
             }
             sort($ids);
             $result['offspring_ids'] = $ids;
-            if (EventRegulationData::isGroupRing($event)) {
+            if ($event->isGroupRing()) {
                 if ($decisions !== array_fill(0, $stageCount, 'balanced')) {
                     throw new GameEventUnavailable('events.errors.plan');
                 }
@@ -155,8 +155,8 @@ final class GameEventAdmission
     /** @param Plan|null $plan */
     public function division(GameEvent $event, Pet $pet, ?array $plan = null): string
     {
-        if (EventRegulationData::isRegulated($event)) {
-            return $this->regulatedRules->division($event->discipline, EventRegulationData::rules($event), $this->profiles->forRegistration($pet), $plan ?? []);
+        if ($event->isRegulated()) {
+            return $this->regulatedRules->division($event->discipline, $event->regulation(), $this->profiles->forRegistration($pet), $plan ?? []);
         }
         if ($event->discipline === GameEventDiscipline::Conformation->value) {
             $class = $plan['exhibition_class'] ?? ExhibitionClass::availableAt($pet->ageMonthsAt($event->starts_at))[0]->value ?? null;
@@ -184,7 +184,7 @@ final class GameEventAdmission
         $pet->loadMissing(['dog', 'skills', 'sportRecords']);
         $offspring = [];
         $members = [];
-        if (EventRegulationData::isDocumentary($event)) {
+        if ($event->isDocumentary()) {
             $children = Pet::query()->whereIn('id', $plan['offspring_ids'] ?? throw new GameEventUnavailable('events.errors.offspring'))->orderBy('id')
                 ->with(['titles' => fn ($query) => $query->reorder()->orderBy('id')->select(['pet_id', 'discipline', 'frequency', 'code'])])->get();
             foreach ($children as $child) {
@@ -194,10 +194,10 @@ final class GameEventAdmission
                 ];
             }
         }
-        if (EventRegulationData::isGroupRing($event)) {
+        if ($event->isGroupRing()) {
             $source = $field->source ?? $this->groups->source($event) ?? throw new GameEventUnavailable('events.errors.progeny_entry');
             $frozenMembers = $field?->frozenMembers() ?? $this->groups->frozenMembers($event);
-            $ids = $plan[EventRegulationData::isProgenyRing($event) ? 'offspring_ids' : 'member_ids'] ?? [];
+            $ids = $plan[$event->isProgenyRing() ? 'offspring_ids' : 'member_ids'] ?? [];
             $entries = $field?->entries([$pet->id, ...$ids]) ?? $this->participants->ringMembers($event, $pet, $ids, $source);
             $entries->loadMissing(['pet.dog', 'pet.skills', 'pet.sportRecords']);
             $freezeAt = $this->groups->freezeAt($event, $source);
@@ -205,10 +205,11 @@ final class GameEventAdmission
                 $member = $individual->pet ?? throw new GameEventUnavailable('events.errors.progeny_entry');
                 $member->advanceTo($freezeAt, $this->decay);
                 $members[] = $frozenMembers[$member->id] ?? [...PetCompetitionSnapshot::fromPet($member, $this->skills, 'conformation'),
-                    'id' => $member->id, 'exhibition_class' => $individual->plan['exhibition_class'], 'grade' => $individual->result['grade'],
+                    'id' => $member->id, 'exhibition_class' => $individual->plan['exhibition_class'],
+                    'grade' => $individual->result['grade'] ?? throw new LogicException('A group member must have an individual show grade before freezing.'),
                     'gear' => $individual->snapshot['gear'] ?? [], 'modifiers' => $individual->snapshot['modifiers'] ?? [],
                     'age_months' => $member->ageMonthsAt($event->starts_at), 'show_entry_id' => $individual->id];
-                if (EventRegulationData::isProgenyRing($event) && $member->id !== $pet->id) {
+                if ($event->isProgenyRing() && $member->id !== $pet->id) {
                     $offspring[] = ['id' => $member->id, 'name' => $member->name, 'exterior' => $member->exterior ?? [], 'titles' => []];
                 }
             }
@@ -220,9 +221,9 @@ final class GameEventAdmission
             'exhibition_class' => $plan['exhibition_class'] ?? null,
             'gear' => $gear, 'modifiers' => CompetitionAmmunitionRules::combinedModifiers($gear), 'offspring' => $offspring,
             ...($members !== [] ? ['members' => $members] : []),
-            ...(EventRegulationData::isRegulated($event) ? [
-                'profile' => $profile ?? $this->profiles->forPet($pet), 'regulation' => EventRegulationData::rules($event),
-                ...($event->discipline === 'nosework' ? ['nosework_time_limit' => $this->regulatedRules->noseworkTimeLimit(EventRegulationData::rules($event), $plan)] : []),
+            ...($event->isRegulated() ? [
+                'profile' => $profile ?? $this->profiles->forPet($pet), 'regulation' => $event->regulation(),
+                ...($event->discipline === 'nosework' ? ['nosework_time_limit' => $this->regulatedRules->noseworkTimeLimit($event->regulation(), $plan)] : []),
                 ...($event->discipline === 'conformation' ? ['show_presentation_multipliers' => $this->regulatedRules->showPresentationMultipliers($event->rules)] : []),
             ] : []),
         ];

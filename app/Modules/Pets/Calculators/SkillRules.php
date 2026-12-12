@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Calculators;
 use App\Modules\Pets\DTO\PetStatSnapshot;
 use App\Modules\Pets\Enums\PetStat;
 
+/** @phpstan-type SkillLevel array{price: int, requirements: array<string, int>} */
 final class SkillRules
 {
     public const MAX_LEVEL = 5;
@@ -13,7 +14,11 @@ final class SkillRules
 
     private const int MAX_LESSON_PRICE = 1_000_000_000;
 
-    /** @param array<mixed>|null $levels */
+    /**
+     * @param  array<mixed>|null  $levels
+     *
+     * @phpstan-assert-if-true =non-empty-list<SkillLevel> $levels
+     */
     public function valid(?array $levels): bool
     {
         if ($levels === null || ! array_is_list($levels) || count($levels) !== self::MAX_LEVEL) {
@@ -70,13 +75,17 @@ final class SkillRules
         return true;
     }
 
-    /** @param array<mixed>|null $levels */
+    /**
+     * @param  array<mixed>|null  $levels
+     *
+     * @phpstan-assert-if-true =non-empty-list<SkillLevel> $levels
+     */
     public function hasLearnedLevel(?array $levels, bool $enabled, int $level, int $minimumLevel = 1): bool
     {
         return $enabled && $level >= 1 && $level >= $minimumLevel && $level <= self::MAX_LEVEL && $this->valid($levels);
     }
 
-    /** @param list<array{price: int, requirements: array<string, int>}>|null $levels */
+    /** @param list<SkillLevel>|null $levels */
     public function isActive(PetStatSnapshot $attributes, ?array $levels, bool $enabled, int $level, bool $retired): bool
     {
         return ! $retired && $this->hasLearnedLevel($levels, $enabled, $level)

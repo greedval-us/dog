@@ -11,6 +11,7 @@ use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerWallet;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -48,12 +49,35 @@ final class PetBoarding
                 ];
             }
         }
+        if ($windows === []) {
+            return [];
+        }
+
         $completed = [];
+        $pets = $pets->keyBy('id');
+        $pending = null;
         foreach ($windows as $window) {
             $through = min($at->getTimestamp(), $window['ends_at'] - 1);
-            if ($window['starts_at'] <= $through) {
-                $completed = [...$completed, ...$this->coverWindow($owner, $pets, $window, $through, $thresholds)];
+            if ($window['starts_at'] > $through) {
+                continue;
             }
+            $pending ??= $this->lockPendingCare($owner, $pets, $at);
+            foreach ($pending as $boundary => $receipts) {
+                if ($boundary > $through) {
+                    break;
+                }
+                if ($boundary > $window['starts_at']) {
+                    $this->purchaseHours($owner, $pets, $window, $boundary - 1);
+                }
+                foreach ($receipts as $care) {
+                    $pet = $pets->get($care->pet_id);
+                    if ($pet instanceof Pet && $this->careCompletion->complete($owner, $pet, $care, $care->ends_at, $thresholds)) {
+                        $completed[] = $care->id;
+                    }
+                }
+                unset($pending[$boundary]);
+            }
+            $this->purchaseHours($owner, $pets, $window, $through);
         }
         if ($owner->boarding_absences !== null) {
             $remaining = array_values(array_filter($owner->boarding_absences,
@@ -68,38 +92,49 @@ final class PetBoarding
     }
 
     /**
+     * Lock in pet ID order, then settle in finish order across all absence windows.
+     *
+     * @param  Collection<int, Pet>  $pets
+     * @return array<int, list<PetCareAction>>
+     */
+    private function lockPendingCare(User $owner, Collection $pets, CarbonImmutable $at): array
+    {
+        $busy = $pets->filter(fn (Pet $pet): bool => $pet->isActive() && $pet->activity_token !== null);
+        if ($busy->isEmpty()) {
+            return [];
+        }
+
+        $receipts = PetCareAction::query()->where('user_id', $owner->id)
+            ->whereNull('completed_at')->whereNull('cancelled_at')->where('ends_at', '<=', $at)
+            ->where(function (Builder $query) use ($busy): void {
+                foreach ($busy as $pet) {
+                    $query->orWhere(fn (Builder $pair) => $pair->where('pet_id', $pet->id)
+                        ->where('activity_token', $pet->activity_token));
+                }
+            })
+            ->orderBy('pet_id')->orderBy('id')->lockForUpdate()->get();
+
+        $pending = [];
+        foreach ($receipts->unique('pet_id') as $care) {
+            $pending[$care->ends_at->getTimestamp()][] = $care;
+        }
+        ksort($pending);
+
+        return $pending;
+    }
+
+    /**
      * @param  Collection<int, Pet>  $pets
      * @param  BoardingPeriod  $window
-     * @param  array<string, int>  $thresholds
-     * @return list<int>
      */
-    private function coverWindow(User $owner, Collection $pets, array $window, int $through, array &$thresholds): array
+    private function purchaseHours(User $owner, Collection $pets, array $window, int $through): void
     {
-        $completed = [];
         $candidates = [];
-        $laterCare = [];
-        $careBoundary = null;
         foreach ($pets as $pet) {
             if (! $pet->isActive()) {
                 continue;
             }
             $startsAt = $this->nextStart($pet, $window['starts_at']);
-            if ($pet->activity_token !== null) {
-                $care = PetCareAction::query()->where('user_id', $owner->id)->where('pet_id', $pet->id)
-                    ->where('activity_token', $pet->activity_token)->where('ends_at', '<=', CarbonImmutable::createFromTimestampUTC($through))
-                    ->whereNull('completed_at')->whereNull('cancelled_at')->lockForUpdate()->first();
-                if ($care !== null) {
-                    if ($care->ends_at->getTimestamp() <= $startsAt) {
-                        if ($this->careCompletion->complete($owner, $pet, $care, $care->ends_at, $thresholds)) {
-                            $completed[] = $care->id;
-                        }
-                        $startsAt = $this->nextStart($pet, $window['starts_at']);
-                    } else {
-                        $laterCare[$pet->id] = $care;
-                        $careBoundary = $careBoundary === null ? $care->ends_at->getTimestamp() : min($careBoundary, $care->ends_at->getTimestamp());
-                    }
-                }
-            }
             $petThrough = min($through, $pet->naturalDeathAt()->getTimestamp() - 1);
             if ($startsAt > $petThrough) {
                 continue;
@@ -111,21 +146,13 @@ final class PetBoarding
             }
             $candidates[$pet->id] = ['starts_at' => $startsAt, 'through' => $petThrough];
         }
-        if ($careBoundary !== null) {
-            foreach ($candidates as $petId => $candidate) {
-                $candidates[$petId]['through'] = min($candidate['through'], $careBoundary - 1);
-                if ($candidate['starts_at'] > $candidates[$petId]['through']) {
-                    unset($candidates[$petId]);
-                }
-            }
-        }
         $price = $window['hourly_price'] ?? $this->rules->hourlyPrice(PetBoardingPlan::from($window['plan']));
         $allocation = $this->rules->allocate($candidates, $owner->coins, $price);
         foreach ($allocation as $petId => $hours) {
             if ($hours < 1) {
                 continue;
             }
-            $pet = $pets->find($petId);
+            $pet = $pets->get($petId);
             if (! $pet instanceof Pet) {
                 continue;
             }
@@ -138,20 +165,6 @@ final class PetBoarding
             $pet->boarding_periods = [...($pet->boarding_periods ?? []), [...$window, 'starts_at' => $startsAt, 'ends_at' => $endsAt]];
             $pet->save();
         }
-        foreach ($laterCare as $petId => $care) {
-            if ($care->ends_at->getTimestamp() !== $careBoundary) {
-                continue;
-            }
-            $pet = $pets->find($petId);
-            if ($pet instanceof Pet && $this->careCompletion->complete($owner, $pet, $care, $care->ends_at, $thresholds)) {
-                $completed[] = $care->id;
-            }
-        }
-        if ($careBoundary !== null) {
-            $completed = [...$completed, ...$this->coverWindow($owner, $pets, $window, $through, $thresholds)];
-        }
-
-        return $completed;
     }
 
     private function nextStart(Pet $pet, int $idleAt): int

@@ -5,11 +5,11 @@ namespace App\Modules\Pets\Services;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Modules\Pets\Calculators\RegulatedEventResults;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\PreparedRegulatedEvent;
 use App\Modules\Pets\DTO\RegulatedEventCalculation;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Config;
+use LogicException;
 use Throwable;
 
 final class RegulatedEventPreparation
@@ -44,11 +44,12 @@ final class RegulatedEventPreparation
         $inputs = [];
         foreach ($entries as $entry) {
             $inputs[] = ['id' => $entry->id, 'operation_token' => $entry->operation_token, 'is_npc' => $entry->is_npc,
-                'division' => $entry->division, 'plan' => $entry->plan, 'snapshot' => $entry->snapshot];
+                'division' => $entry->division, 'plan' => $entry->plan,
+                'snapshot' => $entry->snapshot ?? throw new LogicException('A frozen regulated entry must have a snapshot.')];
         }
 
         return $this->calculator->calculate($event->discipline, $event->rules, $event->seed, $inputs,
-            EventRegulationData::isGroupRing($event), $placements ?? Config::integer('event_regulations.regulations.shows.placements'));
+            $event->isGroupRing(), $placements ?? Config::integer('event_regulations.regulations.shows.placements'));
     }
 
     /** @param Collection<int,GameEventEntry> $entries */

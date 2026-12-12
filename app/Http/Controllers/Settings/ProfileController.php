@@ -30,12 +30,12 @@ class ProfileController extends Controller
         abort_unless($user instanceof User, 403);
 
         return Inertia::render('settings/Profile', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
             'player' => fn () => $profile->handle($user)->toArray(),
             'avatarLimits' => config('doglive.avatar'),
-            'boarding' => $boarding->handle($user),
-            'telegram' => $telegram->handle($user, $request->session()->get('telegram.link_token')),
+            'boarding' => fn (): array => $boarding->handle($user),
+            'telegram' => fn (): array => $telegram->handle($user, $request->session()->get('telegram.link_token')),
         ]);
     }
 

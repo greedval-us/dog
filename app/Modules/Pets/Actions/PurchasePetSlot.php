@@ -3,7 +3,7 @@
 namespace App\Modules\Pets\Actions;
 
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\DTO\PurchasePetSlotData;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetPetSlotPrices;
@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 final class PurchasePetSlot
 {
-    public function __construct(private PlayerWallet $wallet, private QuestJournal $journal, private GetPetSlotPrices $prices) {}
+    public function __construct(private PlayerWallet $wallet, private RecordQuestEvent $journal, private GetPetSlotPrices $prices) {}
 
     public function handle(User $user, PurchasePetSlotData $data): void
     {

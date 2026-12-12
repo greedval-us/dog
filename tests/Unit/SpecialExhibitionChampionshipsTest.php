@@ -77,6 +77,22 @@ test('absolute winners require both legs of the same monthly edition', function 
     expect(in_array('EAAW', array_column($awards, 'code'), true))->toBe($eligible);
 })->with(['both legs' => ['cis', '2026-10', true], 'same leg' => ['president', '2026-10', false], 'different edition' => ['cis', '2026-11', false]]);
 
+test('paired winners use distinct entries and the earliest compatible second leg in each edition', function () {
+    $credentials = [
+        specialChampionshipCredential(1, 'EAW'),
+        specialChampionshipCredential(2, 'EAW', leg: 'cis', changes: ['entry_id' => 1]),
+        specialChampionshipCredential(3, 'EAW', leg: 'cis', edition: '2026-11'),
+        specialChampionshipCredential(4, 'EAW', leg: 'cis'),
+        specialChampionshipCredential(5, 'EAW', edition: '2026-11'),
+    ];
+
+    $awards = specialChampionshipRules()->calculate(specialChampionshipProfile(), array_reverse($credentials), 100);
+
+    $pairs = array_filter($awards, fn (array $award): bool => $award['code'] === 'EAAW');
+    expect(array_column($pairs, 'scope_key'))->toBe(['edition:2026-10', 'edition:2026-11']);
+    expect(array_column(array_column($pairs, 'details'), 'credential_title_ids'))->toBe([[1, 4], [3, 5]]);
+});
+
 test('RKF grand championships use named shows and do not reuse their own consumed proof', function () {
     $credentials = [specialChampionshipCredential(1, 'CH_RKF_CERT'), specialChampionshipCredential(2, 'CH_RKF_CERT', leg: 'cis'), specialChampionshipCredential(3, 'CH_RKF_CERT', 'russia', 'rkf_cup'), specialChampionshipCredential(4, 'CH_RKF_CERT', 'mazover', '')];
     $rules = specialChampionshipRules();

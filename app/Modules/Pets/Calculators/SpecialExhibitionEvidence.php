@@ -38,6 +38,9 @@ final readonly class SpecialExhibitionEvidence
     /** @var array<string,list<string>> */
     public array $grandTitles;
 
+    /** @var array<string,ExhibitionLegWinners> */
+    public array $legWinners;
+
     /**
      * @param  array<string,mixed>  $balance
      * @param  list<array<string,mixed>>  $credentials
@@ -62,6 +65,11 @@ final readonly class SpecialExhibitionEvidence
             }
         }
         $this->nationalByCode = $byCode;
+        $legWinners = [];
+        foreach ($balance['special_exhibitions']['absolute_winners'] ?? [] as $code => $policy) {
+            $legWinners[$code] = new ExhibitionLegWinners($this->legWinners($code, $policy), $policy);
+        }
+        $this->legWinners = $legWinners;
         $this->championships = $championships;
         $hasClub = (bool) ($profile['has_nkp'] ?? true);
         if (! $hasClub) {
@@ -154,7 +162,7 @@ final readonly class SpecialExhibitionEvidence
      * @param  array<string,mixed>  $policy
      * @return list<array<string,mixed>>
      */
-    public function legWinners(string $code, array $policy): array
+    private function legWinners(string $code, array $policy): array
     {
         return array_values(array_filter($this->nationalReceipts($policy['codes'], $code), fn (array $receipt): bool => $this->special($receipt, $policy['series'])));
     }

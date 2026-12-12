@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Modules\Pets\Actions\CancelGameEventEntry;
 use App\Modules\Pets\Actions\RegisterGameEvent;
 use App\Modules\Pets\Actions\UpdateGameEventEntry;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Queries\GetGameEvents;
@@ -147,7 +146,7 @@ class GameEventController extends Controller
         }
         Inertia::flash('toast', ['type' => 'success', 'message' => __($message)]);
 
-        return to_route('game-events.show', ($gameEvent->discipline === 'conformation' && EventRegulationData::isRegulated($gameEvent)) || EventRegulationData::isGroupRing($gameEvent)
+        return to_route('game-events.show', $gameEvent->allowsMultipleDogs()
             ? ['gameEvent' => $gameEvent, 'pet' => $entry->pet_id] : $gameEvent);
     }
 

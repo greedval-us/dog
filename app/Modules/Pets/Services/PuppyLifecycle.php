@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Services;
 use App\Models\BreedingLitter;
 use App\Models\Puppy;
 use App\Models\User;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Players\Enums\AchievementMetric;
 use App\Modules\Players\Enums\PlayerStatus;
 use App\Modules\Players\Services\PlayerNotifications;
@@ -46,7 +47,7 @@ final class PuppyLifecycle
         }
         $litters = $limit === null ? $births->select(['id', 'initiator_id'])->lazyById(100) : $births->select(['id', 'initiator_id'])->orderBy('id')->limit($limit)->get();
         foreach ($litters as $litter) {
-            $ownerIds = Puppy::query()->where('litter_id', $litter->id)->where('status', 'unborn')
+            $ownerIds = Puppy::query()->where('litter_id', $litter->id)->where('status', PuppyStatus::Unborn)
                 ->whereNotNull('user_id')->pluck('user_id')->push($litter->initiator_id)->filter()->unique()->sort()->values()->all();
             $settled += DB::transaction(function () use ($litter, $ownerIds, $at): int {
                 $owners = User::query()->whereIn('id', $ownerIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -54,19 +55,19 @@ final class PuppyLifecycle
                 if ($birth === null || $birth->delivered_at !== null || $birth->born_at->isAfter($at)) {
                     return 0;
                 }
-                $puppies = Puppy::query()->where('litter_id', $birth->id)->where('status', 'unborn')
+                $puppies = Puppy::query()->where('litter_id', $birth->id)->where('status', PuppyStatus::Unborn)
                     ->orderBy('id')->lockForUpdate()->get();
                 foreach ($puppies as $puppy) {
                     $owner = $owners->get($puppy->user_id);
                     $belongsToActivePlayer = $owner?->status === PlayerStatus::Active;
                     $puppy->forceFill([
-                        'status' => $belongsToActivePlayer ? 'pending' : 'kennel',
+                        'status' => $belongsToActivePlayer ? PuppyStatus::Pending : PuppyStatus::Kennel,
                         'user_id' => $belongsToActivePlayer ? $puppy->user_id : null,
                         'sale_price' => null,
                     ])->save();
                 }
                 $birth->forceFill(['delivered_at' => $at])->save();
-                foreach ($puppies->where('status', 'pending')->groupBy('user_id') as $puppyOwnerId => $ownedPuppies) {
+                foreach ($puppies->where('status', PuppyStatus::Pending)->groupBy('user_id') as $puppyOwnerId => $ownedPuppies) {
                     $puppyOwner = $owners->get($puppyOwnerId);
                     if ($puppyOwner !== null) {
                         $this->notifications->litterBorn($puppyOwner, $ownedPuppies->count());
@@ -80,7 +81,7 @@ final class PuppyLifecycle
                 return $puppies->count();
             }, attempts: 3);
         }
-        $expired = Puppy::query()->whereIn('status', ['pending', 'listed'])
+        $expired = Puppy::query()->whereIn('status', PuppyStatus::AWAITING_DECISION)
             ->where(fn (Builder $query): Builder => $query->where('expires_at', '<=', $at)->orWhereNull('user_id'));
         if ($puppyId !== null) {
             $expired->whereKey($puppyId);
@@ -95,12 +96,12 @@ final class PuppyLifecycle
                     User::query()->whereKey($candidate->user_id)->lockForUpdate()->first();
                 }
                 $puppy = Puppy::query()->lockForUpdate()->find($candidate->id);
-                if ($puppy === null || ! in_array($puppy->status, ['pending', 'listed'], true)
+                if ($puppy === null || ! $puppy->status->awaitsDecision()
                     || ($ownerId !== null && $puppy->user_id !== $ownerId)
                     || ($puppy->user_id !== null && $puppy->expires_at->isAfter($at))) {
                     return 0;
                 }
-                $puppy->forceFill(['status' => 'kennel', 'user_id' => null, 'sale_price' => null])->save();
+                $puppy->forceFill(['status' => PuppyStatus::Kennel, 'user_id' => null, 'sale_price' => null])->save();
 
                 return 1;
             }, attempts: 3);

@@ -43,7 +43,7 @@ class Dashboard extends Page
         $links = [];
         foreach ($sections as $class) {
             $resource = $this->getCore()->getContainer($class);
-            $links[$resource->getTitle()] = $resource->getIndexPage()->getUrl();
+            $links[$resource->getTitle()] = $resource->getIndexPageUrl();
         }
 
         return [

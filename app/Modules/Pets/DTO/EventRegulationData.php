@@ -4,58 +4,16 @@ namespace App\Modules\Pets\DTO;
 
 use App\Models\Dog;
 use App\Models\GameEvent;
-use App\Modules\Pets\Enums\GameEventDiscipline;
 
 final readonly class EventRegulationData
 {
-    public static function isRegulated(GameEvent $event): bool
-    {
-        return ($event->rules['version'] ?? 0) === 3;
-    }
-
-    public static function isProgenyRing(GameEvent $event): bool
-    {
-        return self::isRegulated($event) && $event->discipline === 'progeny' && (self::rules($event)['format'] ?? '') === 'progeny_ring';
-    }
-
-    public static function isGroupRing(GameEvent $event): bool
-    {
-        return self::isProgenyRing($event) || (self::isRegulated($event)
-            && in_array($event->discipline, ['couple', 'breeders'], true)
-            && (self::rules($event)['format'] ?? '') === $event->discipline.'_ring');
-    }
-
-    /** @param array<string,mixed> $plan
-     * @return list<int>
-     */
-    public static function memberIds(GameEvent $event, array $plan, ?int $anchor): array
-    {
-        $ids = $anchor === null ? [] : [$anchor];
-        if (self::isGroupRing($event)) {
-            $ids = [...$ids, ...($plan[self::isProgenyRing($event) ? 'offspring_ids' : 'member_ids'] ?? [])];
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    public static function isDocumentary(GameEvent $event): bool
-    {
-        return GameEventDiscipline::from($event->discipline)->isDocumentary() && ! self::isProgenyRing($event);
-    }
-
-    /** @return array<string, mixed> */
-    public static function rules(GameEvent $event): array
-    {
-        return is_array($event->rules['regulation'] ?? null) ? $event->rules['regulation'] : [];
-    }
-
     /** @return array<string, mixed>|null */
     public static function fromEvent(GameEvent $event, string $locale): ?array
     {
-        if (! self::isRegulated($event)) {
+        if (! $event->isRegulated()) {
             return null;
         }
-        $rules = self::rules($event);
+        $rules = $event->regulation();
         $rank = (string) ($rules['rank'] ?? 'qualifying');
         $sources = self::sources($event, $rules, $locale);
 

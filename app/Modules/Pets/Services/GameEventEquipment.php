@@ -8,7 +8,6 @@ use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Inventory\CanicrossKit;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventProtocol;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
@@ -24,7 +23,7 @@ final readonly class GameEventEquipment
      */
     public function prepare(User $user, GameEvent $event, Pet $pet, array $ids, bool $lock = false): array
     {
-        if ((GameEventDiscipline::from($event->discipline)->isDocumentary() || EventRegulationData::isGroupRing($event)) && $ids !== []) {
+        if ((GameEventDiscipline::from($event->discipline)->isDocumentary() || $event->isGroupRing()) && $ids !== []) {
             throw new GameEventUnavailable('events.errors.gear');
         }
         if (! array_is_list($ids) || count($ids) > count(CompetitionAmmunitionRules::SLOTS) || count(array_unique($ids)) !== count($ids)
@@ -53,7 +52,7 @@ final readonly class GameEventEquipment
                 || (in_array($spec['slot'], $requiredSlots, true) && $spec['phase'] !== 'performance')) {
                 throw new GameEventUnavailable('events.errors.gear');
             }
-            if (EventRegulationData::isRegulated($event) && $event->discipline === 'agility' && $spec['phase'] === 'performance') {
+            if ($event->isRegulated() && $event->discipline === 'agility' && $spec['phase'] === 'performance') {
                 throw new GameEventUnavailable('events.errors.agility_gear');
             }
             $slots[$spec['slot']] = true;

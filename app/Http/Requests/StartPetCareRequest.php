@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\User;
 use App\Modules\Pets\Calculators\PetCareRules;
-use App\Modules\Pets\Enums\DogSize;
+use App\Modules\Pets\Calculators\TrainingRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,13 +18,15 @@ class StartPetCareRequest extends FormRequest
     /** @return array<string, array<mixed>> */
     public function rules(PetCareRules $rules): array
     {
+        $variant = $this->input('variant');
+
         return [
             'variant' => ['required', 'string', 'max:32', Rule::when(
-                ! is_string($this->input('variant')) || preg_match('/^training:[1-9][0-9]*$/D', $this->input('variant')) !== 1,
-                [Rule::in(array_keys($rules->options(DogSize::Medium)))],
+                ! is_string($variant) || TrainingRules::trainingId($variant) === null,
+                [Rule::in($rules->variants())],
             )],
             'token' => ['required', 'uuid'],
-            'items' => ['present', 'array:food,collars,leashes,toys,care,clothing,sports'],
+            'items' => ['present', Rule::array($rules->itemCategories())],
             'items.*' => ['required', 'integer', 'min:1', 'distinct'],
         ];
     }

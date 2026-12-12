@@ -25,7 +25,8 @@ final class ExhibitionAwards
         $finalists = $event->entries()->where('status', 'completed')->where('rank', 1)
             ->where('result->eliminated', false)->orderBy('id')->get()
             ->filter(fn (GameEventEntry $entry): bool => ExhibitionClass::tryFrom($entry->snapshot['exhibition_class'] ?? '')?->competesForBreedTitles() ?? false)
-            ->groupBy(fn (GameEventEntry $entry): int => (int) $entry->snapshot['breed_id']);
+            ->groupBy(fn (GameEventEntry $entry): int => (int) ($entry->snapshot['breed_id']
+                ?? throw new LogicException('A breed finalist must have a breed in its snapshot.')));
 
         foreach ($finalists as $breedEntries) {
             $bestOfSex = [];
@@ -70,11 +71,15 @@ final class ExhibitionAwards
         if ($entry->is_npc || $entry->pet_id === null || $entry->user_id === null) {
             return;
         }
+        $snapshot = $entry->snapshot;
+        if (! isset($snapshot['breed_id'], $snapshot['exhibition_class'], $snapshot['sex'], $snapshot['age_months'])) {
+            throw new LogicException('An exhibition title requires the frozen breed, class, sex and age.');
+        }
         PetTitle::query()->firstOrCreate(['game_event_entry_id' => $entry->id, 'code' => $code], [
             'pet_id' => $entry->pet_id, 'game_event_id' => $event->id, 'discipline' => $event->discipline,
             'frequency' => $event->frequency, 'awarded_at' => $event->ends_at,
-            'breed_id' => $entry->snapshot['breed_id'], 'class_key' => $entry->snapshot['exhibition_class'],
-            'sex' => $entry->snapshot['sex'], 'age_months' => $entry->snapshot['age_months'], 'rank' => $entry->rank,
+            'breed_id' => $snapshot['breed_id'], 'class_key' => $snapshot['exhibition_class'],
+            'sex' => $snapshot['sex'], 'age_months' => $snapshot['age_months'], 'rank' => $entry->rank,
         ]);
     }
 }

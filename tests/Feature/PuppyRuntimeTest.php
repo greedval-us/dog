@@ -4,6 +4,7 @@ use App\Models\BreedingLitter;
 use App\Models\Pet;
 use App\Models\Puppy;
 use App\Models\User;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Pets\Services\PuppyLifecycle;
 
 beforeEach(function () {
@@ -28,12 +29,12 @@ test('owner synchronization bounds births and expirations and leaves foreign own
 
     expect(Puppy::query()->whereIn('id', $born->pluck('id'))->where('status', 'pending')->count())->toBe(2);
     expect(Puppy::query()->whereIn('id', $expired->modelKeys())->where('status', 'kennel')->count())->toBe(2);
-    expect($foreign->fresh()->status)->toBe('unborn');
-    expect($foreignExpired->fresh()->status)->toBe('listed');
+    expect($foreign->fresh()->status)->toBe(PuppyStatus::Unborn);
+    expect($foreignExpired->fresh()->status)->toBe(PuppyStatus::Listed);
     $this->artisan('puppies:transfer-expired')->assertSuccessful();
     expect(Puppy::query()->whereIn('id', $born->pluck('id'))->where('status', 'pending')->count())->toBe(3);
-    expect($foreign->fresh()->status)->toBe('pending');
-    expect($foreignExpired->fresh()->status)->toBe('kennel');
+    expect($foreign->fresh()->status)->toBe(PuppyStatus::Pending);
+    expect($foreignExpired->fresh()->status)->toBe(PuppyStatus::Kennel);
     expect(Puppy::query()->whereIn('id', $expired->modelKeys())->where('status', 'kennel')->count())->toBe(3);
 });
 
@@ -50,7 +51,7 @@ test('own puppy and breeding pages synchronize only a bounded owner batch', func
     $this->actingAs($owner)->get(route($route))->assertOk();
 
     expect(BreedingLitter::query()->whereIn('id', $litters->pluck('id'))->whereNotNull('delivered_at')->count())->toBe(1);
-    expect($foreign->fresh()->status)->toBe('unborn');
+    expect($foreign->fresh()->status)->toBe(PuppyStatus::Unborn);
 })->with(['puppies.index', 'breeding.index']);
 
 test('reading the market does not deliver or transfer any global puppy backlog', function () {
@@ -62,6 +63,6 @@ test('reading the market does not deliver or transfer any global puppy backlog',
     $this->actingAs($viewer)->get(route('puppies.market'))->assertOk();
 
     expect($foreignLitter->fresh()->delivered_at)->toBeNull();
-    expect($unborn->fresh()->status)->toBe('unborn');
-    expect($expired->fresh()->status)->toBe('listed');
+    expect($unborn->fresh()->status)->toBe(PuppyStatus::Unborn);
+    expect($expired->fresh()->status)->toBe(PuppyStatus::Listed);
 });

@@ -2,6 +2,10 @@
 
 namespace App\Modules\Pets\Calculators;
 
+/**
+ * @phpstan-type ClassResult array{entry:array<string,mixed>,runner:array<string,mixed>|null}
+ * @phpstan-type Classes array<string,ClassResult>
+ */
 final class RegulatedExhibitionAwards
 {
     /** @param array<string,mixed> $balance */
@@ -15,6 +19,28 @@ final class RegulatedExhibitionAwards
     public function calculate(array $regulation, array $entries): array
     {
         $awards = [];
+        $breeds = $this->classWinners($entries, $awards);
+        $bestOfBreeds = [];
+        foreach ($breeds as $sexes) {
+            $best = $this->judgeBreed($sexes, $regulation, $awards);
+            if ($best !== null) {
+                $bestOfBreeds[] = $best;
+            }
+        }
+        if (($regulation['rank'] ?? '') !== 'specialty') {
+            array_push($awards, ...$this->finalAwards($bestOfBreeds));
+        }
+
+        return $awards;
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $entries
+     * @param  list<array<string,mixed>>  $awards
+     * @return array<int,array<string,Classes>>
+     */
+    private function classWinners(array $entries, array &$awards): array
+    {
         $rings = [];
         foreach ($entries as $entry) {
             if (! ($entry['result']['eliminated'] ?? false) && in_array($entry['result']['grade'] ?? '', ['excellent', 'very_good', 'good'], true)) {
@@ -27,142 +53,208 @@ final class RegulatedExhibitionAwards
             $class = $entry['plan']['exhibition_class'] ?? 'progeny';
             $rings[($profile['breed_id'] ?? 0).':'.($profile['sex'] ?? 'male').':'.$class][] = $entry;
         }
-        $winners = [];
-        $runners = [];
-        foreach ($rings as $ring => $participants) {
+        $breeds = [];
+        foreach ($rings as $participants) {
             $participants = $this->sorted($participants);
             foreach (array_slice($participants, 0, $this->balance['regulations']['shows']['placements']) as $index => $entry) {
                 $awards[] = $this->award($entry, 'PLACE_'.($index + 1), 'placement', ['place' => $index + 1, 'class' => $entry['plan']['exhibition_class'] ?? 'progeny']);
             }
             $first = $participants[0];
-            if (in_array($first['result']['grade'] ?? '', ['excellent', 'very_promising'], true)) {
-                $winners[$ring] = $first;
-                $awards[] = $this->award($first, 'CW', 'comparison');
-                if (isset($participants[1]) && ($participants[1]['result']['grade'] ?? '') === 'excellent') {
-                    $runners[$ring] = $participants[1];
-                }
+            if (! in_array($first['result']['grade'] ?? '', ['excellent', 'very_promising'], true)) {
+                continue;
             }
+            $awards[] = $this->award($first, 'CW', 'comparison');
+            $profile = $this->profile($first);
+            $class = $first['plan']['exhibition_class'] ?? 'progeny';
+            $breeds[$profile['breed_id'] ?? 0][$profile['sex'] ?? 'male'][$class] = [
+                'entry' => $first,
+                'runner' => ($participants[1]['result']['grade'] ?? '') === 'excellent' ? $participants[1] : null,
+            ];
         }
-        $breeds = [];
-        foreach ($winners as $ring => $entry) {
-            $profile = $this->profile($entry);
-            $breeds[(string) ($profile['breed_id'] ?? 0)][$profile['sex'] ?? 'male'][$entry['plan']['exhibition_class'] ?? 'progeny'] = ['entry' => $entry, 'runner' => $runners[$ring] ?? null];
-        }
-        $bestOfBreeds = [];
+
+        return $breeds;
+    }
+
+    /**
+     * @param  array<string,Classes>  $sexes
+     * @param  array<string,mixed>  $regulation
+     * @param  list<array<string,mixed>>  $awards
+     * @return array<string,mixed>|null
+     */
+    private function judgeBreed(array $sexes, array $regulation, array &$awards): ?array
+    {
         $rank = $regulation['rank'] ?? 'qualifying';
         $certificateShow = in_array($rank, ['cac_cf', 'cac_rkf', 'cac_rkf_special', 'cacib', 'specialty'], true);
         $nationalShow = $certificateShow && ($regulation['country'] ?? 'RU') === 'RU';
-        foreach ($breeds as $sexes) {
-            $breedCandidates = [];
-            $young = [];
-            foreach ($sexes as $sex => $classes) {
-                $adult = [];
-                foreach (['intermediate', 'open', 'working', 'champion', 'club_champion'] as $class) {
-                    if (isset($classes[$class])) {
-                        $adult[] = $classes[$class]['entry'];
-                    }
-                }
-                $adult = $this->sorted($adult);
-                if ($adult !== []) {
-                    $best = $adult[0];
-                    $breedCandidates[] = $best;
-                    $awards[] = $this->award($best, $sex === 'male' ? 'BEST_MALE' : 'BEST_FEMALE', 'comparison');
-                    if ($certificateShow) {
-                        $perClass = in_array($rank, ['cacib', 'cac_rkf_special'], true);
-                        $certificate = $rank === 'specialty' ? 'KCHK' : 'CAC';
-                        $certificateAdults = array_values(array_filter($adult, fn (array $entry): bool => ($entry['plan']['exhibition_class'] ?? '') !== 'club_champion'));
-                        $certificateWinners = $perClass ? $certificateAdults : array_slice($certificateAdults, 0, 1);
-                        foreach ($nationalShow ? $certificateWinners : [] as $winner) {
-                            if ($this->certificateEligible($winner, $regulation)) {
-                                $awards[] = $this->award($winner, $certificate, 'certificate');
-                                $class = $winner['plan']['exhibition_class'];
-                                $reserveCandidates = $perClass ? [] : array_slice($certificateAdults, 1);
-                                if (isset($classes[$class]['runner'])) {
-                                    $reserveCandidates[] = $classes[$class]['runner'];
-                                }
-                                $reserve = $this->sorted($reserveCandidates)[0] ?? null;
-                                if ($reserve !== null && $this->certificateEligible($reserve, $regulation)) {
-                                    $awards[] = $this->award($reserve, 'R_'.$certificate, 'certificate', ['winner_championships' => $this->profile($winner)['championships'] ?? []]);
-                                }
-                            }
-                        }
-                        if ($nationalShow && in_array($rank, ['cac_rkf', 'cac_rkf_special', 'cacib'], true) && $this->certificateEligible($best, $regulation)) {
-                            $awards[] = $this->award($best, 'CH_RKF_CERT', 'certificate');
-                        }
-                        if ($rank === 'cacib' && $this->internationalEligible($best)) {
-                            $awards[] = $this->award($best, 'CACIB', 'certificate');
-                            $class = $best['plan']['exhibition_class'];
-                            $candidates = array_slice($adult, 1);
-                            if (isset($classes[$class]['runner'])) {
-                                $candidates[] = $classes[$class]['runner'];
-                            }
-                            $reserve = $this->sorted($candidates)[0] ?? null;
-                            if ($reserve !== null && $this->internationalEligible($reserve)) {
-                                $awards[] = $this->award($reserve, 'R_CACIB', 'certificate', ['winner_championships' => $this->profile($best)['championships'] ?? []]);
-                            }
-                        }
-                    }
-                }
-                foreach (['baby', 'puppy', 'junior', 'veteran'] as $class) {
-                    if (! isset($classes[$class])) {
-                        continue;
-                    }
-                    $entry = $classes[$class]['entry'];
-                    $young[$class][] = $entry;
-                    if (in_array($class, ['junior', 'veteran'], true)) {
-                        $breedCandidates[] = $entry;
-                        if ($certificateShow && $this->certificateEligible($entry, $regulation)) {
-                            if ($nationalShow) {
-                                $code = $rank === 'specialty' ? ($class === 'junior' ? 'JKCHK' : 'VKCHK') : ($class === 'junior' ? 'JCAC' : 'VCAC');
-                                $awards[] = $this->award($entry, $code, 'certificate');
-                                $reserve = $classes[$class]['runner'] ?? null;
-                                if ($reserve !== null && $this->certificateEligible($reserve, $regulation)) {
-                                    $awards[] = $this->award($reserve, 'R_'.$code, 'certificate', ['winner_championships' => $this->profile($entry)['championships'] ?? []]);
-                                }
-                            }
-                            if ($nationalShow && in_array($rank, ['cac_rkf', 'cac_rkf_special', 'cacib'], true)) {
-                                $awards[] = $this->award($entry, $class === 'junior' ? 'JCH_RKF_CERT' : 'VCH_RKF_CERT', 'certificate');
-                            }
-                            if ($rank === 'cacib' && $this->internationalEligible($entry)) {
-                                $awards[] = $this->award($entry, $class === 'junior' ? 'CACIB_J' : 'CACIB_V', 'certificate');
-                            }
-                        }
-                    }
+        $breedCandidates = [];
+        $young = [];
+        foreach ($sexes as $sex => $classes) {
+            $adult = [];
+            foreach (['intermediate', 'open', 'working', 'champion', 'club_champion'] as $class) {
+                if (isset($classes[$class])) {
+                    $adult[] = $classes[$class]['entry'];
                 }
             }
-            foreach ($young as $class => $candidates) {
-                $awards[] = $this->award($this->sorted($candidates)[0], 'BEST_'.strtoupper($class), 'comparison');
+            $adult = $this->sorted($adult);
+            if ($adult !== []) {
+                $best = $adult[0];
+                $breedCandidates[] = $best;
+                $awards[] = $this->award($best, $sex === 'male' ? 'BEST_MALE' : 'BEST_FEMALE', 'comparison');
+                if ($certificateShow) {
+                    array_push($awards, ...$this->adultCertificates($adult, $classes, $regulation, $nationalShow));
+                }
             }
-            $candidates = $this->sorted($breedCandidates);
-            if ($candidates !== []) {
-                $bob = $candidates[0];
-                $bestOfBreeds[] = $bob;
-                $awards[] = $this->award($bob, 'BOB', 'comparison');
-                $opposite = array_values(array_filter($candidates, fn (array $entry): bool => ($this->profile($entry)['sex'] ?? '') !== ($this->profile($bob)['sex'] ?? '')));
-                if ($opposite !== []) {
-                    $awards[] = $this->award($opposite[0], 'BOS', 'comparison');
+            foreach (['baby', 'puppy', 'junior', 'veteran'] as $class) {
+                if (! isset($classes[$class])) {
+                    continue;
+                }
+                $entry = $classes[$class]['entry'];
+                $young[$class][] = $entry;
+                if (in_array($class, ['junior', 'veteran'], true)) {
+                    $breedCandidates[] = $entry;
+                    if ($certificateShow && $this->certificateEligible($entry, $regulation)) {
+                        array_push($awards, ...$this->ageClassCertificates($class, $classes[$class], $regulation, $nationalShow));
+                    }
                 }
             }
         }
-        if ($rank !== 'specialty') {
-            $groups = [];
-            foreach ($bestOfBreeds as $entry) {
-                $group = $this->profile($entry)['fci_group'] ?? null;
-                if (is_int($group) && $group >= 1 && $group <= 10) {
-                    $groups[$group][] = $entry;
+        foreach ($young as $class => $candidates) {
+            $awards[] = $this->award($this->sorted($candidates)[0], 'BEST_'.strtoupper($class), 'comparison');
+        }
+        $candidates = $this->sorted($breedCandidates);
+        if ($candidates === []) {
+            return null;
+        }
+        $bob = $candidates[0];
+        $awards[] = $this->award($bob, 'BOB', 'comparison');
+        $opposite = array_values(array_filter($candidates, fn (array $entry): bool => ($this->profile($entry)['sex'] ?? '') !== ($this->profile($bob)['sex'] ?? '')));
+        if ($opposite !== []) {
+            $awards[] = $this->award($opposite[0], 'BOS', 'comparison');
+        }
+
+        return $bob;
+    }
+
+    /**
+     * @param  non-empty-list<array<string,mixed>>  $adult
+     * @param  Classes  $classes
+     * @param  array<string,mixed>  $regulation
+     * @return list<array<string,mixed>>
+     */
+    private function adultCertificates(array $adult, array $classes, array $regulation, bool $nationalShow): array
+    {
+        $awards = [];
+        $best = $adult[0];
+        $rank = $regulation['rank'];
+        if ($nationalShow) {
+            $perClass = in_array($rank, ['cacib', 'cac_rkf_special'], true);
+            $certificate = $rank === 'specialty' ? 'KCHK' : 'CAC';
+            $certificateAdults = array_values(array_filter($adult, fn (array $entry): bool => ($entry['plan']['exhibition_class'] ?? '') !== 'club_champion'));
+            $certificateWinners = $perClass ? $certificateAdults : array_slice($certificateAdults, 0, 1);
+            foreach ($certificateWinners as $winner) {
+                if (! $this->certificateEligible($winner, $regulation)) {
+                    continue;
+                }
+                $awards[] = $this->award($winner, $certificate, 'certificate');
+                $reserve = $this->reserve($winner, $classes, $perClass ? [] : array_slice($certificateAdults, 1));
+                if ($reserve !== null && $this->certificateEligible($reserve, $regulation)) {
+                    $awards[] = $this->reserveAward($reserve, $winner, $certificate);
                 }
             }
-            $finalists = [];
-            foreach ($groups as $group => $candidates) {
-                $ordered = $this->sorted($candidates);
-                foreach (array_slice($ordered, 0, $this->balance['regulations']['shows']['final_placements']) as $index => $entry) {
-                    $awards[] = $this->award($entry, 'BIG_'.($index + 1), 'comparison', ['place' => $index + 1, 'group' => $group]);
-                }
-                $finalists[] = $ordered[0];
+            if (in_array($rank, ['cac_rkf', 'cac_rkf_special', 'cacib'], true) && $this->certificateEligible($best, $regulation)) {
+                $awards[] = $this->award($best, 'CH_RKF_CERT', 'certificate');
             }
-            foreach (array_slice($this->sorted($finalists), 0, $this->balance['regulations']['shows']['final_placements']) as $index => $entry) {
-                $awards[] = $this->award($entry, 'BIS_'.($index + 1), 'comparison', ['place' => $index + 1]);
+        }
+        if ($rank === 'cacib' && $this->internationalEligible($best)) {
+            $awards[] = $this->award($best, 'CACIB', 'certificate');
+            $reserve = $this->reserve($best, $classes, array_slice($adult, 1));
+            if ($reserve !== null && $this->internationalEligible($reserve)) {
+                $awards[] = $this->reserveAward($reserve, $best, 'CACIB');
             }
+        }
+
+        return $awards;
+    }
+
+    /**
+     * @param  array<string,mixed>  $winner
+     * @param  Classes  $classes
+     * @param  list<array<string,mixed>>  $candidates
+     * @return array<string,mixed>|null
+     */
+    private function reserve(array $winner, array $classes, array $candidates): ?array
+    {
+        $class = $winner['plan']['exhibition_class'];
+        if (isset($classes[$class]['runner'])) {
+            $candidates[] = $classes[$class]['runner'];
+        }
+
+        return $this->sorted($candidates)[0] ?? null;
+    }
+
+    /**
+     * @param  array<string,mixed>  $reserve
+     * @param  array<string,mixed>  $winner
+     * @return array<string,mixed>
+     */
+    private function reserveAward(array $reserve, array $winner, string $code): array
+    {
+        return $this->award($reserve, 'R_'.$code, 'certificate', ['winner_championships' => $this->profile($winner)['championships'] ?? []]);
+    }
+
+    /**
+     * @param  ClassResult  $result
+     * @param  array<string,mixed>  $regulation
+     * @return list<array<string,mixed>>
+     */
+    private function ageClassCertificates(string $class, array $result, array $regulation, bool $nationalShow): array
+    {
+        $awards = [];
+        $entry = $result['entry'];
+        $rank = $regulation['rank'];
+        $prefix = $class === 'junior' ? 'J' : 'V';
+        if ($nationalShow) {
+            $code = $prefix.($rank === 'specialty' ? 'KCHK' : 'CAC');
+            $awards[] = $this->award($entry, $code, 'certificate');
+            $reserve = $result['runner'];
+            if ($reserve !== null && $this->certificateEligible($reserve, $regulation)) {
+                $awards[] = $this->reserveAward($reserve, $entry, $code);
+            }
+            if (in_array($rank, ['cac_rkf', 'cac_rkf_special', 'cacib'], true)) {
+                $awards[] = $this->award($entry, $prefix.'CH_RKF_CERT', 'certificate');
+            }
+        }
+        if ($rank === 'cacib' && $this->internationalEligible($entry)) {
+            $awards[] = $this->award($entry, 'CACIB_'.$prefix, 'certificate');
+        }
+
+        return $awards;
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $bestOfBreeds
+     * @return list<array<string,mixed>>
+     */
+    private function finalAwards(array $bestOfBreeds): array
+    {
+        $awards = [];
+        $groups = [];
+        foreach ($bestOfBreeds as $entry) {
+            $group = $this->profile($entry)['fci_group'] ?? null;
+            if (is_int($group) && $group >= 1 && $group <= 10) {
+                $groups[$group][] = $entry;
+            }
+        }
+        $finalists = [];
+        foreach ($groups as $group => $candidates) {
+            $ordered = $this->sorted($candidates);
+            foreach (array_slice($ordered, 0, $this->balance['regulations']['shows']['final_placements']) as $index => $entry) {
+                $awards[] = $this->award($entry, 'BIG_'.($index + 1), 'comparison', ['place' => $index + 1, 'group' => $group]);
+            }
+            $finalists[] = $ordered[0];
+        }
+        foreach (array_slice($this->sorted($finalists), 0, $this->balance['regulations']['shows']['final_placements']) as $index => $entry) {
+            $awards[] = $this->award($entry, 'BIS_'.($index + 1), 'comparison', ['place' => $index + 1]);
         }
 
         return $awards;

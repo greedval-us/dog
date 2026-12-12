@@ -6,7 +6,6 @@ use App\Models\Dog;
 use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Modules\Pets\Calculators\GameEventRandomness;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Generators\GameEventRosterParticipant;
 use App\Modules\Pets\Generators\GameEventShowFamily;
 
@@ -118,7 +117,7 @@ final class GameEventRoster
 
     private function familyShow(GameEvent $event): bool
     {
-        return $event->discipline === 'conformation' && EventRegulationData::isRegulated($event);
+        return $event->discipline === 'conformation' && $event->isRegulated();
     }
 
     /**
@@ -141,21 +140,21 @@ final class GameEventRoster
 
     private function initialSize(GameEvent $event): int
     {
-        return EventRegulationData::isGroupRing($event) ? 0
+        return $event->isGroupRing() ? 0
             : $this->randomness->rosterTarget($event->seed, (int) ($event->rules['field_size'] ?? 8));
     }
 
     /** @return list<Breed> */
     private function breeds(GameEvent $event): array
     {
-        $regulation = EventRegulationData::rules($event);
+        $regulation = $event->regulation();
         $query = Dog::query()->orderBy('id');
         if (isset($regulation['breedId'])) {
             $query->whereKey($regulation['breedId']);
         }
         $requiredRegistry = match (true) {
             ($regulation['system'] ?? '') === 'fci' => 'recognized_fci',
-            EventRegulationData::isRegulated($event) && $event->discipline === 'conformation' => 'recognized_rkf',
+            $event->isRegulated() && $event->discipline === 'conformation' => 'recognized_rkf',
             default => null,
         };
         $breeds = [];

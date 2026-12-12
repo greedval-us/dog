@@ -7,6 +7,7 @@ use App\Models\Pet;
 use App\Models\User;
 use App\Modules\Pets\Enums\PetSex;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use LogicException;
 
 /** @extends Factory<Pet> */
 class PetFactory extends Factory
@@ -27,7 +28,8 @@ class PetFactory extends Factory
     {
         return $this->afterMaking(function (Pet $pet): void {
             if (! array_key_exists('coat_color', $pet->getAttributes())) {
-                $pet->coat_color = array_key_first($pet->dog->coat_colors);
+                $pet->coat_color = array_key_first($pet->dog->coat_colors)
+                    ?? throw new LogicException('Specify a coat color for a breed with no default colors.');
             }
 
             foreach ($pet->dog->petDefaults() as $attribute => $value) {

@@ -10,6 +10,7 @@ use App\Modules\Pets\Calculators\BreedingGeneticsCalculator;
 use App\Modules\Pets\Calculators\BreedingRules;
 use App\Modules\Pets\Calculators\ListingPriceRules;
 use App\Modules\Pets\Calculators\PetAgeRules;
+use App\Modules\Pets\DTO\PetStatSnapshot;
 use App\Modules\Pets\DTO\PetTitleData;
 use App\Modules\Pets\Enums\PetSex;
 use App\Modules\Pets\Enums\PetStat;
@@ -17,6 +18,7 @@ use App\Modules\Players\Calculators\PlayerLevelRules;
 use App\Modules\Players\Enums\PlayerStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use LogicException;
 
 final class GetBreedingBoard
 {
@@ -66,7 +68,14 @@ final class GetBreedingBoard
             'dogs' => $candidates->dogs->map($card)->all(),
             'ownListings' => $candidates->ownListings->map(fn (BreedingListing $listing): array => ['id' => $listing->id, 'petId' => $listing->pet_id, 'price' => $listing->price, 'isActive' => $listing->is_active])->all(),
             'listingPagination' => $candidates->listingPagination,
-            'listings' => $candidates->listings->map(fn (BreedingListing $listing): array => ['id' => $listing->id, 'price' => $listing->price, 'owner' => ['username' => $listing->user->username], 'pet' => $card($listing->pet)])->values()->all(),
+            'listings' => $candidates->listings->map(function (BreedingListing $listing) use ($card): array {
+                $owner = $listing->user ?? throw new LogicException('A visible breeding listing requires an owner.');
+
+                return [
+                    'id' => $listing->id, 'price' => $listing->price,
+                    'owner' => ['username' => $owner->username], 'pet' => $card($listing->pet),
+                ];
+            })->values()->all(),
             'partners' => $candidates->partners->map(fn (BreedingPartner $partner): array => ['id' => $partner->id, 'price' => $partner->price, 'pet' => $card($partner->pet)])->all(),
             'selection' => ['petId' => $selected?->id, 'kind' => $chosen === null ? null : $kind, 'partnerId' => $chosen?->id],
             'ownPair' => $ownPair,
@@ -122,11 +131,13 @@ final class GetBreedingBoard
     /** @return array<string,mixed> */
     private function parent(Pet $pet, string $locale, ?string $reason): array
     {
-        $stats = [];
-        foreach (PetStat::cases() as $stat) {
-            $stats[$stat->value] = ['value' => (int) $pet->getAttribute($stat->value), 'potential' => (int) $pet->getAttribute($stat->potentialColumn())];
-        }
-
-        return ['id' => $pet->id, 'name' => $pet->name, 'sex' => $pet->sex->value, 'breed' => $pet->dog->breed, 'breedName' => $pet->dog->localizedName($locale), 'coatColor' => $pet->coat_color, 'coatColorLabel' => $pet->dog->coat_colors[$pet->coat_color][$locale] ?? $pet->coat_color, 'generation' => $pet->generation, 'stats' => $stats, 'exterior' => $pet->exterior, 'titles' => PetTitleData::fromPet($pet, $locale), 'reason' => $reason, 'cooldownUntil' => $pet->breeding_available_at?->toIso8601String()];
+        return [
+            'id' => $pet->id, 'name' => $pet->name, 'sex' => $pet->sex->value,
+            'breed' => $pet->dog->breed, 'breedName' => $pet->dog->localizedName($locale),
+            'coatColor' => $pet->coat_color, 'coatColorLabel' => $pet->dog->coat_colors[$pet->coat_color][$locale] ?? $pet->coat_color,
+            'generation' => $pet->generation, 'stats' => PetStatSnapshot::fromPet($pet)->withPotentials(),
+            'exterior' => $pet->exterior, 'titles' => PetTitleData::fromPet($pet, $locale),
+            'reason' => $reason, 'cooldownUntil' => $pet->breeding_available_at?->toIso8601String(),
+        ];
     }
 }

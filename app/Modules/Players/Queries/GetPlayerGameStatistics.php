@@ -63,13 +63,13 @@ final class GetPlayerGameStatistics
         }
         if ($metrics === null) {
             $titles = $this->earnedTitles()->where('entries.user_id', $user->id)
-                ->selectRaw('count(*) AS titles_count, count(DISTINCT titles.pet_id) AS dogs_count')->first();
+                ->selectRaw('count(*) AS titles_count, count(DISTINCT titles.pet_id) AS dogs_count')->firstOrFail();
             $statistics['titlesCount'] = (int) $titles->titles_count;
             $statistics['titledDogsCount'] = (int) $titles->dogs_count;
         }
         if ($this->requested($metrics, [AchievementMetric::LittersBorn])) {
             $litters = DB::table('breeding_litters')->where('initiator_id', $user->id)
-                ->selectRaw('count(*) AS started, count(delivered_at) AS born')->first();
+                ->selectRaw('count(*) AS started, count(delivered_at) AS born')->firstOrFail();
             $statistics['littersStarted'] = (int) $litters->started;
             $statistics['littersBorn'] = (int) $litters->born;
         }
@@ -84,7 +84,7 @@ final class GetPlayerGameStatistics
                 ->selectRaw("count(CASE WHEN kind = 'keep' AND user_id = ? THEN 1 END) AS kept", [$user->id])
                 ->selectRaw("count(CASE WHEN kind = 'purchase' AND user_id = ? THEN 1 END) AS purchased", [$user->id])
                 ->selectRaw("count(CASE WHEN kind = 'purchase' AND seller_id = ? AND user_id IS NOT NULL AND user_id <> seller_id THEN 1 END) AS sold", [$user->id])
-                ->selectRaw("COALESCE(sum(CASE WHEN kind = 'purchase' AND seller_id = ? AND user_id IS NOT NULL AND user_id <> seller_id THEN price ELSE 0 END), 0) AS sale_coins", [$user->id])->first();
+                ->selectRaw("COALESCE(sum(CASE WHEN kind = 'purchase' AND seller_id = ? AND user_id IS NOT NULL AND user_id <> seller_id THEN price ELSE 0 END), 0) AS sale_coins", [$user->id])->firstOrFail();
             $statistics['puppiesKept'] = (int) $totals->kept;
             $statistics['puppiesPurchased'] = (int) $totals->purchased;
             $statistics['puppiesSold'] = (int) $totals->sold;
@@ -97,7 +97,7 @@ final class GetPlayerGameStatistics
                 ->joinSub($titles, 'earned', 'earned.pet_id', '=', 'puppies.pet_id')
                 ->where('litters.initiator_id', $user->id)->whereNotNull('litters.delivered_at')
                 ->selectRaw('count(DISTINCT puppies.id) AS titled, count(DISTINCT puppies.id) FILTER (WHERE earned.rank = 1) AS winning')
-                ->first();
+                ->firstOrFail();
             $statistics['titledOffspring'] = (int) $offspring->titled;
             $statistics['winningTitledOffspring'] = (int) $offspring->winning;
         }

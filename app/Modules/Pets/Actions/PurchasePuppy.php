@@ -2,24 +2,22 @@
 
 namespace App\Modules\Pets\Actions;
 
-use App\Models\CurrencyTransaction;
 use App\Models\Puppy;
 use App\Models\PuppyPlacement;
 use App\Models\User;
 use App\Modules\Pets\Calculators\PetAgeRules;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PetLifecycle;
 use App\Modules\Pets\Services\PuppyLifecycle;
 use App\Modules\Pets\Services\PuppyPlacementService;
 use App\Modules\Players\Enums\PlayerStatus;
-use App\Modules\Players\Exceptions\InsufficientFunds;
-use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class PurchasePuppy
 {
-    public function __construct(private PuppyLifecycle $puppies, private PetLifecycle $lifecycle, private PuppyPlacementService $placements, private PlayerWallet $wallet) {}
+    public function __construct(private PuppyLifecycle $puppies, private PetLifecycle $lifecycle, private PuppyPlacementService $placements) {}
 
     /** A null seller identifies an offer from the kennel. */
     public function handle(User $user, int $puppyId, string $name, int $expectedPrice, ?int $expectedSellerId, string $token): PuppyPlacement
@@ -49,40 +47,25 @@ final class PurchasePuppy
                     return $existing;
                 }
                 $puppy = Puppy::query()->lockForUpdate()->findOrFail($puppyId);
-                if ($puppy->status !== ($expectedSellerId === null ? 'kennel' : 'listed')
+                if ($puppy->status !== ($expectedSellerId === null ? PuppyStatus::Kennel : PuppyStatus::Listed)
                     || $puppy->user_id !== $expectedSellerId || $puppy->user_id === $buyer->id
                     || $puppy->litter->born_at->lessThanOrEqualTo(now()->subSeconds(PetAgeRules::MINIMUM_LIFESPAN_SECONDS))) {
                     throw new PetUnavailable('This puppy is no longer available to purchase.');
                 }
-                $seller = $puppy->status === 'listed' ? $owners->get($puppy->user_id) : null;
-                if ($puppy->status === 'listed' && ($seller === null || $seller->status !== PlayerStatus::Active
+                $seller = $expectedSellerId === null ? null : $owners->get($expectedSellerId);
+                if ($puppy->status === PuppyStatus::Listed && ($seller === null || $seller->status !== PlayerStatus::Active
                     || $puppy->expires_at->lessThanOrEqualTo(now()))) {
                     throw new PetUnavailable('This puppy is no longer available to purchase.');
                 }
-                $price = $puppy->status === 'kennel' ? config('doglive.kennel_price') : $puppy->sale_price;
+                $price = $puppy->status === PuppyStatus::Kennel ? config('doglive.kennel_price') : $puppy->sale_price;
                 if (! is_int($price) || $price < 1 || $price !== $expectedPrice) {
                     throw new PetUnavailable('The price has changed. Refresh the page before purchasing.');
                 }
                 foreach ($owners as $lockedOwner) {
                     $this->lifecycle->assertCanAdvance($lockedOwner);
                 }
-                if ($buyer->pets()->active()->count() >= $buyer->pet_slots) {
-                    throw new PetUnavailable('You need a free dog slot. Unlock a place on the My dog page.');
-                }
-                $operationKey = 'puppy-purchase:'.$token;
-                if (CurrencyTransaction::query()->whereIn('user_id', $ownerIds)->whereRaw('LOWER(operation_key) = ?', [$operationKey])->exists()) {
-                    throw new PetUnavailable('This puppy purchase was already paid for, but its receipt is unavailable. Check your dogs before trying again.');
-                }
-                try {
-                    $this->wallet->change($buyer, 'coins', -$price, $operationKey, 'puppy_purchase');
-                } catch (InsufficientFunds) {
-                    throw new PetUnavailable('You do not have enough coins for this puppy.');
-                }
-                if ($seller !== null) {
-                    $this->wallet->change($seller, 'coins', $price, $operationKey, 'puppy_sale');
-                }
 
-                return $this->placements->place($buyer, $puppy, $name, $token, 'purchase', $price, $seller?->id);
+                return $this->placements->place($buyer, $puppy, $name, $token, 'purchase', $price, $seller);
             }, attempts: 3);
         } catch (PetUnavailable $exception) {
             $this->puppies->synchronize($puppyId);

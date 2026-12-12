@@ -42,7 +42,7 @@ final class GameEventSchedule
             array_map(static fn (Dog $breed): array => $breed->getAttributes(), $breeds),
             RegulatedEventSimulator::VERSION, GameEventRoster::SHOW_FAMILY_VERSION,
             config('game-events'), config('event_regulations'), config('event_breeds'),
-            config('sport_titles.minimum_participants'), config('special_exhibitions.sources'),
+            config('sport_titles.minimum_participants'), config('sport_titles.nosework_strict_first_place'), config('special_exhibitions.sources'),
         ]));
         $fingerprint = $at->toDateString().':'.$inputs;
         $completed = Cache::get(self::COMPLETED_KEY);
@@ -80,8 +80,12 @@ final class GameEventSchedule
     /** @param list<Dog> $breeds */
     private function prepareCalendar(CarbonImmutable $at, array $breeds, ?string $inputs = null, ?int $batchSize = null): bool
     {
-        $schedule = new ScheduledEventRules(config('game-events.regulation_calendar'), config('event_regulations'),
-            array_map(static fn (Dog $breed): int => $breed->id, $breeds));
+        $schedule = new ScheduledEventRules(
+            config('game-events.regulation_calendar'),
+            config('event_regulations'),
+            array_map(static fn (Dog $breed): int => $breed->id, $breeds),
+            config('sport_titles.nosework_strict_first_place', true),
+        );
         // Slot indices are relative to today. Keep the cursor at midnight, but certify only a full pass for today's horizon.
         $progress = $batchSize === null ? null : Cache::get(self::PROGRESS_KEY);
         if (($progress['inputs'] ?? null) !== $inputs) {

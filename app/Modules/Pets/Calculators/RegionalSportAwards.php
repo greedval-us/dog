@@ -18,23 +18,7 @@ final class RegionalSportAwards
             return $this->base->calculate($discipline, $regulation, $entries);
         }
         $entries = array_values(array_filter($entries, $this->started(...)));
-        $awards = array_values(array_filter($this->base->calculate($discipline, $regulation, $entries), fn (array $award): bool => ! in_array($award['kind'], ['certificate', 'championship'], true)));
-        if ($discipline === 'canicross') {
-            $startersByDivision = array_count_values(array_column($entries, 'division'));
-            $entryDivisions = array_column($entries, 'division', 'id');
-            $awards = array_values(array_filter($awards, fn (array $award): bool => $award['code'] !== 'RACE_QUALIFICATION'
-                || ($startersByDivision[$entryDivisions[$award['entry_id']]] ?? 0) >= 3));
-        }
-        if ($discipline === 'agility' && ($regulation['format'] ?? '') === 'agility_combined') {
-            $awards = array_values(array_filter($awards, fn (array $award): bool => $award['code'] !== 'AGILITY_QUALIFICATION'));
-            $agilityEntries = array_map(fn (array $entry): array => [...$entry, 'result' => $entry['result']['legs']['agility'] ?? ['eliminated' => true, 'qualified' => false]], $entries);
-            $qualifications = $this->base->calculate('agility', [...$regulation, 'format' => 'agility', 'rank' => 'qualifying'], $agilityEntries);
-            foreach ($qualifications as $qualification) {
-                if ($qualification['code'] === 'AGILITY_QUALIFICATION') {
-                    $awards[] = $qualification;
-                }
-            }
-        }
+        $awards = $this->baseAwards($discipline, $regulation, $entries);
         $certificate = $this->balance['certificate_codes'][$discipline] ?? null;
         if (! is_string($certificate)) {
             return $awards;
@@ -63,7 +47,7 @@ final class RegionalSportAwards
                 $rank = (int) ($entry['rank'] ?? 0);
                 $profile = $this->profile($entry);
                 $breed = (int) ($profile['breed_id'] ?? 0);
-                $firstInBreed = $rank > 0 && ! isset($breedWinners[$breed]);
+                $firstInBreed = $breed > 0 && $rank > 0 && ! isset($breedWinners[$breed]);
                 if ($rank > 0) {
                     $breedWinners[$breed] = true;
                 }
@@ -71,8 +55,6 @@ final class RegionalSportAwards
                     || ! $this->meetsNorm($discipline, $regulation, $entry, $norm)) {
                     continue;
                 }
-                $pedigreed = ($profile['registered'] ?? false) && ($profile['recognized_rkf'] ?? false)
-                    && ($breedScope || $discipline !== 'canicross' || ($profile['race_category'] ?? '4') !== '4');
                 if (($regulation['system'] ?? 'rkf') === 'fci') {
                     if ($discipline === 'agility' && ! $breedScope && ($profile['registered'] ?? false) && ($profile['recognized_fci'] ?? false)
                         && ($regulation['rank'] ?? '') === 'certificate' && $rank <= 2) {
@@ -82,37 +64,100 @@ final class RegionalSportAwards
 
                     continue;
                 }
-                $eventRank = $regulation['rank'] ?? 'qualifying';
-                $title = match ($eventRank) {
-                    'championship' => 'SPORT_CH_RUS', 'cup' => 'SPORT_CUP_RUS',
-                    'cac_rkf', 'cac_rkf_special' => $breedScope ? 'SPORT_BREED_RKF' : 'SPORT_CH_RKF', default => null,
-                };
-                if ($rank === 1 && $title !== null && ($pedigreed || in_array($title, ['SPORT_CH_RUS', 'SPORT_CUP_RUS'], true))) {
-                    $awards[] = $this->award($entry, $title, 'championship', $regulation, $discipline);
-                }
-                if (! $pedigreed || ($discipline === 'nosework' && $rank !== 1 && ($this->balance['nosework_strict_first_place'] ?? true))) {
-                    continue;
-                }
-                if ($breedScope) {
-                    if (($eventRank === 'certificate' && $rank === 1) || ($title === 'SPORT_BREED_RKF' && $rank === 2)) {
-                        $awards[] = $this->award($entry, $certificate.'_BREED', 'certificate', $regulation, $discipline);
-                    }
-
-                    continue;
-                }
-                if (($eventRank === 'certificate' && $rank === 1) || ($title !== null && $rank === 2)) {
-                    $awards[] = $this->award($entry, $certificate, 'certificate', $regulation, $discipline);
-                }
-                if ($rank <= 3) {
-                    $awards[] = $this->award($entry, 'REG_'.$certificate, 'certificate', $regulation, $discipline);
-                }
-                if ($firstInBreed && $breed > 0 && in_array($eventRank, ['championship', 'cup'], true)) {
-                    $awards[] = $this->award($entry, $certificate.'_BREED', 'certificate', $regulation, $discipline);
+                foreach ($this->nationalAwards($discipline, $regulation, $entry, $certificate, $breedScope, $firstInBreed) as $award) {
+                    $awards[] = $award;
                 }
             }
         }
 
         return $awards;
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @param  list<array<string,mixed>>  $entries
+     * @return list<array<string,mixed>>
+     */
+    private function baseAwards(string $discipline, array $regulation, array $entries): array
+    {
+        $awards = array_values(array_filter($this->base->calculate($discipline, $regulation, $entries), fn (array $award): bool => ! in_array($award['kind'], ['certificate', 'championship'], true)));
+        if ($discipline === 'canicross') {
+            $startersByDivision = array_count_values(array_column($entries, 'division'));
+            $entryDivisions = array_column($entries, 'division', 'id');
+            $awards = array_values(array_filter($awards, fn (array $award): bool => $award['code'] !== 'RACE_QUALIFICATION'
+                || ($startersByDivision[$entryDivisions[$award['entry_id']]] ?? 0) >= 3));
+        }
+        if ($discipline === 'agility' && ($regulation['format'] ?? '') === 'agility_combined') {
+            $awards = array_values(array_filter($awards, fn (array $award): bool => $award['code'] !== 'AGILITY_QUALIFICATION'));
+            $agilityEntries = array_map(fn (array $entry): array => [...$entry, 'result' => $entry['result']['legs']['agility'] ?? ['eliminated' => true, 'qualified' => false]], $entries);
+            $qualifications = $this->base->calculate('agility', [...$regulation, 'format' => 'agility', 'rank' => 'qualifying'], $agilityEntries);
+            foreach ($qualifications as $qualification) {
+                if ($qualification['code'] === 'AGILITY_QUALIFICATION') {
+                    $awards[] = $qualification;
+                }
+            }
+        }
+
+        return $awards;
+    }
+
+    /**
+     * @param  array<string,mixed>  $regulation
+     * @param  array<string,mixed>  $entry
+     * @return list<array<string,mixed>>
+     */
+    private function nationalAwards(
+        string $discipline,
+        array $regulation,
+        array $entry,
+        string $certificate,
+        bool $breedScope,
+        bool $firstInBreed,
+    ): array {
+        $awards = [];
+        $profile = $this->profile($entry);
+        $pedigreed = ($profile['registered'] ?? false) && ($profile['recognized_rkf'] ?? false)
+            && ($breedScope || $discipline !== 'canicross' || ($profile['race_category'] ?? '4') !== '4');
+        $rank = (int) $entry['rank'];
+        $eventRank = $regulation['rank'] ?? 'qualifying';
+        $title = match ($eventRank) {
+            'championship' => 'SPORT_CH_RUS', 'cup' => 'SPORT_CUP_RUS',
+            'cac_rkf', 'cac_rkf_special' => $breedScope ? 'SPORT_BREED_RKF' : 'SPORT_CH_RKF', default => null,
+        };
+        if ($rank === 1 && $title !== null && ($pedigreed || in_array($title, ['SPORT_CH_RUS', 'SPORT_CUP_RUS'], true))) {
+            $awards[] = $this->award($entry, $title, 'championship', $regulation, $discipline);
+        }
+        if (! $pedigreed || ($rank !== 1 && $this->requiresFirstPlace($discipline, $regulation))) {
+            return $awards;
+        }
+        if ($breedScope) {
+            if (($eventRank === 'certificate' && $rank === 1) || ($title === 'SPORT_BREED_RKF' && $rank === 2)) {
+                $awards[] = $this->award($entry, $certificate.'_BREED', 'certificate', $regulation, $discipline);
+            }
+
+            return $awards;
+        }
+        if (($eventRank === 'certificate' && $rank === 1) || ($title !== null && $rank === 2)) {
+            $awards[] = $this->award($entry, $certificate, 'certificate', $regulation, $discipline);
+        }
+        if ($rank <= 3) {
+            $awards[] = $this->award($entry, 'REG_'.$certificate, 'certificate', $regulation, $discipline);
+        }
+        if ($firstInBreed && in_array($eventRank, ['championship', 'cup'], true)) {
+            $awards[] = $this->award($entry, $certificate.'_BREED', 'certificate', $regulation, $discipline);
+        }
+
+        return $awards;
+    }
+
+    /** @param array<string,mixed> $regulation */
+    private function requiresFirstPlace(string $discipline, array $regulation): bool
+    {
+        return $discipline === 'nosework' && match ($regulation['certificatePolicy'] ?? null) {
+            NoseworkEntryRules::FIRST_PLACE => true,
+            NoseworkEntryRules::STANDARD_PLACEMENTS => false,
+            default => $this->balance['nosework_strict_first_place'] ?? true,
+        };
     }
 
     /** @param array<string,mixed> $entry */
@@ -227,6 +272,6 @@ final class RegionalSportAwards
         return ['entry_id' => $entry['id'], 'code' => $code, 'kind' => $kind, 'scope_key' => '', 'details' => [...$details,
             'policy_version' => 2, 'source_keys' => $sources, 'sport_scope' => $regulation['sportScope'] ?? 'general',
             'region' => $regulation['region'] ?? '', 'breed_id' => $this->profile($entry)['breed_id'] ?? null,
-            'nw_strict_first_place' => $discipline === 'nosework' && ($this->balance['nosework_strict_first_place'] ?? true)]];
+            'nw_strict_first_place' => $this->requiresFirstPlace($discipline, $regulation)]];
     }
 }

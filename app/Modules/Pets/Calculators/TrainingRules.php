@@ -7,6 +7,24 @@ use App\Modules\Pets\Enums\PetStat;
 
 final class TrainingRules
 {
+    public const string EQUIPMENT_CATEGORY = 'sports';
+
+    public static function variant(int $id): string
+    {
+        return 'training:'.$id;
+    }
+
+    public static function trainingId(string $variant): ?int
+    {
+        if (preg_match('/\Atraining:([1-9][0-9]*)\z/', $variant, $matches) !== 1) {
+            return null;
+        }
+
+        $id = filter_var($matches[1], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $id === false ? null : $id;
+    }
+
     /** @param array<string, mixed> $gains
      * @param  array<string, mixed>  $costs
      */

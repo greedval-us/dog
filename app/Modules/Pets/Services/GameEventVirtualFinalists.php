@@ -7,7 +7,6 @@ use App\Models\GameEventEntry;
 use App\Modules\Pets\Calculators\GameEventRandomness;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\ShowGroupRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\GameEventProtocol;
 use App\Modules\Pets\Enums\ExhibitionClass;
 use InvalidArgumentException;
@@ -19,13 +18,13 @@ final class GameEventVirtualFinalists
     /** The caller holds the ring lock. Available is the total space left after admitting players. */
     public function fill(GameEvent $ring, GameEvent $source, int $available): void
     {
-        if ($available < 1 || ! EventRegulationData::isGroupRing($ring) || $source->status !== 'settled'
+        if ($available < 1 || ! $ring->isGroupRing() || $source->status !== 'settled'
             || $source->id !== ($ring->rules['linked_show_id'] ?? null) || $source->discipline !== 'conformation'
-            || ! EventRegulationData::isRegulated($source) || ! in_array($ring->status, ['registration', 'frozen'], true)) {
+            || ! $source->isRegulated() || ! in_array($ring->status, ['registration', 'frozen'], true)) {
             return;
         }
 
-        $regulation = EventRegulationData::rules($ring);
+        $regulation = $ring->regulation();
         $families = [];
         $entries = $source->entries()->where('is_npc', true)->where('status', 'completed')
             ->whereNotNull('snapshot->show_family->family')->orderBy('id')->get(['id', 'status', 'snapshot', 'plan', 'result']);
@@ -130,7 +129,7 @@ final class GameEventVirtualFinalists
     {
         $anchor = $members[0];
         $others = array_slice($members, 1);
-        $isProgeny = EventRegulationData::isProgenyRing($ring);
+        $isProgeny = $ring->isProgenyRing();
         $key = $ring->id.':show-family:'.$family;
         $offspring = $isProgeny ? array_map(static fn (array $child): array => [
             'id' => $child['id'], 'name' => $child['name'], 'exterior' => $child['exterior'], 'titles' => [],
@@ -139,7 +138,7 @@ final class GameEventVirtualFinalists
             'registration_hash' => hash('sha256', $key), 'is_npc' => true, 'status' => 'frozen', 'fee' => 0,
             'division' => $ring->discipline.':breed-'.$anchor['breed_id'], 'gear_ids' => [],
             'plan' => ['stages' => ['balanced', 'balanced', 'balanced'], ($isProgeny ? 'offspring_ids' : 'member_ids') => array_column($others, 'id')],
-            'snapshot' => [...$anchor, 'exhibition_class' => null, 'gear' => [], 'modifiers' => [], 'regulation' => EventRegulationData::rules($ring),
+            'snapshot' => [...$anchor, 'exhibition_class' => null, 'gear' => [], 'modifiers' => [], 'regulation' => $ring->regulation(),
                 'members' => $members, 'offspring' => $offspring],
         ]);
     }

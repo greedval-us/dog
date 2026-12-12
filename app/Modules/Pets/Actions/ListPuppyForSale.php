@@ -5,6 +5,7 @@ namespace App\Modules\Pets\Actions;
 use App\Models\Puppy;
 use App\Models\User;
 use App\Modules\Pets\Calculators\ListingPriceRules;
+use App\Modules\Pets\Enums\PuppyStatus;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PuppyLifecycle;
 use App\Modules\Players\Enums\PlayerStatus;
@@ -31,11 +32,10 @@ final class ListPuppyForSale
                     throw new PetUnavailable('Your account is blocked.');
                 }
                 $puppy = Puppy::query()->lockForUpdate()->findOrFail($puppyId);
-                if ($puppy->user_id !== $owner->id || ! in_array($puppy->status, ['pending', 'listed'], true)
-                    || $puppy->expires_at->lessThanOrEqualTo(now())) {
+                if (! $puppy->canBeManagedBy($owner, now())) {
                     throw new PetUnavailable('This puppy is no longer available to list.');
                 }
-                $puppy->forceFill(['status' => $price === null ? 'pending' : 'listed', 'sale_price' => $price])->save();
+                $puppy->forceFill(['status' => $price === null ? PuppyStatus::Pending : PuppyStatus::Listed, 'sale_price' => $price])->save();
             }, attempts: 3);
         } catch (PetUnavailable $exception) {
             $this->lifecycle->synchronize($puppyId);

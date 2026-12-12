@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Models\BreedingLitter;
 use App\Models\Puppy;
 use App\Modules\Pets\Enums\PetSex;
+use App\Modules\Pets\Enums\PuppyStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<Puppy> */
@@ -20,7 +21,7 @@ class PuppyFactory extends Factory
             'mother_id' => fn (array $attributes): int => BreedingLitter::query()->findOrFail((int) $attributes['litter_id'])->mother_id,
             'user_id' => fn (array $attributes): ?int => BreedingLitter::query()->findOrFail((int) $attributes['litter_id'])->initiator_id,
             'pet_id' => null,
-            'status' => 'unborn',
+            'status' => PuppyStatus::Unborn,
             'name' => fake()->firstName(),
             'sex' => PetSex::Male,
             'coat_color' => 'black',

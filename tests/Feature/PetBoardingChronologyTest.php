@@ -13,6 +13,7 @@ use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Services\GameEventProcessor;
 use App\Modules\Pets\Services\PetLifecycle;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -42,6 +43,42 @@ test('boarding protects a living dog before a legacy care receipt finishes after
     expect($care->fresh()->cancelled_at)->toBeNull();
     expect($user->fresh()->coins)->toBe(8);
     expect((int) CurrencyTransaction::query()->where('reason', 'pet_boarding')->sum('amount'))->toBe(-2);
+});
+
+test('boarding loads pending care once and settles each current receipt at its own deadline', function () {
+    $owner = User::factory()->create(['coins' => 20, 'boarding_plan' => 'cheap', 'boarding_enabled_at' => now(), 'last_seen_at' => now()]);
+    $receipts = [];
+    foreach ([150, 90, 90] as $minutes) {
+        $endsAt = now()->addMinutes($minutes);
+        $pet = Pet::factory()->for($owner)->create([
+            'activity' => PetActivity::Play, 'activity_token' => (string) Str::uuid(),
+            'activity_started_at' => now(), 'activity_ends_at' => $endsAt,
+        ]);
+        $receipts[] = PetCareAction::factory()->create([
+            'pet_id' => $pet->id, 'activity_token' => $pet->activity_token,
+            'ends_at' => $endsAt, 'available_at' => $endsAt,
+        ]);
+    }
+    $stale = PetCareAction::factory()->create(['pet_id' => $receipts[0]->pet_id, 'activity_token' => $receipts[1]->activity_token]);
+    $this->travel(190)->minutes();
+
+    DB::enableQueryLog();
+    try {
+        app(PetLifecycle::class)->synchronizeOwner($owner);
+        $queries = array_column(DB::getQueryLog(), 'query');
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    $lookups = array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "pet_care_actions"')
+        && str_contains($sql, '"activity_token"') && str_contains($sql, 'for update'));
+    expect($lookups)->toHaveCount(1);
+    foreach ($receipts as $receipt) {
+        expect($receipt->fresh()->completed_at)->toEqual($receipt->ends_at);
+    }
+    expect($stale->fresh()->completed_at)->toBeNull();
+    expect($owner->fresh()->coins)->toBe(11);
 });
 
 test('a paid boarding hour preserves an earlier healing receipt when boarding has been disabled', function () {

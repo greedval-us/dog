@@ -2,13 +2,21 @@
 
 namespace App\Modules\Pets\Calculators;
 
+use App\Modules\Pets\DTO\GameEventProtocol;
 use InvalidArgumentException;
 
+/** @phpstan-import-type Preparation from GameEventProtocol */
 final class RegulatedEventSimulator
 {
+    private const float SECOND_ERROR_MULTIPLIER = 0.4;
+
+    private const float FATIGUE_TIME_PENALTY = 0.4;
+
+    private const float MINIMUM_PACE = 0.4;
+
     public const VERSION = 3;
 
-    public const SNAPSHOT_VERSION = 1;
+    public const SNAPSHOT_VERSION = GameEventProtocol::SNAPSHOT_VERSION;
 
     private AgilitySimulation $agility;
 
@@ -72,6 +80,83 @@ final class RegulatedEventSimulator
         if ($discipline === 'agility' && AgilityEntryRules::isCombined($rules['regulation'] ?? [])) {
             return $this->agility->combined($snapshot, $plan, $rules, $draws, $this->simulate(...));
         }
+        $this->validateStages($discipline, $snapshot, $plan, $rules, $draws);
+        if ($discipline === 'agility') {
+            $snapshot['modifiers'] = $this->agility->warmupModifiers($snapshot['gear'] ?? []);
+        }
+        $preparation = $this->performance->preparation($discipline, $snapshot);
+        $simulation = $rules['simulation'] ?? $this->balance['simulation'];
+        $exhibition = new ExhibitionSimulation($simulation, $this->regulations);
+        $noseworkTimeLimit = $discipline === 'nosework'
+            ? $this->nosework->timeLimit($snapshot, $rules, $plan) : null;
+        $progeny = $discipline === 'progeny' ? $exhibition->documentaryProgeny($snapshot) : null;
+        $run = new RegulatedEventRun($preparation);
+        foreach ($rules['stages'] as $index => $key) {
+            $fatigue = $run->fatigue();
+            $focus = $run->focus();
+            $decision = $plan['stages'][$index];
+            if (! is_string($key) || ! isset($simulation['tactics'][$decision])) {
+                throw new InvalidArgumentException('Unknown stage or decision.');
+            }
+            $tactic = $simulation['tactics'][$decision];
+            $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], min(2, $index), $rules['stage_weights'] ?? null) * $preparation['careMultiplier'];
+            $chance = $this->mistakeChance($simulation, $preparation, $index, $quality, $focus, $fatigue, $tactic['risk']);
+            $firstError = $draws[$index * 2] < $chance;
+            $secondError = $draws[$index * 2 + 1] < $chance * self::SECOND_ERROR_MULTIPLIER;
+            $stagePenalties = (int) $firstError + (int) $secondError;
+            $duration = max(1.0, ($simulation['base_stage_seconds'] - $quality * $simulation['quality_time_reduction'] + $fatigue * self::FATIGUE_TIME_PENALTY)
+                / max(self::MINIMUM_PACE, $tactic['pace'] * (1 + $preparation['modifiers']['pace'])));
+            $stageQualified = true;
+            $note = $stagePenalties > 0 ? 'precision' : 'clear';
+            $showFactors = ['exterior' => null, 'exteriorContribution' => 0.0, 'presentationContribution' => 0.0];
+            $extra = [];
+            $miss = false;
+            if ($noseworkTimeLimit !== null) {
+                $search = $this->nosework->stage($plan, $rules, $firstError, $secondError, $duration, $noseworkTimeLimit);
+                $stageScore = $search['score'];
+                $note = $search['note'];
+                $extra = $search['details'];
+                $stageQualified = $extra['qualified'];
+                $miss = $search['miss'];
+            } elseif ($discipline === 'conformation') {
+                ['score' => $stageScore, 'factors' => $showFactors] = $exhibition->stage($snapshot, $key, $decision, $preparation, $focus, $stagePenalties);
+            } elseif ($progeny !== null) {
+                $stageQualified = $progeny['qualified'];
+                $stageScore = $progeny['scores'][min(2, $index)];
+                $stagePenalties = 0;
+                $duration = 0.0;
+                $note = 'progeny';
+            } else {
+                if ($discipline === 'canicross') {
+                    $duration += $stagePenalties * ($rules['canicross_fault_seconds'] ?? GameEventPerformance::DEFAULT_CANICROSS_FAULT_SECONDS);
+                }
+                $stageScore = -$duration;
+            }
+            $run->record([
+                'key' => $key, 'decision' => $decision, 'time' => $duration, 'penalties' => $stagePenalties,
+                'conditionTiming' => 'before',
+                'score' => $stageScore, 'fatigue' => round($fatigue, 2), 'focus' => round($focus, 2), 'note' => $note,
+                'qualified' => $stageQualified,
+                'factors' => ['quality' => round($quality, 4), 'careMultiplier' => $preparation['careMultiplier'],
+                    'consistencyBonus' => $preparation['consistencyBonus'],
+                    'mistakeChance' => round(1 - (1 - $chance) * (1 - $chance * self::SECOND_ERROR_MULTIPLIER), 4),
+                    'startFatigue' => round($fatigue, 4), 'startFocus' => round($focus, 4),
+                    ...$showFactors],
+                ...$extra,
+            ], $tactic, $miss, $discipline === 'agility' && $secondError);
+        }
+
+        return $run->finish($discipline, $plan, $rules, $exhibition, $this->agility);
+    }
+
+    /**
+     * @param  array<string,mixed>  $snapshot
+     * @param  array<string,mixed>  $plan
+     * @param  array<string,mixed>  $rules
+     * @param  list<float>  $draws
+     */
+    private function validateStages(string $discipline, array $snapshot, array $plan, array $rules, array $draws): void
+    {
         $stageKeys = $rules['stages'] ?? null;
         $decisions = $plan['stages'] ?? null;
         if (($rules['version'] ?? null) !== self::VERSION || ($snapshot['version'] ?? null) !== self::SNAPSHOT_VERSION
@@ -85,107 +170,18 @@ final class RegulatedEventSimulator
                 throw new InvalidArgumentException('Event draws must be finite probabilities.');
             }
         }
-        if ($discipline === 'agility') {
-            $snapshot['modifiers'] = $this->agility->warmupModifiers($snapshot['gear'] ?? []);
-        }
-        $preparation = $this->performance->preparation($discipline, $snapshot);
-        $simulation = $rules['simulation'] ?? $this->balance['simulation'];
-        $exhibition = new ExhibitionSimulation($simulation, $this->regulations);
-        $noseworkTimeLimit = $discipline === 'nosework'
-            ? $this->nosework->timeLimit($snapshot, $rules, $plan) : null;
-        $progeny = $discipline === 'progeny' ? $exhibition->documentaryProgeny($snapshot) : null;
-        $fatigue = $preparation['initialFatigue'];
-        $focus = $preparation['initialFocus'];
-        $stages = [];
-        $score = 0.0;
-        $elapsed = 0.0;
-        $penalties = 0;
-        $refusals = 0;
-        $qualifiedCategories = 0;
-        $foundAll = true;
-        foreach ($stageKeys as $index => $key) {
-            $decision = $decisions[$index];
-            if (! is_string($key) || ! isset($simulation['tactics'][$decision])) {
-                throw new InvalidArgumentException('Unknown stage or decision.');
-            }
-            $tactic = $simulation['tactics'][$decision];
-            $quality = $this->performance->stageQuality($discipline, $snapshot['stats'], $snapshot['skills'] ?? [], min(2, $index), $rules['stage_weights'] ?? null) * $preparation['careMultiplier'];
-            $chance = max($simulation['minimum_error_probability'], min($simulation['maximum_error_probability'],
-                $simulation['base_error_probability'] + $simulation['stage_difficulty'][$index]
-                - $quality * $simulation['quality_error_reduction'] - $focus * $simulation['focus_error_reduction']
-                + $fatigue * $simulation['fatigue_error_increase'] + $tactic['risk']
-                - $preparation['consistencyBonus'] - $preparation['modifiers']['precision']));
-            $firstError = $draws[$index * 2] < $chance;
-            $secondError = $draws[$index * 2 + 1] < $chance * 0.4;
-            $stagePenalties = (int) $firstError + (int) $secondError;
-            $duration = max(1.0, ($simulation['base_stage_seconds'] - $quality * $simulation['quality_time_reduction'] + $fatigue * 0.4)
-                / max(0.4, $tactic['pace'] * (1 + $preparation['modifiers']['pace'])));
-            $stageQualified = true;
-            $note = $stagePenalties > 0 ? 'precision' : 'clear';
-            $showFactors = ['exterior' => null, 'exteriorContribution' => 0.0, 'presentationContribution' => 0.0];
-            $extra = [];
-            if ($noseworkTimeLimit !== null) {
-                $search = $this->nosework->stage($plan, $rules, $firstError, $secondError, $duration, $noseworkTimeLimit);
-                $stageScore = $search['score'];
-                $note = $search['note'];
-                $extra = $search['details'];
-                $stageQualified = $extra['qualified'];
-                $foundAll = $foundAll && ! $search['miss'];
-            } elseif ($discipline === 'conformation') {
-                ['score' => $stageScore, 'factors' => $showFactors] = $exhibition->stage($snapshot, $key, $decision, $preparation, $focus, $stagePenalties);
-            } elseif ($progeny !== null) {
-                $stageQualified = $progeny['qualified'];
-                $stageScore = $progeny['scores'][min(2, $index)];
-                $stagePenalties = 0;
-                $duration = 0.0;
-                $note = 'progeny';
-            } elseif ($discipline === 'agility') {
-                $refusals += (int) $secondError;
-                $stageScore = -$duration;
-            } else {
-                $duration += $stagePenalties * ($rules['canicross_fault_seconds'] ?? GameEventPerformance::DEFAULT_CANICROSS_FAULT_SECONDS);
-                $stageScore = -$duration;
-            }
-            $stages[] = [
-                'key' => $key, 'decision' => $decision, 'time' => round($duration, 2), 'penalties' => $stagePenalties,
-                'conditionTiming' => 'before',
-                'score' => round($stageScore, 2), 'fatigue' => round($fatigue, 2), 'focus' => round($focus, 2), 'note' => $note,
-                'qualified' => $stageQualified,
-                'factors' => ['quality' => round($quality, 4), 'careMultiplier' => $preparation['careMultiplier'],
-                    'consistencyBonus' => $preparation['consistencyBonus'],
-                    'mistakeChance' => round(1 - (1 - $chance) * (1 - $chance * 0.4), 4),
-                    'startFatigue' => round($fatigue, 4), 'startFocus' => round($focus, 4),
-                    ...$showFactors],
-                ...$extra,
-            ];
-            $score += $stageScore;
-            $elapsed += $duration;
-            $penalties += $stagePenalties;
-            $qualifiedCategories += (int) $stageQualified;
-            $fatigue = min(100.0, $fatigue + $tactic['fatigue'] * (1 - $preparation['modifiers']['stamina']));
-            $focus = max(0.0, min(100.0, $focus + $tactic['focus'] - $stagePenalties * 6));
-        }
-        $faults = (float) $penalties;
-        $eliminated = false;
-        $grade = null;
-        $qualified = true;
-        if ($discipline === 'conformation') {
-            $score /= count($stages);
-            ['grade' => $grade, 'qualified' => $qualified] = $exhibition->grade($plan, $score);
-        } elseif ($discipline === 'agility') {
-            ['faults' => $faults, 'grade' => $grade, 'eliminated' => $eliminated] = $this->agility->finish($penalties, $refusals, $elapsed, $rules);
-            $qualified = ! $eliminated;
-        } elseif ($discipline === 'nosework' || $discipline === 'progeny') {
-            $qualified = $qualifiedCategories === count($stages);
-        }
-        $scoresByKey = array_column($stages, 'score', 'key');
+    }
 
-        return [
-            'version' => self::VERSION, 'score' => round($score, 2), 'time' => round($elapsed, 2), 'penalties' => $penalties,
-            'total_faults' => round($faults, 2), 'eliminated' => $eliminated, 'qualified' => $qualified, 'grade' => $grade,
-            'found_all' => $foundAll, 'qualified_categories' => $qualifiedCategories,
-            'search_tiebreak_score' => ($scoresByKey['interior'] ?? 0) + ($scoresByKey[isset($scoresByKey['exterior']) ? 'exterior' : 'objects'] ?? 0),
-            'stages' => $stages, 'preparation' => $preparation,
-        ];
+    /**
+     * @param  array<string,mixed>  $simulation
+     * @param  Preparation  $preparation
+     */
+    private function mistakeChance(array $simulation, array $preparation, int $index, float $quality, float $focus, float $fatigue, float $risk): float
+    {
+        return max($simulation['minimum_error_probability'], min($simulation['maximum_error_probability'],
+            $simulation['base_error_probability'] + $simulation['stage_difficulty'][$index]
+            - $quality * $simulation['quality_error_reduction'] - $focus * $simulation['focus_error_reduction']
+            + $fatigue * $simulation['fatigue_error_increase'] + $risk
+            - $preparation['consistencyBonus'] - $preparation['modifiers']['precision']));
     }
 }

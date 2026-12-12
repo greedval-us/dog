@@ -4,7 +4,6 @@ namespace App\Modules\Pets\Queries;
 
 use App\Models\GameEvent;
 use App\Models\User;
-use App\Modules\Pets\DTO\EventRegulationData;
 use Illuminate\Pagination\Cursor;
 
 final class GetGameEvents
@@ -52,7 +51,7 @@ final class GetGameEvents
     /** @return list<array<string, mixed>> */
     public function registrationEquipment(User $user, string $locale, ?GameEvent $event = null): array
     {
-        if ($event !== null && (EventRegulationData::isGroupRing($event) || EventRegulationData::isDocumentary($event))) {
+        if ($event !== null && ($event->isGroupRing() || $event->isDocumentary())) {
             return [];
         }
 

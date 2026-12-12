@@ -42,23 +42,9 @@ final class SpecialExhibitionChampionships
         }
         $policies = $this->balance['special_exhibitions'] ?? [];
         foreach ($policies['absolute_winners'] ?? [] as $code => $policy) {
-            $winners = $evidence->legWinners($code, $policy);
-            foreach ($winners as $receipt) {
-                if (($receipt['code'] ?? '') !== $policy['codes'][0]
-                    || ($receipt['details']['showLeg'] ?? '') !== $policy['legs'][0]) {
-                    continue;
-                }
-                foreach ($winners as $other) {
-                    if (($other['code'] ?? '') === $policy['codes'][1]
-                        && ($other['details']['showLeg'] ?? '') === $policy['legs'][1]
-                        && $receipt['entry_id'] !== $other['entry_id']
-                        && $receipt['details']['showYear'] === $other['details']['showYear']
-                        && $receipt['details']['showEdition'] === $other['details']['showEdition']) {
-                        $this->grant($awards, $history, $profile, $code, [$receipt, $other], 'paired_show_winners', 'edition:'.$receipt['details']['showEdition'],
-                            ['showYear' => $receipt['details']['showYear'], 'showEdition' => $receipt['details']['showEdition'], 'specialShow' => $policy['series']]);
-                        break;
-                    }
-                }
+            foreach ($evidence->legWinners[$code]->pairs as $edition => $pair) {
+                $this->grant($awards, $history, $profile, $code, $pair, 'paired_show_winners', 'edition:'.$edition,
+                    ['showYear' => $pair[0]['details']['showYear'], 'showEdition' => $edition, 'specialShow' => $policy['series']]);
             }
         }
         foreach ($policies['grand_championships'] ?? [] as $code => $policy) {
@@ -141,18 +127,16 @@ final class SpecialExhibitionChampionships
         $specialGates = $this->criteria->profileRequirements($profile, 'rkf', false);
         $policies = $this->balance['special_exhibitions'] ?? [];
         foreach ($policies['absolute_winners'] ?? [] as $code => $policy) {
-            $available = $evidence->legWinners($code, $policy);
-            $latest = $available === [] ? null : $available[array_key_last($available)];
-            $edition = $profile['showEdition'] ?? $latest['details']['showEdition'] ?? null;
-            $year = $profile['showYear'] ?? $latest['details']['showYear'] ?? null;
-            $receipts = array_values(array_filter($available, fn (array $receipt): bool => ($edition === null || ($receipt['details']['showEdition'] ?? null) === $edition)
-                && ($year === null || ($receipt['details']['showYear'] ?? null) === $year)));
+            $winners = $evidence->legWinners[$code];
+            $edition = $profile['showEdition'] ?? $winners->latest['showEdition'] ?? null;
+            $year = $profile['showYear'] ?? $winners->latest['showYear'] ?? null;
+            $receipts = $winners->receipts($edition, $year);
             $requirements = [...$specialGates];
             $targets = [];
             foreach ($policy['legs'] as $index => $leg) {
-                $legReceipts = array_values(array_filter($receipts, fn (array $receipt): bool => $receipt['code'] === $policy['codes'][$index] && ($receipt['details']['showLeg'] ?? '') === $leg));
-                $requirements[] = [...$this->criteria->requirement('certificates', 'count', (int) ($legReceipts !== []), 1, [$policy['codes'][$index]]), 'showLeg' => $leg];
-                if ($legReceipts === []) {
+                $won = $receipts !== [] && $winners->won($edition, $index);
+                $requirements[] = [...$this->criteria->requirement('certificates', 'count', (int) $won, 1, [$policy['codes'][$index]]), 'showLeg' => $leg];
+                if (! $won) {
                     $target = ['codes' => [$policy['codes'][$index]], 'specialShow' => [$policy['series']], 'showLeg' => [$leg]];
                     if ($edition !== null && $receipts !== []) {
                         $target['showEdition'] = $edition;

@@ -9,15 +9,23 @@ export const careActions = [
     { group: 'sleep', label: 'Sleep', icon: Moon, tone: 'violet' },
 ] as const;
 
-export const careCategoryLabels: Record<CareCategory, string> = {
-    clothing: 'Clothing',
-    sports: 'Sports equipment',
-    food: 'Food',
-    collars: 'Collar',
-    leashes: 'Leash',
-    toys: 'Toy',
-    care: 'Care product',
-};
+const careCategoryLabels = new Map<CareCategory, string>([
+    ['clothing', 'Clothing'],
+    ['sports', 'Sports equipment'],
+    ['food', 'Food'],
+    ['collars', 'Collar'],
+    ['leashes', 'Leash'],
+    ['toys', 'Toy'],
+    ['care', 'Care product'],
+]);
+
+export function careCategoryLabel(
+    category: CareCategory,
+    t: (key: string) => string,
+): string {
+    const label = careCategoryLabels.get(category);
+    return label ? t(label) : category;
+}
 
 export function careDuration(
     seconds: number,

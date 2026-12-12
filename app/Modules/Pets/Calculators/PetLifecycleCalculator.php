@@ -2,42 +2,36 @@
 
 namespace App\Modules\Pets\Calculators;
 
-/**
- * @phpstan-import-type BoardingPeriod from PetBoardingRules
- * @phpstan-import-type Effect from PetStatusRules
- * @phpstan-import-type Aging from PetDecayCalculator
- */
+use App\Modules\Pets\DTO\PetLifecycleSnapshot;
+
+/** @phpstan-import-type BoardingPeriod from PetBoardingRules */
 final readonly class PetLifecycleCalculator
 {
     public function __construct(private PetDecayCalculator $decay) {}
 
     /**
-     * @param  array{values:array<string,float>,maximums:array<string,int>,updatedAt:int}  $states
-     * @param  array{values:array<string,int>,remainders:array<string,float>,updatedAt:int}  $stats
-     * @param  list<Effect>  $effects
-     * @param  list<BoardingPeriod>  $boarding
-     * @param  Aging  $age
      * @return array{values:array<string,float|int>,remainders:array<string,float>,stateUpdatedAt:int,statsUpdatedAt:int,boarding:list<BoardingPeriod>,diedAt:?int}
      */
-    public function advance(int $requestedAt, int $naturalDeathAt, array $states, array $stats, array $effects, array $boarding, array $age): array
+    public function advance(int $requestedAt, PetLifecycleSnapshot $snapshot): array
     {
-        $stateAt = $states['updatedAt'];
-        $statsAt = $stats['updatedAt'];
-        $naturalDeathAt = max($naturalDeathAt, $stateAt, $statsAt);
+        $stateAt = $snapshot->stateUpdatedAt;
+        $statsAt = $snapshot->statsUpdatedAt;
+        $naturalDeathAt = max($snapshot->naturalDeathAt, $stateAt, $statsAt);
         $until = min($requestedAt, $naturalDeathAt);
-        $diedAt = $states['values']['health'] <= 0 ? min($stateAt, $until) : null;
+        $diedAt = $snapshot->states['health'] <= 0 ? min($stateAt, $until) : null;
+        $boarding = $snapshot->boarding;
         $values = [];
         if ($until > $stateAt) {
-            $result = $this->decay->statesUntilDeath($states['values'], $states['maximums'], $stateAt, $until, $effects, $boarding, $age);
+            $result = $this->decay->statesUntilDeath($snapshot->states, $snapshot->maximums, $stateAt, $until, $snapshot->effects, $boarding, $snapshot->age);
             $values = $result['values'];
             $diedAt = $result['diedAt'];
             $stateAt = $diedAt ?? $until;
         }
 
         $until = $diedAt ?? $until;
-        $remainders = $stats['remainders'];
+        $remainders = $snapshot->remainders;
         if ($until > $statsAt) {
-            $decayed = $this->decay->stats($stats['values'], $remainders, $statsAt, $until, $effects, $boarding, $age);
+            $decayed = $this->decay->stats($snapshot->stats, $remainders, $statsAt, $until, $snapshot->effects, $boarding, $snapshot->age);
             $values += $decayed['values'];
             $remainders = $decayed['remainders'];
             $statsAt = $until;

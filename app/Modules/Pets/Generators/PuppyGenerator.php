@@ -25,8 +25,13 @@ final class PuppyGenerator
      * @param  array{type: int, structure: int, movement: int}  $motherExterior
      * @return list<Offspring>
      */
-    public function generate(array $fatherStats, array $motherStats, array $colorWeights, array $fatherExterior = ['type' => 75, 'structure' => 75, 'movement' => 75], array $motherExterior = ['type' => 75, 'structure' => 75, 'movement' => 75]): array
-    {
+    public function generate(
+        array $fatherStats,
+        array $motherStats,
+        array $colorWeights,
+        array $fatherExterior = ExteriorGeneticsCalculator::DEFAULT_EXTERIOR,
+        array $motherExterior = ExteriorGeneticsCalculator::DEFAULT_EXTERIOR,
+    ): array {
         if ($colorWeights === [] || array_filter($colorWeights, static fn (int $weight): bool => $weight < 1) !== []) {
             throw new InvalidArgumentException('A positive offspring coat distribution is required.');
         }

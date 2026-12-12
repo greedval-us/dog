@@ -2,6 +2,7 @@
 
 use App\Modules\Pets\Calculators\RegionalSportAwards;
 use App\Modules\Pets\Calculators\RegulatedSportAwards;
+use App\Modules\Pets\Calculators\ScheduledEventRules;
 
 function regionalSportEntry(int $id, string $discipline = 'agility', array $changes = []): array
 {
@@ -113,6 +114,28 @@ test('a monobreed RKF championship issues its breed title and second place breed
     expect(regionalSportCertificates($awards, 'CACAg_BREED'))->toBe([2]);
     expect(regionalSportCertificates($awards, 'SPORT_CH_RKF'))->toBe([]);
 });
+
+test('a nosework cup honours its published certificate policy after the settings change', function (bool $strict, string $policy, array $winners) {
+    $config = dirname(__DIR__, 2).'/config';
+    $regulations = require $config.'/event_regulations.php';
+    $sportTitles = require $config.'/sport_titles.php';
+    $calendar = (require $config.'/game-events.php')['regulation_calendar'];
+    $calendar['disciplines']['nosework']['monthly'] = [['rank' => 'cup']];
+    $schedule = new ScheduledEventRules($calendar, $regulations, [], $strict);
+    $regulation = $schedule->regulation('nosework', 'monthly', new DateTimeImmutable('2026-01-31T20:30:00+03:00'));
+    $sportTitles['nosework_strict_first_place'] = ! $strict;
+    $calculator = new RegionalSportAwards(new RegulatedSportAwards($regulations), $sportTitles);
+    $entries = array_map(fn (int $id): array => regionalSportEntry($id, 'nosework'), range(1, 3));
+
+    $awards = $calculator->calculate('nosework', $regulation, $entries);
+
+    expect($regulation['certificatePolicy'])->toBe($policy);
+    expect(regionalSportCertificates($awards, 'CACNW'))->toBe($winners);
+    expect(array_column(array_column($awards, 'details'), 'nw_strict_first_place'))->each->toBe($strict);
+})->with([
+    'winner only' => [true, 'nw_first_place', []],
+    'standard placements' => [false, 'nw_standard', [2]],
+]);
 
 test('nosework strict certificate policy requires first place and four qualifying categories', function () {
     $entries = array_map(fn (int $id): array => regionalSportEntry($id, 'nosework'), range(1, 3));

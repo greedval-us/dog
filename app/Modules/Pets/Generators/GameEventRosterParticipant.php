@@ -6,6 +6,7 @@ use App\Modules\Inventory\Calculators\CompetitionAmmunitionRules;
 use App\Modules\Inventory\CanicrossKit;
 use App\Modules\Pets\Calculators\PetEventProfileRules;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
+use App\Modules\Pets\Calculators\RegulatedEventSimulator;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 
 /**
@@ -32,7 +33,7 @@ final class GameEventRosterParticipant
         $identity = EventEntrantNames::fromSeed($seed, $index);
         $sex = $index % 2 === 0 ? 'male' : 'female';
         $regulation = $rules['regulation'] ?? [];
-        $regulated = ($rules['version'] ?? 0) === 3;
+        $regulated = ($rules['version'] ?? 0) === RegulatedEventSimulator::VERSION;
         $family = null;
         $age = 36;
         if ($regulated && $discipline === 'conformation') {

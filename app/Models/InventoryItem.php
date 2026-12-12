@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $usage_limit
  * @property int $remaining_uses
  * @property array<string, mixed> $characteristics
+ * @property Item $item
  *
  * @phpstan-import-type Rule from \App\Modules\Pets\Calculators\ItemEffectRules
  */

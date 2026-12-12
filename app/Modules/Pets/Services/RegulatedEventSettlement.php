@@ -6,13 +6,13 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Models\User;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\DTO\RegulatedEventCalculation;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Players\DTO\PlayerProgressFact;
 use App\Modules\Players\Services\PlayerProgress;
 use App\Modules\Players\Services\PlayerWallet;
 use Illuminate\Database\Eloquent\Collection;
+use LogicException;
 
 final class RegulatedEventSettlement
 {
@@ -63,7 +63,7 @@ final class RegulatedEventSettlement
      */
     private function publishBatch(GameEvent $event, Collection $entries, Collection $owners, Collection $pets): array
     {
-        $groupRing = EventRegulationData::isGroupRing($event);
+        $groupRing = $event->isGroupRing();
         $memberCareer = in_array($event->discipline, ['couple', 'breeders'], true) && $groupRing;
         $show = GameEventDiscipline::from($event->discipline)->isExhibition();
         $prepared = $this->career->prepare($event, $this->competitors($entries, $pets, $memberCareer));
@@ -80,7 +80,7 @@ final class RegulatedEventSettlement
                 continue;
             }
             if ($groupRing) {
-                foreach (EventRegulationData::memberIds($event, $entry->plan, $entry->pet_id) as $id) {
+                foreach ($event->memberIds($entry->plan, $entry->pet_id) as $id) {
                     $member = $pets->get($id);
                     if ($member !== null && $member->activity_token === $entry->operation_token) {
                         $member->clearActivity();
@@ -91,8 +91,8 @@ final class RegulatedEventSettlement
             }
             $won = $entry->rank === 1 && ($entry->result['qualified'] ?? false);
             if ($memberCareer) {
-                foreach ($entry->snapshot['members'] as $savedMember) {
-                    $member = $pets->get($savedMember['id']);
+                foreach ($this->frozenMemberIds($entry) as $memberId) {
+                    $member = $pets->get($memberId);
                     if ($member !== null) {
                         $this->career->record($event, $entry, $member, null);
                         if ($won) {
@@ -146,7 +146,7 @@ final class RegulatedEventSettlement
             if ($entry->is_npc) {
                 continue;
             }
-            $ids = $memberCareer ? array_column($entry->snapshot['members'], 'id') : [$entry->pet_id];
+            $ids = $memberCareer ? $this->frozenMemberIds($entry) : [$entry->pet_id];
             foreach ($ids as $id) {
                 if ($id !== null && ($pet = $pets->get($id)) !== null) {
                     $competitors[$pet->id] = $pet;
@@ -155,5 +155,24 @@ final class RegulatedEventSettlement
         }
 
         return new Collection($competitors);
+    }
+
+    /** @return list<int> */
+    private function frozenMemberIds(GameEventEntry $entry): array
+    {
+        $members = $entry->snapshot['members'] ?? null;
+        if (! is_array($members) || ! array_is_list($members) || $members === []) {
+            throw new LogicException('A frozen group entry must have a list of members in its snapshot.');
+        }
+        $ids = [];
+        foreach ($members as $member) {
+            $id = $member['id'] ?? null;
+            if (! is_int($id)) {
+                throw new LogicException('Every frozen group member must have a pet ID.');
+            }
+            $ids[] = $id;
+        }
+
+        return $ids;
     }
 }

@@ -3,7 +3,7 @@
 namespace App\Modules\Pets\Actions;
 
 use App\Models\User;
-use App\Modules\Onboarding\QuestJournal;
+use App\Modules\Onboarding\Services\RecordQuestEvent;
 use App\Modules\Pets\Enums\PetBoardingPlan;
 use App\Modules\Pets\Exceptions\PetUnavailable;
 use App\Modules\Pets\Services\PetLifecycle;
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 final class UpdatePetBoarding
 {
-    public function __construct(private PetLifecycle $lifecycle, private RecordPetOwnerActivity $activity, private QuestJournal $journal) {}
+    public function __construct(private PetLifecycle $lifecycle, private RecordPetOwnerActivity $activity, private RecordQuestEvent $journal) {}
 
     public function handle(User $user, PetBoardingPlan $plan): void
     {

@@ -41,7 +41,7 @@ class PuppyController extends Controller
             'parentId' => $parentId,
             'startingPercent' => PetStat::INITIAL_PERCENT,
             'listingPrice' => ListingPriceRules::withDefault((int) config('doglive.kennel_price')),
-            'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
+            'freeSlots' => $user->freePetSlots(),
             'blocked' => $user->status !== PlayerStatus::Active,
         ]);
     }
@@ -57,7 +57,7 @@ class PuppyController extends Controller
             ...$puppies->handle(app()->getLocale(), $source),
             'source' => $source,
             'startingPercent' => PetStat::INITIAL_PERCENT,
-            'freeSlots' => max(0, $user->pet_slots - $user->pets()->active()->count()),
+            'freeSlots' => $user->freePetSlots(),
             'blocked' => $user->status !== PlayerStatus::Active,
             'kennelPrice' => (int) config('doglive.kennel_price'),
         ]);

@@ -5,9 +5,9 @@ namespace App\Modules\Pets\DTO;
 use App\Models\CharacterTrait;
 use App\Models\Dog;
 use App\Models\Pet;
+use App\Modules\Pets\Calculators\ExteriorGeneticsCalculator;
 use App\Modules\Pets\Enums\DogSize;
 use App\Modules\Pets\Enums\PetSex;
-use App\Modules\Pets\Enums\PetStat;
 use Illuminate\Contracts\Support\Arrayable;
 
 /**
@@ -45,22 +45,13 @@ final readonly class PetProfileData implements Arrayable
         public array $stats,
         public array $lifecycle,
         public bool $hasPedigree = false,
-        public array $exterior = ['type' => 75, 'structure' => 75, 'movement' => 75],
+        public array $exterior = ExteriorGeneticsCalculator::DEFAULT_EXTERIOR,
         public array $titles = [],
         public array $age = [],
     ) {}
 
     public static function fromModel(Pet $pet, Dog $dog, string $locale): self
     {
-        $stats = [];
-
-        foreach (PetStat::cases() as $stat) {
-            $stats[$stat->value] = [
-                'value' => $pet->getAttribute($stat->value),
-                'potential' => $pet->getAttribute($stat->potentialColumn()),
-            ];
-        }
-
         return new self(
             id: $pet->id,
             name: $pet->name,
@@ -73,19 +64,18 @@ final readonly class PetProfileData implements Arrayable
             isFavorite: $pet->is_favorite,
             traits: array_values($pet->characterTraits->map(fn (CharacterTrait $trait): string => $trait->code)->all()),
             breed: $dog->localizedName($locale),
-            coatColor: $dog->coat_colors[$pet->coat_color][$locale] ?? $dog->coat_colors[$pet->coat_color]['en'] ?? $pet->coat_color,
+            coatColor: $dog->localizedCoatColor($pet->coat_color, $locale),
             states: $pet->statePercentages(),
             energy: ['value' => $pet->energy, 'maximum' => $pet->energy_max],
-            stats: $stats,
+            stats: PetStatSnapshot::fromPet($pet)->withPotentials(),
             lifecycle: [
-                'status' => $pet->died_at !== null ? 'deceased' : ($pet->surrendered_at !== null ? 'surrendered' : ($pet->retired_at !== null ? 'retired' : 'active')),
+                'status' => $pet->lifecycleStatus(),
                 'archivedAt' => $pet->archivedAt()?->toIso8601String(),
                 'canRetire' => $pet->canRetire(now()),
                 'retirementEligibleAt' => $pet->retirementEligibleAt()->toIso8601String(),
                 'automaticRetirementAt' => $pet->automaticRetirementAt()?->toIso8601String(),
             ],
-            hasPedigree: ($pet->father_id !== null && $pet->father_id !== $pet->id)
-                || ($pet->mother_id !== null && $pet->mother_id !== $pet->id),
+            hasPedigree: $pet->hasPedigree(),
             exterior: $pet->exterior,
             titles: PetTitleData::fromPet($pet, $locale),
             age: PetAgeData::fromPet($pet),

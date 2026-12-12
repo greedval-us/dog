@@ -10,7 +10,6 @@ use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\RegulatedEventRules;
 use App\Modules\Pets\Calculators\ShowGroupRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use App\Modules\Pets\Enums\GameEventDiscipline;
 use App\Modules\Pets\Exceptions\GameEventUnavailable;
 use App\Modules\Pets\Queries\GetGameEventParticipation;
@@ -37,11 +36,11 @@ final class GameEventParticipants
      */
     public function lockRegistrationParticipants(User $user, GameEvent $event, int $anchorId, array $plan, array $previousPlan = []): User
     {
-        if (! EventRegulationData::isGroupRing($event)) {
+        if (! $event->isGroupRing()) {
             return User::query()->lockForUpdate()->findOrFail($user->id);
         }
         $ids = [$anchorId];
-        $key = EventRegulationData::isProgenyRing($event) ? 'offspring_ids' : 'member_ids';
+        $key = $event->isProgenyRing() ? 'offspring_ids' : 'member_ids';
         $maximum = $key === 'offspring_ids'
             ? $this->regulatedRules->offspringLimits()['max']
             : ShowGroupRules::MEMBER_LIMITS[$event->discipline]['max'] - 1;
@@ -71,18 +70,18 @@ final class GameEventParticipants
         $pet->advanceTo($at, $this->decay);
         $states = $pet->statePercentages(null);
         $hasDisease = $pet->relationLoaded('activeDiseaseEpisodes') ? $pet->activeDiseaseEpisodes->isNotEmpty() : $pet->activeDiseaseEpisodes()->exists();
-        if (EventRegulationData::isGroupRing($event) && ($reservedHere ?? $this->groups->reservedHere($event, $pet))) {
+        if ($event->isGroupRing() && ($reservedHere ?? $this->groups->reservedHere($event, $pet))) {
             return ! $pet->isActive() || $pet->retired_at !== null ? 'events.errors.archived'
                 : ($states['health'] < GameEventAdmissionRules::MINIMUM_HEALTH_PERCENT || $hasDisease ? 'events.errors.health' : null);
         }
 
-        return $this->admissionRules->blockingReasons(EventRegulationData::isGroupRing($event) ? GameEventDiscipline::Conformation : GameEventDiscipline::from($event->discipline), [
+        return $this->admissionRules->blockingReasons($event->isGroupRing() ? GameEventDiscipline::Conformation : GameEventDiscipline::from($event->discipline), [
             'active' => $pet->isActive(), 'retired' => $pet->retired_at !== null, 'ageMonths' => $pet->ageMonthsAt($event->starts_at),
             'health' => $states['health'], 'hasDisease' => $hasDisease,
             'energyPercentage' => $states['energy'], 'energy' => $pet->energy,
             'busy' => $pet->isBusy(), 'activityEndsAt' => $pet->activity_ends_at,
         ], [
-            'startsAt' => $event->starts_at, 'closesAt' => EventRegulationData::isGroupRing($event) ? $event->starts_at : $event->closes_at, 'energyCost' => $event->rules['energy_cost'] ?? 0,
+            'startsAt' => $event->starts_at, 'closesAt' => $event->isGroupRing() ? $event->starts_at : $event->closes_at, 'energyCost' => $event->rules['energy_cost'] ?? 0,
             ...($this->minimumAge($event)),
         ])[0] ?? null;
     }
@@ -90,14 +89,14 @@ final class GameEventParticipants
     /** @return array{minimumMonths?:int} */
     private function minimumAge(GameEvent $event): array
     {
-        if (EventRegulationData::isGroupRing($event)) {
+        if ($event->isGroupRing()) {
             return ['minimumMonths' => 0];
         }
-        if (! EventRegulationData::isRegulated($event)) {
+        if (! $event->isRegulated()) {
             return [];
         }
 
-        return ['minimumMonths' => $this->regulatedRules->minimumMonths($event->discipline, EventRegulationData::rules($event), [])];
+        return ['minimumMonths' => $this->regulatedRules->minimumMonths($event->discipline, $event->regulation(), [])];
     }
 
     /** @param list<int> $ids
@@ -105,7 +104,7 @@ final class GameEventParticipants
      */
     public function ringMembers(GameEvent $event, Pet $parent, array $ids, ?GameEvent $source = null, ?GroupRingField $field = null): Collection
     {
-        $error = EventRegulationData::isProgenyRing($event) ? 'events.errors.progeny_entry' : 'events.errors.group_entry';
+        $error = $event->isProgenyRing() ? 'events.errors.progeny_entry' : 'events.errors.group_entry';
         $source ??= $field->source ?? $this->groups->source($event);
         if ($source === null || $source->status === 'cancelled') {
             throw new GameEventUnavailable($error);
@@ -133,7 +132,7 @@ final class GameEventParticipants
                 throw new GameEventUnavailable($participationReasons[$id]);
             }
         }
-        if (! EventRegulationData::isProgenyRing($event)) {
+        if (! $event->isProgenyRing()) {
             if (($reason = $this->groups->compositionReason($event, array_values($entries->pluck('pet')->all()), $field?->origins)) !== null) {
                 throw new GameEventUnavailable($reason);
             }
@@ -149,7 +148,7 @@ final class GameEventParticipants
             $otherAnchors = $event->entries()->whereIn('pet_id', $ids)->where('pet_id', '!=', $parent->id)
                 ->whereNotIn('status', ['cancelled', 'withdrawn'])->get(['pet_id', 'plan']);
             foreach ($otherAnchors as $other) {
-                $otherIds = EventRegulationData::memberIds($event, $other->plan, $other->pet_id);
+                $otherIds = $event->memberIds($other->plan, $other->pet_id);
                 sort($otherIds);
                 if ($otherIds === $identity) {
                     throw new GameEventUnavailable('events.errors.group_duplicate');

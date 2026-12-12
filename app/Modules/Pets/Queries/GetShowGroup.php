@@ -6,7 +6,6 @@ use App\Models\GameEvent;
 use App\Models\GameEventEntry;
 use App\Models\Pet;
 use App\Modules\Pets\Calculators\ShowGroupRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -30,7 +29,7 @@ final class GetShowGroup
         if ($source === null) {
             return $event->closes_at;
         }
-        if (EventRegulationData::isProgenyRing($event)) {
+        if ($event->isProgenyRing()) {
             return $source->ends_at;
         }
 
@@ -90,7 +89,7 @@ final class GetShowGroup
     public function member(GameEvent $event, ?GameEventEntry $entry, bool $final = false, ?CarbonImmutable $at = null, ?bool $reservedHere = null): array
     {
         $data = $this->progeny->member($event, $entry, $final, $at, $reservedHere);
-        if (! EventRegulationData::isProgenyRing($event) && $data['reason'] !== null) {
+        if (! $event->isProgenyRing() && $data['reason'] !== null) {
             $data['reason'] = str_replace('events.errors.progeny_', 'events.errors.group_', $data['reason']);
         }
 

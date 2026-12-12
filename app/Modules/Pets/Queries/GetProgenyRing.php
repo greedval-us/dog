@@ -8,7 +8,6 @@ use App\Models\Pet;
 use App\Modules\Pets\Calculators\GameEventAdmissionRules;
 use App\Modules\Pets\Calculators\PetDecayCalculator;
 use App\Modules\Pets\Calculators\ProgenyRingRules;
-use App\Modules\Pets\DTO\EventRegulationData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -24,7 +23,7 @@ final class GetProgenyRing
         }
         $source = GameEvent::query()->find($id);
 
-        return $source !== null && $source->discipline === 'conformation' && EventRegulationData::isRegulated($source)
+        return $source !== null && $source->discipline === 'conformation' && $source->isRegulated()
             && $source->closes_at->equalTo($event->closes_at) && $source->ends_at->lessThanOrEqualTo($event->starts_at) ? $source : null;
     }
 
@@ -61,7 +60,7 @@ final class GetProgenyRing
     {
         $reason = $this->rules->memberReason([
             'status' => $entry?->status, 'class' => $entry?->plan['exhibition_class'] ?? null, 'grade' => $entry?->result['grade'] ?? null,
-        ], EventRegulationData::rules($event)['system'] ?? 'rkf', $final);
+        ], $event->regulation()['system'] ?? 'rkf', $final);
         if ($entry?->pet !== null) {
             $pet = $entry->pet;
             $reservedHere ??= $this->reservedHere($event, $pet);

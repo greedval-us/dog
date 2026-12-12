@@ -59,6 +59,7 @@ test('the puppy page shows only the owners puppies with localized breed and coat
         ->where('startingPercent', 20)
         ->where('puppyDecisionDays', 3)->where('puppies.0.ageMonths', 0)
         ->where('parentId', null)->where('puppies.0.id', $puppy->id)
+        ->where('puppies.0.status', 'pending')
         ->where('puppies.0.breed', $breed)->where('puppies.0.coatLabel', $coat)
         ->where('puppies.0.potentials.speed', 100)
         ->where('puppies.0.price', null)->where('freeSlots', 1)
@@ -136,10 +137,12 @@ test('the puppy market separates active player listings from kennel puppies', fu
         ->where('startingPercent', 20)
         ->where('serverNow', now()->toIso8601String())
         ->where('puppies.0.id', $listed->id)->where('puppies.0.price', 137)
+        ->where('puppies.0.status', 'listed')
         ->where('puppies.0.seller.id', $listed->user_id)
         ->where('puppies.0.seller.username', $listed->user->username));
     $this->get(route('puppies.market', ['source' => 'kennel']))->assertInertia(fn (Assert $page) => $page
         ->where('source', 'kennel')->has('puppies', 1)->where('puppies.0.id', $kennel->id)
+        ->where('puppies.0.status', 'kennel')
         ->where('puppies.0.price', 500)->where('puppies.0.seller', null)->where('puppies.0.ageMonths', 121));
 });
 

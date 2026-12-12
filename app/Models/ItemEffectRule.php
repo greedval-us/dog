@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<int, int|float>|null $chance_by_quality
  * @property int|null $duration_seconds
  * @property array<int, int>|null $duration_by_quality
+ * @property StatusEffect $statusEffect
  *
  * @phpstan-import-type Rule from ItemEffectRules
  */
