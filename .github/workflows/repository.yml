@@ -45,7 +45,8 @@ jobs:
           .osp/project.ini
           .agents/skills/example/SKILL.md
           .codex/config.toml
-          AGENTS.md
+          .codex-rules/AGENTS.before-init.bak
+          .codex-rules/.codex-rules.lock
           boost.json
           .env
           .env.local
@@ -75,6 +76,7 @@ jobs:
             fi
           done <<'PATHS'
           .env.example
+          AGENTS.md
           composer.json
           composer.lock
           package.json

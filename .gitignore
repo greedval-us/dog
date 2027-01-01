@@ -21,10 +21,10 @@ pnpm-debug.log*
 # Local agent configuration
 /.agents/
 /.codex/
+/.codex-rules/
 /.claude/
 /.cursor/
 /.junie/
-/AGENTS.md
 /CLAUDE.md
 /boost.json
 
