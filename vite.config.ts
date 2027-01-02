@@ -69,6 +69,9 @@ export default defineConfig({
         ignorePatterns: [
             '.github/**',
             '.agents/**',
+            // Laravel Boost regenerates the index and scoped Markdown together.
+            '.ai/rules/index.md',
+            '.ai/rules/boost/*.md',
             '.claude/**',
             '.codex/**',
             '.cursor/**',
